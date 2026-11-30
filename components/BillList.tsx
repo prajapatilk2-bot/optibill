@@ -1,0 +1,65 @@
+"use client";
+
+import Link from "next/link";
+import { formatDate, formatMoney, formatTime } from "@/lib/format";
+import type { Bill } from "@/lib/types";
+import { ModeBadge } from "@/components/ui";
+
+/** Shared bill list: cards on mobile, table on desktop. */
+export default function BillList({ bills }: { bills: Bill[] }) {
+  return (
+    <>
+      <ul className="space-y-2 md:hidden">
+        {bills.map((b) => (
+          <li key={b.id}>
+            <Link href={`/billing/${b.id}`} className="card block p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-indigo-700">{b.billNo}</p>
+                  <p className="truncate text-sm text-gray-700">{b.customerName || "Walk-in"}</p>
+                  <p className="text-xs text-gray-500">{formatDate(b.date)} · {formatTime(b.date)}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold">{formatMoney(b.total)}</p>
+                  <ModeBadge mode={b.paymentMode} />
+                </div>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <div className="card hidden overflow-hidden md:block">
+        <table className="w-full">
+          <thead className="border-b border-gray-200 bg-gray-50">
+            <tr>
+              <th className="th">Bill No</th>
+              <th className="th">Date</th>
+              <th className="th">Customer</th>
+              <th className="th text-right">Amount</th>
+              <th className="th">Payment</th>
+              <th className="th" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {bills.map((b) => (
+              <tr key={b.id} className="hover:bg-gray-50">
+                <td className="td font-medium text-gray-900">{b.billNo}</td>
+                <td className="td">{formatDate(b.date)} {formatTime(b.date)}</td>
+                <td className="td">
+                  {b.customerName || <span className="text-gray-400">Walk-in</span>}
+                  {b.customerMobile && <span className="ml-1 text-xs text-gray-500">{b.customerMobile}</span>}
+                </td>
+                <td className="td text-right font-medium">{formatMoney(b.total)}</td>
+                <td className="td"><ModeBadge mode={b.paymentMode} /></td>
+                <td className="td text-right">
+                  <Link href={`/billing/${b.id}`} className="font-medium text-indigo-600 hover:underline">View</Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}

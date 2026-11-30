@@ -1,0 +1,148 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { api, qs } from "@/lib/api";
+import { formatMoney } from "@/lib/format";
+import { monthEndStr, monthStartStr } from "@/lib/dates";
+import { PAYMENT_MODES, type Bill } from "@/lib/types";
+import BillList from "@/components/BillList";
+import PaymentBreakdown, { type ModeStat } from "@/components/PaymentBreakdown";
+import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+
+interface Report {
+  sales: { total: number; bills: number };
+  paymentBreakdown: ModeStat[];
+  expenses: { total: number; count: number };
+  net: number;
+}
+
+export default function ReportsPage() {
+  const toast = useToast();
+  const [from, setFrom] = useState(monthStartStr());
+  const [to, setTo] = useState(monthEndStr());
+  const [report, setReport] = useState<Report | null>(null);
+  const [bills, setBills] = useState<Bill[] | null>(null);
+  const [search, setSearch] = useState("");
+  const [mode, setMode] = useState("");
+
+  // Summary numbers depend only on the date range
+  useEffect(() => {
+    setReport(null);
+    api<Report>(`/api/reports${qs({ from, to })}`)
+      .then(setReport)
+      .catch((e) => toast.error(e.message));
+  }, [from, to, toast]);
+
+  // Bill list also responds to the search / payment filters
+  useEffect(() => {
+    let cancelled = false;
+    setBills(null);
+    const t = setTimeout(() => {
+      api<Bill[]>(`/api/bills${qs({ from, to, search, paymentMode: mode })}`)
+        .then((b) => !cancelled && setBills(b))
+        .catch((e) => {
+          if (!cancelled) {
+            toast.error(e.message);
+            setBills([]);
+          }
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [from, to, search, mode, toast]);
+
+  return (
+    <>
+      <PageHeader title="Reports" />
+
+      <div className="card no-print mb-4 grid grid-cols-2 gap-3 p-3 sm:max-w-md">
+        <div>
+          <label className="label" htmlFor="r-from">From</label>
+          <input id="r-from" type="date" className="input" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="r-to">To</label>
+          <input id="r-to" type="date" className="input" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} />
+        </div>
+      </div>
+
+      {!report ? (
+        <Spinner />
+      ) : (
+        <>
+          <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Stat label="💰 Total Sales" value={formatMoney(report.sales.total)} tone="text-indigo-700" />
+            <Stat label="🧾 Number of Bills" value={String(report.sales.bills)} />
+            <Stat label="💸 Total Expenses" value={formatMoney(report.expenses.total)} tone="text-red-600" hint={`${report.expenses.count} entries`} />
+            <Stat label="📊 Sales − Expenses" value={formatMoney(report.net)} tone={report.net < 0 ? "text-red-600" : "text-green-700"} />
+          </div>
+
+          <section className="card mb-4 p-4">
+            <h2 className="mb-3 font-semibold text-gray-800">Payment Mode Breakdown</h2>
+            <PaymentBreakdown stats={report.paymentBreakdown} />
+            <table className="mt-4 w-full">
+              <thead className="border-b border-gray-200">
+                <tr>
+                  <th className="th px-2">Mode</th>
+                  <th className="th px-2 text-right">Bills</th>
+                  <th className="th px-2 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {report.paymentBreakdown.map((m) => (
+                  <tr key={m.mode}>
+                    <td className="td px-2">{m.mode}</td>
+                    <td className="td px-2 text-right">{m.count}</td>
+                    <td className="td px-2 text-right font-medium">{formatMoney(m.total)}</td>
+                  </tr>
+                ))}
+                <tr className="font-semibold">
+                  <td className="td px-2">Total</td>
+                  <td className="td px-2 text-right">{report.sales.bills}</td>
+                  <td className="td px-2 text-right">{formatMoney(report.sales.total)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        </>
+      )}
+
+      <section>
+        <h2 className="mb-2 font-semibold text-gray-800">Bills in this period</h2>
+        <div className="mb-3 grid gap-3 sm:grid-cols-3">
+          <div className="sm:col-span-2">
+            <SearchInput value={search} onChange={setSearch} placeholder="Bill no, customer name or mobile" />
+          </div>
+          <select className="input" value={mode} onChange={(e) => setMode(e.target.value)} aria-label="Payment mode">
+            <option value="">All payment modes</option>
+            {PAYMENT_MODES.map((m) => (
+              <option key={m}>{m}</option>
+            ))}
+          </select>
+        </div>
+        {bills === null ? (
+          <Spinner />
+        ) : bills.length === 0 ? (
+          <div className="card">
+            <EmptyState icon="🧾" title="No bills found for this selection" />
+          </div>
+        ) : (
+          <BillList bills={bills} />
+        )}
+      </section>
+    </>
+  );
+}
+
+function Stat({ label, value, tone = "text-gray-900", hint }: { label: string; value: string; tone?: string; hint?: string }) {
+  return (
+    <div className="card p-4">
+      <p className="text-xs font-medium text-gray-500 sm:text-sm">{label}</p>
+      <p className={`mt-1 text-xl font-bold sm:text-2xl ${tone}`}>{value}</p>
+      {hint && <p className="text-xs text-gray-500">{hint}</p>}
+    </div>
+  );
+}

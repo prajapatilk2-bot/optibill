@@ -1,0 +1,126 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { api, qs } from "@/lib/api";
+import { formatDate } from "@/lib/format";
+import type { Customer } from "@/lib/types";
+import CustomerFormModal from "@/components/CustomerForm";
+import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+
+export default function CustomersPage() {
+  const toast = useToast();
+  const [customers, setCustomers] = useState<Customer[] | null>(null);
+  const [search, setSearch] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  useEffect(() => {
+    // Debounce typing; ignore stale responses.
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const data = await api<Customer[]>(`/api/customers${qs({ search })}`);
+        if (!cancelled) setCustomers(data);
+      } catch (e) {
+        if (!cancelled) {
+          toast.error((e as Error).message);
+          setCustomers([]);
+        }
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [search, reload, toast]);
+
+  return (
+    <>
+      <PageHeader title="Customers">
+        <button className="btn-primary" onClick={() => setAdding(true)}>
+          + Add Customer
+        </button>
+      </PageHeader>
+
+      <div className="mb-4">
+        <SearchInput value={search} onChange={setSearch} placeholder="Search by name or mobile" />
+      </div>
+
+      {customers === null ? (
+        <Spinner />
+      ) : customers.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon="👤"
+            title={search ? "No customers found" : "No customers yet"}
+            hint={search ? "Try a different name or number." : "Add your first customer to track purchases and prescriptions."}
+            action={!search && <button className="btn-primary" onClick={() => setAdding(true)}>+ Add Customer</button>}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Mobile cards */}
+          <ul className="space-y-2 md:hidden">
+            {customers.map((c) => (
+              <li key={c.id} className="card p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{c.name}</p>
+                    <a href={`tel:${c.mobile}`} className="text-sm text-indigo-600">{c.mobile}</a>
+                    <p className="mt-0.5 text-xs text-gray-500">Added {formatDate(c.createdAt)}</p>
+                  </div>
+                  <Link href={`/customers/${c.id}`} className="btn-secondary shrink-0">
+                    View
+                  </Link>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* Desktop table */}
+          <div className="card hidden overflow-hidden md:block">
+            <table className="w-full">
+              <thead className="border-b border-gray-200 bg-gray-50">
+                <tr>
+                  <th className="th">Name</th>
+                  <th className="th">Mobile</th>
+                  <th className="th">Created</th>
+                  <th className="th text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {customers.map((c) => (
+                  <tr key={c.id} className="hover:bg-gray-50">
+                    <td className="td font-medium text-gray-900">{c.name}</td>
+                    <td className="td">{c.mobile}</td>
+                    <td className="td">{formatDate(c.createdAt)}</td>
+                    <td className="td text-right">
+                      <Link href={`/customers/${c.id}`} className="font-medium text-indigo-600 hover:underline">
+                        View
+                      </Link>
+                      <Link href={`/billing/new?customerId=${c.id}`} className="ml-4 font-medium text-indigo-600 hover:underline">
+                        New Bill
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {adding && (
+        <CustomerFormModal
+          onClose={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false);
+            setReload((n) => n + 1);
+          }}
+        />
+      )}
+    </>
+  );
+}

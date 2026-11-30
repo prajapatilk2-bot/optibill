@@ -1,0 +1,28 @@
+import { Prisma } from "@prisma/client";
+import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
+import { HttpError, isDateStr } from "@/lib/http";
+
+/** Next bill number for today: YYYYMMDD-0001, 0002, ... (per-day counter). */
+export async function nextBillNo(tx: Prisma.TransactionClient, now = new Date()): Promise<string> {
+  const prefix = toDateStr(now).replace(/-/g, "");
+  const last = await tx.bill.findFirst({
+    where: { billNo: { startsWith: `${prefix}-` } },
+    orderBy: { billNo: "desc" },
+    select: { billNo: true },
+  });
+  const n = last ? parseInt(last.billNo.split("-")[1], 10) + 1 : 1;
+  return `${prefix}-${String(n).padStart(4, "0")}`;
+}
+
+/** Prisma `date` filter from optional from/to (YYYY-MM-DD, inclusive). */
+export function dateRangeFilter(from: string | null, to: string | null): Prisma.DateTimeFilter | undefined {
+  if (from && !isDateStr(from)) throw new HttpError(400, "Invalid from date");
+  if (to && !isDateStr(to)) throw new HttpError(400, "Invalid to date");
+  if (!from && !to) return undefined;
+  return {
+    ...(from ? { gte: dayStart(from) } : {}),
+    ...(to ? { lt: dayEndExclusive(to) } : {}),
+  };
+}
+
+export const PAYMENT_MODE_LIST = ["Cash", "UPI", "Card", "Other"];
