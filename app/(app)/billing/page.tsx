@@ -18,6 +18,8 @@ export default function BillingListPage() {
   const [to, setTo] = useState("");
   const [paymentMode, setPaymentMode] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("");
+  const [stats, setStats] = useState<{ pendingOrders: number; outstandingBalance: number; billsWithDue: number } | null>(null);
+  const [statsTick, setStatsTick] = useState(0); // bump to refresh the cards (e.g. after an order status changes)
 
   useEffect(() => {
     let cancelled = false;
@@ -38,6 +40,22 @@ export default function BillingListPage() {
     };
   }, [search, from, to, paymentMode, paymentStatus, toast]);
 
+  // Stat cards follow the same filters as the list
+  useEffect(() => {
+    let cancelled = false;
+    const t = setTimeout(() => {
+      api<{ pendingOrders: number; outstandingBalance: number; billsWithDue: number }>(
+        `/api/bills/stats${qs({ search, from, to, paymentMode, paymentStatus })}`
+      )
+        .then((d) => !cancelled && setStats(d))
+        .catch(() => {});
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [search, from, to, paymentMode, paymentStatus, statsTick]);
+
   const filtered = !!(search || from || to || paymentMode || paymentStatus);
   const sum = (bills ?? []).reduce((s, b) => s + b.total, 0);
   const due = (bills ?? []).reduce((s, b) => s + b.amountDue, 0);
@@ -47,6 +65,21 @@ export default function BillingListPage() {
       <PageHeader title="Billing">
         <Link href="/billing/new" className="btn-primary">+ New Bill</Link>
       </PageHeader>
+
+      <div className="mb-4 grid grid-cols-2 gap-3">
+        <div className="card p-4">
+          <p className="text-xs font-medium text-gray-500 sm:text-sm">📦 Pending Orders</p>
+          <p className="mt-1 text-2xl font-bold text-gray-900">{stats ? stats.pendingOrders : "—"}</p>
+          <p className="text-xs text-gray-500">not delivered yet</p>
+        </div>
+        <div className={`card p-4 ${stats && stats.outstandingBalance > 0 ? "border-red-200 bg-red-50" : ""}`}>
+          <p className="text-xs font-medium text-gray-500 sm:text-sm">⏳ Outstanding Balance</p>
+          <p className={`mt-1 text-2xl font-bold ${stats && stats.outstandingBalance > 0 ? "text-red-600" : "text-gray-900"}`}>
+            {stats ? formatMoney(stats.outstandingBalance) : "—"}
+          </p>
+          <p className="text-xs text-gray-500">{stats ? `${stats.billsWithDue} bill${stats.billsWithDue === 1 ? "" : "s"} with dues` : " "}</p>
+        </div>
+      </div>
 
       <div className="card mb-4 grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2 lg:col-span-4">
@@ -120,7 +153,7 @@ export default function BillingListPage() {
             {bills.length} bill{bills.length === 1 ? "" : "s"} · {formatMoney(sum)}
             {due > 0 && <span className="font-semibold text-red-600"> · {formatMoney(due)} due</span>}
           </p>
-          <BillList bills={bills} />
+          <BillList bills={bills} onStatusChange={() => setStatsTick((n) => n + 1)} />
         </>
       )}
     </>

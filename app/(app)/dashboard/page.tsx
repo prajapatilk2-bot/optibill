@@ -13,6 +13,7 @@ interface Dashboard {
   today: { sales: number; bills: number };
   month: { sales: number; bills: number; expenses: number | null };
   outstanding: { amount: number; bills: number };
+  lowStock: { id: number; name: string; currentStock: number; lowStockAlert: number }[];
   paymentBreakdown: ModeStat[];
   recentBills: Bill[];
 }
@@ -62,6 +63,28 @@ export default function DashboardPage() {
           <p className="text-xs text-gray-500">bill{d.outstanding.bills === 1 ? "" : "s"} with pending dues</p>
         </div>
       </div>
+
+      {d.lowStock.length > 0 && (
+        <section className="card mb-4 border-orange-200 p-4">
+          <h2 className="mb-3 font-semibold text-gray-800">📉 Low Stock</h2>
+          <ul className="divide-y divide-gray-100">
+            {d.lowStock.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-2 py-2">
+                <span className="font-medium text-gray-800">{c.name}</span>
+                <span className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-gray-900">{c.currentStock} left</span>
+                  {c.currentStock <= 0 ? (
+                    <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">OUT OF STOCK</span>
+                  ) : (
+                    <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">LOW</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Link href="/categories" className="mt-2 inline-block text-sm font-medium text-indigo-600 hover:underline">Manage stock →</Link>
+        </section>
+      )}
 
       <section className="card mb-4 p-4">
         <h2 className="mb-1 font-semibold text-gray-800">Today&apos;s Payment Modes</h2>

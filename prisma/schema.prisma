@@ -50,10 +50,29 @@ model ShopSettings {
 }
 
 model Category {
-  id        Int        @id @default(autoincrement())
-  name      String     @unique
-  createdAt DateTime   @default(now())
-  items     BillItem[]
+  id            Int               @id @default(autoincrement())
+  name          String            @unique
+  createdAt     DateTime          @default(now())
+  items         BillItem[]
+  // Simple per-category stock (off by default)
+  stockEnabled  Boolean           @default(false)
+  currentStock  Int               @default(0)
+  lowStockAlert Int               @default(5) // warn when currentStock <= this
+  adjustments   StockAdjustment[]
+}
+
+// Log of manual stock corrections (sales deduct stock automatically and are not logged here).
+model StockAdjustment {
+  id            Int      @id @default(autoincrement())
+  categoryId    Int
+  category      Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  previousStock Int
+  newStock      Int
+  reason        String? // Restock | Correction | Damaged | Other
+  userName      String
+  createdAt     DateTime @default(now())
+
+  @@index([categoryId])
 }
 
 model Customer {
@@ -74,24 +93,28 @@ model Customer {
 }
 
 model Bill {
-  id                 Int        @id @default(autoincrement())
-  billNo             String     @unique // YYYYMMDD-XXXX
-  date               DateTime   @default(now())
+  id                 Int       @id @default(autoincrement())
+  billNo             String    @unique // YYYYMMDD-XXXX
+  date               DateTime  @default(now())
   customerId         Int?
-  customer           Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customer           Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   // Snapshot of the customer details at billing time (also used for walk-in / manual entry)
   customerName       String?
   customerMobile     String?
   total              Float
   // Payment: `payments` is a JSON array of { mode, amount, note?, paidAt } entries (Cash | UPI | Card | Other).
   primaryPaymentMode String? // mode of the largest payment (null while nothing is paid)
-  amountPaid         Float      @default(0)
-  amountDue          Float      @default(0) // total - amountPaid
-  paymentStatus      String     @default("PAID") // PAID | PARTIAL | UNPAID
-  payments           Json       @default("[]")
+  amountPaid         Float     @default(0)
+  amountDue          Float     @default(0) // total - amountPaid
+  paymentStatus      String    @default("PAID") // PAID | PARTIAL | UNPAID
+  payments           Json      @default("[]")
   dueDate            DateTime? // when the remaining amount is expected
-  items              BillItem[]
-  createdAt          DateTime   @default(now())
+
+  // Discount given on the items subtotal (subtotal = total + discountAmount)
+  discountAmount  Float      @default(0)
+  discountPercent Float      @default(0)
+  items           BillItem[]
+  createdAt       DateTime   @default(now())
 
   subStoreId       Int?
   subStore         SubStore?         @relation(fields: [subStoreId], references: [id])
@@ -99,6 +122,7 @@ model Bill {
   orderStatus      String            @default("ORDER_RECEIVED") // ORDER_RECEIVED | IN_PROGRESS | READY_FOR_PICKUP | OUT_FOR_DELIVERY | DELIVERED
   statusUpdatedAt  DateTime          @default(now())
   deliveryRequests DeliveryRequest[]
+  prescriptions    Prescription[] // prescriptions entered together with this bill
 
   @@index([date])
   @@index([customerId])
@@ -135,28 +159,31 @@ model BillItem {
 }
 
 model Prescription {
-  id         Int       @id @default(autoincrement())
-  customerId Int?
-  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  name       String
-  mobile     String?
-  date       String // YYYY-MM-DD
-  odSph      String?
-  odCyl      String?
-  odAxis     String?
-  osSph      String?
-  osCyl      String?
-  osAxis     String?
-  add        String?
-  pd         String?
-  remarks    String?
-  subStoreId Int?
-  subStore   SubStore? @relation(fields: [subStoreId], references: [id])
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  id           Int       @id @default(autoincrement())
+  customerId   Int?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  name         String
+  mobile       String?
+  date         String // YYYY-MM-DD
+  odSph        String?
+  odCyl        String?
+  odAxis       String?
+  osSph        String?
+  osCyl        String?
+  osAxis       String?
+  add          String?
+  pd           String?
+  remarks      String?
+  subStoreId   Int?
+  subStore     SubStore? @relation(fields: [subStoreId], references: [id])
+  linkedBillId Int? // the bill this prescription was created from
+  linkedBill   Bill?     @relation(fields: [linkedBillId], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@index([customerId])
   @@index([subStoreId])
+  @@index([linkedBillId])
 }
 
 model Expense {

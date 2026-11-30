@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api, qs } from "@/lib/api";
 import type { Customer } from "@/lib/types";
+import GenderSelect from "@/components/GenderSelect";
 
 export interface ManualCustomer {
   name: string;
   mobile: string;
+  gender?: string;
 }
 
 /**
@@ -19,12 +21,14 @@ export default function CustomerPicker({
   manual,
   onManualChange,
   manualRequired = false,
+  showGender = false,
 }: {
   selected: Customer | null;
   onSelect: (c: Customer | null) => void;
   manual: ManualCustomer;
   onManualChange: (m: ManualCustomer) => void;
   manualRequired?: boolean;
+  showGender?: boolean; // gender buttons for a customer that will be saved automatically
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Customer[]>([]);
@@ -140,6 +144,15 @@ export default function CustomerPicker({
             onChange={(e) => onManualChange({ ...manual, mobile: e.target.value })}
           />
         </div>
+        {showGender && (
+          <div className="mt-2">
+            <p className="mb-1 text-xs text-gray-500">Gender (optional)</p>
+            <GenderSelect value={manual.gender ?? ""} onChange={(g) => onManualChange({ ...manual, gender: g })} />
+          </div>
+        )}
+        {showGender && manual.name.trim() && manual.mobile.trim() && (
+          <p className="mt-2 text-xs text-green-700">✓ This customer will be saved automatically with the bill.</p>
+        )}
       </div>
     </div>
   );

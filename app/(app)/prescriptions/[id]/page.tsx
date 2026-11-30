@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import type { Prescription } from "@/lib/types";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { useShop } from "@/components/SessionContext";
@@ -36,6 +36,19 @@ export default function PrescriptionDetailPage() {
         <Link href={`/prescriptions/${rx.id}/edit`} className="btn-secondary">✏️ Edit</Link>
         <button className="btn-primary" onClick={() => window.print()}>🖨️ Print</button>
       </PageHeader>
+
+      {rx.linkedBill && (
+        <section className="card no-print mb-4 flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+          <div>
+            <h2 className="mb-1 font-semibold text-gray-800">🧾 Linked Bill</h2>
+            <p className="font-medium text-indigo-700">{rx.linkedBill.billNo}</p>
+            <p className="text-gray-600">
+              {formatDate(rx.linkedBill.date)} · {formatMoney(rx.linkedBill.total)}
+            </p>
+          </div>
+          <Link href={`/billing/${rx.linkedBill.id}`} className="btn-secondary">View Bill</Link>
+        </section>
+      )}
 
       <div className="card print-area p-4 sm:p-6">
         <div className="mb-4 border-b border-gray-200 pb-3 text-center">

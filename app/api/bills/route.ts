@@ -2,10 +2,12 @@ import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, str, round2, HttpError } from "@/lib/http";
-import { dateRangeFilter, nextBillNo, PAYMENT_MODE_LIST } from "@/lib/bills";
+import { buildBillWhere, nextBillNo } from "@/lib/bills";
 import { parseDueDate, parseNewBillPayments } from "@/lib/billPayments";
-import { isPaymentStatus, summarizePayments } from "@/lib/payments";
-import { normalizeMobile } from "@/lib/customers";
+import { parseBillPrescription, parseDiscount, parseGender, parseItems } from "@/lib/billInput";
+import { summarizePayments } from "@/lib/payments";
+import { normalizeMobile, validMobile } from "@/lib/customers";
+import { toDateStr } from "@/lib/dates";
 import { isScoped, requireUser, scopeFilter } from "@/lib/session";
 import { newTrackingToken } from "@/lib/tracking";
 
@@ -13,27 +15,8 @@ export const dynamic = "force-dynamic";
 
 export const GET = handle(async (req: NextRequest) => {
   const user = await requireUser();
-  const sp = req.nextUrl.searchParams;
-  const search = sp.get("search")?.trim();
-  const paymentMode = sp.get("paymentMode")?.trim();
-  const paymentStatus = sp.get("paymentStatus")?.trim();
-
-  const where: Prisma.BillWhereInput = { ...scopeFilter(user) };
-  const date = dateRangeFilter(sp.get("from"), sp.get("to"));
-  if (date) where.date = date;
-  // Any bill that received a payment in this mode (split payments count under each mode used)
-  if (paymentMode && PAYMENT_MODE_LIST.includes(paymentMode)) where.payments = { array_contains: [{ mode: paymentMode }] };
-  if (isPaymentStatus(paymentStatus)) where.paymentStatus = paymentStatus;
-  if (search) {
-    where.OR = [
-      { billNo: { contains: search, mode: "insensitive" } },
-      { customerName: { contains: search, mode: "insensitive" } },
-      { customerMobile: { contains: search, mode: "insensitive" } },
-    ];
-  }
-
   const bills = await prisma.bill.findMany({
-    where,
+    where: buildBillWhere(req, user),
     include: { subStore: { select: { name: true } } },
     orderBy: { date: "desc" },
     take: 500,
@@ -45,71 +28,71 @@ export const POST = handle(async (req: Request) => {
   const user = await requireUser();
   const body = await readJson(req);
 
-  const rawItems = Array.isArray(body.items) ? body.items : [];
-  if (rawItems.length === 0) throw new HttpError(400, "Add at least one item");
-  if (rawItems.length > 100) throw new HttpError(400, "Too many items");
-
-  // Category names are snapshotted onto each line.
+  // ---- items, discount, total
   const categories = await prisma.category.findMany();
-  const catName = new Map(categories.map((c) => [c.id, c.name]));
+  const items = parseItems(body.items, categories);
+  const subtotal = round2(items.reduce((s, it) => s + it.total, 0));
+  const discount = parseDiscount(body, subtotal);
+  const total = round2(subtotal - discount.discountAmount);
 
-  const items = rawItems.map((raw, i) => {
-    const r = (raw ?? {}) as Record<string, unknown>;
-    const price = Number(r.price);
-    const quantity = Number(r.quantity);
-    const categoryId = r.categoryId == null || r.categoryId === "" ? null : Number(r.categoryId);
-    const description = str(r.description) ?? "";
-    const categoryName = categoryId != null ? catName.get(categoryId) ?? null : null;
-    const row = i + 1;
-    if (!Number.isFinite(price) || price < 0) throw new HttpError(400, `Item ${row}: enter a valid price`);
-    if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, `Item ${row}: quantity must be 1 or more`);
-    if (!description && !categoryName) throw new HttpError(400, `Item ${row}: choose a category or enter a description`);
-    return {
-      categoryId: categoryName ? categoryId : null,
-      categoryName,
-      description,
-      price: round2(price),
-      quantity,
-      total: round2(price * quantity),
-    };
-  });
-  const total = round2(items.reduce((s, it) => s + it.total, 0));
-
-  // Payments: zero or more entries (cash + UPI …). Anything not paid is "due".
+  // ---- payments (the advance is simply the first payment entry)
   const payments = parseNewBillPayments(body, total);
   const paySummary = summarizePayments(total, payments);
   const dueDate = paySummary.amountDue > 0 ? parseDueDate(body.dueDate) : null;
 
-  // Customer: linked saved customer, or manually typed name / mobile.
-  let customerId: number | null = null;
-  let customerName = str(body.customerName);
-  let customerMobile = str(body.customerMobile);
-  let customerSubStoreId: number | null = null;
-  if (customerMobile) customerMobile = normalizeMobile(customerMobile);
+  // ---- customer: pick a saved one, or use what was typed (name + mobile => saved automatically)
+  let linkedCustomer: { id: number; name: string; mobile: string; subStoreId: number | null } | null = null;
   if (body.customerId != null && body.customerId !== "") {
     const c = await prisma.customer.findFirst({ where: { id: Number(body.customerId), ...scopeFilter(user) } });
     if (!c) throw new HttpError(400, "Selected customer no longer exists");
-    customerId = c.id;
-    customerSubStoreId = c.subStoreId;
-    customerName = c.name;
-    customerMobile = c.mobile;
+    linkedCustomer = c;
   }
+  const typedName = str(body.customerName);
+  const typedMobile = str(body.customerMobile) ? normalizeMobile(str(body.customerMobile)!) : null;
+  const autoSave = !linkedCustomer && !!typedName && !!typedMobile;
+  if (autoSave && !validMobile(typedMobile!)) throw new HttpError(400, "Enter a valid mobile number (or leave it empty)");
+  const gender = parseGender(body.customerGender);
 
-  // Branch staff always tag their own branch; others inherit the branch of the linked customer (if any).
-  const subStoreId = isScoped(user) ? user.subStoreId : customerSubStoreId;
+  // ---- optional prescription typed on the bill form
+  const rx = parseBillPrescription(body.prescription);
+  if (rx && !linkedCustomer && !typedName) throw new HttpError(400, "Enter the customer's name to save a prescription");
 
-  // Bill numbers are per-day counters; retry if two bills are saved at the same instant.
+  // Bill numbers are per-day counters; retry if two bills are saved at the same instant
+  // (the same retry covers two bills creating the same new customer at once).
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      const bill = await prisma.$transaction(async (tx) => {
+      const result = await prisma.$transaction(async (tx) => {
+        let customer = linkedCustomer;
+        let customerCreated = false;
+
+        if (autoSave) {
+          const existing = await tx.customer.findUnique({ where: { mobile: typedMobile! } });
+          if (existing) {
+            // Branch staff can't see (or link to) another branch's customer: the bill just keeps the typed details.
+            if (!isScoped(user) || existing.subStoreId === user.subStoreId) customer = existing;
+          } else {
+            customer = await tx.customer.create({
+              data: { name: typedName!, mobile: typedMobile!, gender, subStoreId: isScoped(user) ? user.subStoreId : null },
+            });
+            customerCreated = true;
+          }
+        }
+
+        const customerName = customer?.name ?? typedName;
+        const customerMobile = customer?.mobile ?? typedMobile;
+        // Branch staff always tag their own branch; others inherit the branch of the linked customer (if any).
+        const subStoreId = isScoped(user) ? user.subStoreId : customer?.subStoreId ?? null;
+
         const billNo = await nextBillNo(tx);
-        return tx.bill.create({
+        const bill = await tx.bill.create({
           data: {
             billNo,
-            customerId,
+            customerId: customer?.id ?? null,
             customerName,
             customerMobile,
             total,
+            discountAmount: discount.discountAmount,
+            discountPercent: discount.discountPercent,
             primaryPaymentMode: paySummary.primaryPaymentMode,
             amountPaid: paySummary.amountPaid,
             amountDue: paySummary.amountDue,
@@ -121,8 +104,34 @@ export const POST = handle(async (req: Request) => {
             items: { create: items },
           },
         });
+
+        // Prescription linked to this bill (and the customer, when there is one)
+        let prescriptionId: number | null = null;
+        if (rx) {
+          const p = await tx.prescription.create({
+            data: {
+              ...rx,
+              customerId: customer?.id ?? null,
+              name: customerName!,
+              mobile: customerMobile,
+              date: toDateStr(bill.date),
+              subStoreId,
+              linkedBillId: bill.id,
+            },
+          });
+          prescriptionId = p.id;
+        }
+
+        // Stock: deduct what was sold from categories that track stock (never below 0).
+        const sold = new Map<number, number>();
+        for (const it of items) if (it.categoryId != null) sold.set(it.categoryId, (sold.get(it.categoryId) ?? 0) + it.quantity);
+        for (const [categoryId, qty] of sold) {
+          await tx.$executeRaw`UPDATE "Category" SET "currentStock" = GREATEST(0, "currentStock" - ${qty}) WHERE "id" = ${categoryId} AND "stockEnabled" = true`;
+        }
+
+        return { bill, customerCreated, prescriptionId };
       });
-      return ok(bill, 201);
+      return ok({ ...result.bill, customerCreated: result.customerCreated, prescriptionId: result.prescriptionId }, 201);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;
       throw e;

@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import type { Category } from "@/lib/types";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import CategoryStock from "@/components/CategoryStock";
 
 export default function CategoriesPage() {
   const toast = useToast();
@@ -103,16 +104,22 @@ export default function CategoriesPage() {
       ) : (
         <ul className="card divide-y divide-gray-100">
           {filtered.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-2 px-4 py-2">
-              <span className="font-medium text-gray-800">{c.name}</span>
-              <div className="flex">
-                <button className="btn-icon" onClick={() => openForm(c)} aria-label={`Edit ${c.name}`}>
-                  ✏️
-                </button>
-                <button className="btn-icon" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}>
-                  🗑️
-                </button>
+            <li key={c.id} className="px-4 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-gray-800">{c.name}</span>
+                <div className="flex">
+                  <button className="btn-icon" onClick={() => openForm(c)} aria-label={`Edit ${c.name}`}>
+                    ✏️
+                  </button>
+                  <button className="btn-icon" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}>
+                    🗑️
+                  </button>
+                </div>
               </div>
+              <CategoryStock
+                category={c}
+                onChange={(updated) => setCategories((list) => (list ? list.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)) : list))}
+              />
             </li>
           ))}
         </ul>

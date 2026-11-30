@@ -7,40 +7,52 @@ import { ModeBadge, PaymentStatusBadge } from "@/components/ui";
 import { modesLabel, readPayments } from "@/lib/payments";
 import { useUser } from "@/components/SessionContext";
 import { canSeeFinance } from "@/lib/roles";
-import { STATUS_LABELS, STATUS_STYLES, isOrderStatus } from "@/lib/orderStatus";
+import OrderStatusSelect from "@/components/OrderStatusSelect";
 
-function StatusBadge({ status }: { status: string }) {
-  const ok = isOrderStatus(status);
+/** Total on top, then (smaller) what was paid in green and what is still due in red. */
+function AmountCell({ bill, align = "right" }: { bill: Bill; align?: "left" | "right" }) {
   return (
-    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${ok ? STATUS_STYLES[status] : ""}`}>
-      {ok ? STATUS_LABELS[status] : status}
-    </span>
+    <div className={`whitespace-nowrap leading-tight ${align === "right" ? "text-right" : ""}`}>
+      <p className="font-semibold text-gray-900">{formatMoney(bill.total)}</p>
+      <p className="text-xs font-medium text-green-700">Paid: {formatMoney(bill.amountPaid)}</p>
+      {bill.amountDue > 0 && <p className="text-xs font-semibold text-red-600">Due: {formatMoney(bill.amountDue)}</p>}
+    </div>
   );
 }
 
-/** Shared bill list: cards on mobile, table on desktop. */
-export default function BillList({ bills }: { bills: Bill[] }) {
+/** Shared bill list: cards on mobile, table on desktop. `onStatusChange` fires after an order status is saved. */
+export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onStatusChange?: () => void }) {
   const showBranch = canSeeFinance(useUser().role);
   return (
     <>
       <ul className="space-y-2 md:hidden">
         {bills.map((b) => (
-          <li key={b.id}>
-            <Link href={`/billing/${b.id}`} className="card block p-4">
+          <li key={b.id} className="card p-4">
+            <Link href={`/billing/${b.id}`} className="block">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold text-indigo-700">{b.billNo}</p>
                   <p className="truncate text-sm text-gray-700">{b.customerName || "Walk-in"}</p>
-                  <p className="text-xs text-gray-500">{formatDate(b.date)} · {formatTime(b.date)}{showBranch ? ` · ${b.subStore?.name ?? "Main"}` : ""}</p>
-                  <div className="mt-1"><StatusBadge status={b.orderStatus} /></div>
+                  <p className="text-xs text-gray-500">
+                    {formatDate(b.date)} · {formatTime(b.date)}
+                    {showBranch ? ` · ${b.subStore?.name ?? "Main"}` : ""}
+                  </p>
                 </div>
                 <div className="text-right">
-                  <p className="font-semibold">{formatMoney(b.total)}</p>
-                  {b.amountDue > 0 && <p className="text-xs font-semibold text-red-600">Due {formatMoney(b.amountDue)}</p>}
-                  <div className="mt-0.5"><PaymentStatusBadge status={b.paymentStatus} /></div>
+                  <AmountCell bill={b} />
+                  <div className="mt-1">
+                    <PaymentStatusBadge status={b.paymentStatus} />
+                  </div>
                 </div>
               </div>
             </Link>
+            {/* outside the link, so using the dropdown never opens the bill */}
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
+              <OrderStatusSelect billId={b.id} status={b.orderStatus} onChanged={onStatusChange} />
+              <Link href={`/billing/${b.id}`} className="text-sm font-medium text-indigo-600">
+                View
+              </Link>
+            </div>
           </li>
         ))}
       </ul>
@@ -56,7 +68,7 @@ export default function BillList({ bills }: { bills: Bill[] }) {
               <th className="th text-right">Amount</th>
               <th className="th">Mode</th>
               <th className="th">Payment</th>
-              <th className="th">Order</th>
+              <th className="th">Order status</th>
               <th className="th" />
             </tr>
           </thead>
@@ -64,21 +76,33 @@ export default function BillList({ bills }: { bills: Bill[] }) {
             {bills.map((b) => (
               <tr key={b.id} className="hover:bg-gray-50">
                 <td className="td font-medium text-gray-900">{b.billNo}</td>
-                <td className="td">{formatDate(b.date)} {formatTime(b.date)}</td>
+                <td className="td">
+                  {formatDate(b.date)} {formatTime(b.date)}
+                </td>
                 <td className="td">
                   {b.customerName || <span className="text-gray-400">Walk-in</span>}
                   {b.customerMobile && <span className="ml-1 text-xs text-gray-500">{b.customerMobile}</span>}
                 </td>
                 {showBranch && <td className="td">{b.subStore?.name ?? <span className="text-gray-400">Main</span>}</td>}
-                <td className="td whitespace-nowrap text-right font-medium">
-                  {formatMoney(b.total)}
-                  {b.amountDue > 0 && <span className="block text-xs font-semibold text-red-600">Due {formatMoney(b.amountDue)}</span>}
+                <td className="td">
+                  <AmountCell bill={b} />
                 </td>
-                <td className="td">{b.primaryPaymentMode ? <ModeBadge mode={b.primaryPaymentMode} /> : <span className="text-gray-400">—</span>}{readPayments(b.payments).length > 1 && <span className="ml-1 text-xs text-gray-500">{modesLabel(readPayments(b.payments)).replace(/^[A-Za-z]+/, "")}</span>}</td>
-                <td className="td"><PaymentStatusBadge status={b.paymentStatus} /></td>
-                <td className="td"><StatusBadge status={b.orderStatus} /></td>
+                <td className="td">
+                  {b.primaryPaymentMode ? <ModeBadge mode={b.primaryPaymentMode} /> : <span className="text-gray-400">—</span>}
+                  {readPayments(b.payments).length > 1 && (
+                    <span className="ml-1 text-xs text-gray-500">{modesLabel(readPayments(b.payments)).replace(/^[A-Za-z]+/, "")}</span>
+                  )}
+                </td>
+                <td className="td">
+                  <PaymentStatusBadge status={b.paymentStatus} />
+                </td>
+                <td className="td">
+                  <OrderStatusSelect billId={b.id} status={b.orderStatus} onChanged={onStatusChange} />
+                </td>
                 <td className="td text-right">
-                  <Link href={`/billing/${b.id}`} className="font-medium text-indigo-600 hover:underline">View</Link>
+                  <Link href={`/billing/${b.id}`} className="font-medium text-indigo-600 hover:underline">
+                    View
+                  </Link>
                 </td>
               </tr>
             ))}

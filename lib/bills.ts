@@ -1,6 +1,9 @@
+import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
 import { HttpError, isDateStr } from "@/lib/http";
+import { isPaymentStatus } from "@/lib/payments";
+import { scopeFilter, type SessionUser } from "@/lib/session";
 
 /** Next bill number for today: YYYYMMDD-0001, 0002, ... (per-day counter). */
 export async function nextBillNo(tx: Prisma.TransactionClient, now = new Date()): Promise<string> {
@@ -35,4 +38,32 @@ export const billInclude = {
   items: { orderBy: { id: "asc" as const } },
   subStore: { select: { name: true } },
   deliveryRequests: { orderBy: { requestedAt: "desc" as const } },
+  // Prescription(s) entered together with this bill
+  prescriptions: {
+    select: { id: true, date: true, odSph: true, odCyl: true, odAxis: true, osSph: true, osCyl: true, osAxis: true },
+    orderBy: { id: "asc" as const },
+  },
 };
+
+/** The `where` clause for the bill list (and its stat cards) from the query string: search, dates, mode, status. */
+export function buildBillWhere(req: NextRequest, user: SessionUser): Prisma.BillWhereInput {
+  const sp = req.nextUrl.searchParams;
+  const search = sp.get("search")?.trim();
+  const paymentMode = sp.get("paymentMode")?.trim();
+  const paymentStatus = sp.get("paymentStatus")?.trim();
+
+  const where: Prisma.BillWhereInput = { ...scopeFilter(user) };
+  const date = dateRangeFilter(sp.get("from"), sp.get("to"));
+  if (date) where.date = date;
+  // Any bill that received a payment in this mode (split payments count under each mode used)
+  if (paymentMode && PAYMENT_MODE_LIST.includes(paymentMode)) where.payments = { array_contains: [{ mode: paymentMode }] };
+  if (isPaymentStatus(paymentStatus)) where.paymentStatus = paymentStatus;
+  if (search) {
+    where.OR = [
+      { billNo: { contains: search, mode: "insensitive" } },
+      { customerName: { contains: search, mode: "insensitive" } },
+      { customerMobile: { contains: search, mode: "insensitive" } },
+    ];
+  }
+  return where;
+}

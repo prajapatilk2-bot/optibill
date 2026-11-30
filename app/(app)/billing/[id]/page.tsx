@@ -4,14 +4,14 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { formatDate, formatDateTime, formatMoney, formatTime } from "@/lib/format";
+import { eyeSummary, formatDate, formatDateTime, formatMoney, formatTime } from "@/lib/format";
 import { openBillPdf } from "@/lib/pdf";
 import { whatsappShareUrl } from "@/lib/whatsapp";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
 import { canSeeFinance } from "@/lib/roles";
 import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
-import { readPayments, round2 } from "@/lib/payments";
+import { paidLabel, readPayments, round2, subtotalOf } from "@/lib/payments";
 import { EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop, useUser } from "@/components/SessionContext";
@@ -181,6 +181,23 @@ function BillView() {
         </div>
       </section>
 
+      {/* Prescription entered together with this bill */}
+      {bill.prescriptions && bill.prescriptions.length > 0 && (
+        <section className="card no-print mb-4 p-4">
+          <h2 className="mb-2 font-semibold text-gray-800">👁️ Linked Prescription</h2>
+          {bill.prescriptions.map((rx) => (
+            <div key={rx.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <div className="min-w-0 text-gray-700">
+                <p className="text-xs text-gray-500">{formatDate(rx.date)}</p>
+                <p><b>OD</b> {eyeSummary(rx.odSph, rx.odCyl, rx.odAxis)}</p>
+                <p><b>OS</b> {eyeSummary(rx.osSph, rx.osCyl, rx.osAxis)}</p>
+              </div>
+              <Link href={`/prescriptions/${rx.id}`} className="btn-secondary">View Prescription</Link>
+            </div>
+          ))}
+        </section>
+      )}
+
       {/* Home-delivery requests from the customer's tracking page */}
       {bill.deliveryRequests && bill.deliveryRequests.length > 0 && (
         <section className="card no-print mb-4 p-4">
@@ -301,10 +318,25 @@ function BillView() {
 
         {/* Totals + payment summary (also part of the printed page) */}
         <div className="mt-4 flex flex-col items-end gap-1">
+          {bill.discountAmount > 0 && (
+            <>
+              <p className="text-sm text-gray-600">
+                Subtotal <span className="ml-2 font-medium text-gray-900">{formatMoney(subtotalOf(bill.total, bill.discountAmount))}</span>
+              </p>
+              <p className="text-sm text-gray-600">
+                Discount ({bill.discountPercent}%) <span className="ml-2 font-medium text-gray-900">− {formatMoney(bill.discountAmount)}</span>
+              </p>
+            </>
+          )}
           <p className="text-2xl font-bold text-indigo-700">
-            <span className="mr-2 text-sm font-medium text-gray-500">Grand Total</span>
+            <span className="mr-2 text-sm font-medium text-gray-500">{bill.discountAmount > 0 ? "Total" : "Grand Total"}</span>
             {formatMoney(bill.total)}
           </p>
+          {bill.discountAmount > 0 && (
+            <p className="text-sm font-semibold text-green-700">
+              Total Savings: {formatMoney(bill.discountAmount)} ({bill.discountPercent}%)
+            </p>
+          )}
         </div>
 
         <section className="mt-5 rounded-lg border border-gray-200 p-4">
@@ -318,12 +350,12 @@ function BillView() {
               <dd className="font-semibold text-gray-900">{formatMoney(bill.total)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-gray-500">Amount Paid</dt>
+              <dt className="text-xs text-gray-500">{paidLabel(bill.amountDue)}</dt>
               <dd className="font-semibold text-green-700">{formatMoney(bill.amountPaid)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-gray-500">Amount Due</dt>
-              <dd className={`font-semibold ${bill.amountDue > 0 ? "text-red-600" : "text-gray-900"}`}>{formatMoney(bill.amountDue)}</dd>
+              <dt className="text-xs text-gray-500">Balance Due</dt>
+              <dd className={`font-semibold ${bill.amountDue > 0 ? "text-red-600" : "text-gray-900"}`}>{bill.amountDue > 0 ? <b>{formatMoney(bill.amountDue)}</b> : formatMoney(bill.amountDue)}</dd>
             </div>
           </dl>
           {bill.amountDue > 0 && bill.dueDate && (

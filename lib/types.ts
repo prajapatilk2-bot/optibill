@@ -4,7 +4,13 @@ export type PaymentMode = (typeof PAYMENT_MODES)[number];
 export interface Category {
   id: number;
   name: string;
+  stockEnabled: boolean;
+  currentStock: number;
+  lowStockAlert: number;
 }
+
+export const GENDERS = ["Male", "Female", "Other"] as const;
+export type Gender = (typeof GENDERS)[number];
 
 export interface Customer {
   id: number;
@@ -43,7 +49,11 @@ export interface Bill {
   paymentStatus: string;
   payments: import("@/lib/payments").PaymentEntry[];
   dueDate: string | null;
+  discountAmount: number;
+  discountPercent: number;
   items?: BillItem[];
+  /** Prescription(s) entered together with this bill */
+  prescriptions?: { id: number; date: string; odSph: string | null; odCyl: string | null; odAxis: string | null; osSph: string | null; osCyl: string | null; osAxis: string | null }[];
   trackingToken: string;
   orderStatus: string;
   statusUpdatedAt: string;
@@ -78,6 +88,8 @@ export interface Prescription {
   add: string | null;
   pd: string | null;
   remarks: string | null;
+  linkedBillId?: number | null;
+  linkedBill?: { id: number; billNo: string; date: string; total: number } | null;
   subStoreId?: number | null;
   subStore?: { name: string } | null;
 }

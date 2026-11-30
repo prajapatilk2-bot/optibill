@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
-import { PAYMENT_STATUS_LABELS, readPayments, type PaymentStatus } from "@/lib/payments";
+import { PAYMENT_STATUS_LABELS, paidLabel, readPayments, subtotalOf, type PaymentStatus } from "@/lib/payments";
 import type { Bill, ShopInfo } from "@/lib/types";
 
 // 80mm roll paper: page is 80mm wide with 4mm margins -> 72mm printable.
@@ -132,11 +132,20 @@ export default function ReceiptView({ bill, shop }: { bill: Bill; shop: ShopInfo
         <div className="dash" />
 
         {/* Totals */}
+        {bill.discountAmount > 0 && (
+          <>
+            <div className="row"><span>Subtotal</span><span>{formatMoney(subtotalOf(bill.total, bill.discountAmount))}</span></div>
+            <div className="row"><span>Discount ({bill.discountPercent}%)</span><span>-{formatMoney(bill.discountAmount)}</span></div>
+          </>
+        )}
         <div className="row total"><span>TOTAL</span><span>{formatMoney(bill.total)}</span></div>
-        <div className="row"><span>Amount Paid</span><span>{formatMoney(bill.amountPaid)}</span></div>
+        {bill.discountAmount > 0 && (
+          <div className="row"><span><b>You saved</b></span><span><b>{formatMoney(bill.discountAmount)} ({bill.discountPercent}%)</b></span></div>
+        )}
+        <div className="row"><span>{paidLabel(bill.amountDue)}</span><span>{formatMoney(bill.amountPaid)}</span></div>
         {bill.amountDue > 0 && (
           <>
-            <div className="row due"><span>AMOUNT DUE</span><span>{formatMoney(bill.amountDue)}</span></div>
+            <div className="row due"><span>BALANCE DUE</span><span>{formatMoney(bill.amountDue)}</span></div>
             {bill.dueDate && <div className="row small"><span>Due by</span><span>{formatDate(bill.dueDate)}</span></div>}
           </>
         )}

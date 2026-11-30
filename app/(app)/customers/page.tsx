@@ -71,7 +71,7 @@ export default function CustomersPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{c.name}</p>
-                    <a href={`tel:${c.mobile}`} className="text-sm text-indigo-600">{c.mobile}</a>
+                    <a href={`tel:${c.mobile}`} className="text-sm text-indigo-600">{c.mobile}</a>{c.gender && <span className="ml-2 text-xs text-gray-500">{c.gender}</span>}
                     <p className="mt-0.5 text-xs text-gray-500">Added {formatDate(c.createdAt)}{showBranch ? ` · ${c.subStore?.name ?? "Main"}` : ""}</p>
                   </div>
                   <Link href={`/customers/${c.id}`} className="btn-secondary shrink-0">
@@ -89,6 +89,7 @@ export default function CustomersPage() {
                 <tr>
                   <th className="th">Name</th>
                   <th className="th">Mobile</th>
+                  <th className="th">Gender</th>
                   <th className="th">Created</th>
                   {showBranch && <th className="th">Branch</th>}
                   <th className="th text-right">Actions</th>
@@ -99,6 +100,7 @@ export default function CustomersPage() {
                   <tr key={c.id} className="hover:bg-gray-50">
                     <td className="td font-medium text-gray-900">{c.name}</td>
                     <td className="td">{c.mobile}</td>
+                    <td className="td">{c.gender || <span className="text-gray-400">—</span>}</td>
                     <td className="td">{formatDate(c.createdAt)}</td>
                     {showBranch && <td className="td">{c.subStore?.name ?? <span className="text-gray-400">Main</span>}</td>}
                     <td className="td text-right">

@@ -8,6 +8,7 @@ import { eyeSummary, formatDate, formatMoney } from "@/lib/format";
 import type { Bill, Customer, Prescription } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
 import { EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
+import { STATUS_STYLES, isOrderStatus, statusLabel } from "@/lib/orderStatus";
 
 type Detail = Customer & { bills: Bill[]; prescriptions: Prescription[] };
 
@@ -62,7 +63,7 @@ export default function CustomerDetailPage() {
 
       <div className="mb-3 flex gap-1 rounded-lg bg-gray-200 p-1">
         {([
-          ["history", `Purchase History (${customer.bills.length})`],
+          ["history", `Bills (${customer.bills.length})`],
           ["rx", `Prescriptions (${customer.prescriptions.length})`],
         ] as const).map(([key, label]) => (
           <button
@@ -83,18 +84,29 @@ export default function CustomerDetailPage() {
         ) : (
           <ul className="card divide-y divide-gray-100">
             {customer.bills.map((b) => (
-              <li key={b.id}>
-                <Link href={`/billing/${b.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-gray-50">
-                  <div>
-                    <p className="font-medium text-indigo-700">{b.billNo}</p>
+              <li key={b.id} className="px-4 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <Link href={`/billing/${b.id}`} className="font-medium text-indigo-700 hover:underline">{b.billNo}</Link>
                     <p className="text-xs text-gray-500">{formatDate(b.date)}</p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <PaymentStatusBadge status={b.paymentStatus} />
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${isOrderStatus(b.orderStatus) ? STATUS_STYLES[b.orderStatus] : ""}`}>
+                        {statusLabel(b.orderStatus)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-right">
+                  <div className="shrink-0 text-right">
                     <p className="font-semibold">{formatMoney(b.total)}</p>
                     {b.amountDue > 0 && <p className="text-xs font-semibold text-red-600">Due {formatMoney(b.amountDue)}</p>}
-                    <PaymentStatusBadge status={b.paymentStatus} />
+                    <div className="mt-1.5 flex justify-end gap-3 text-sm font-medium text-indigo-600">
+                      <Link href={`/billing/${b.id}`} className="hover:underline">View</Link>
+                      {b.prescriptions && b.prescriptions.length > 0 && (
+                        <Link href={`/prescriptions/${b.prescriptions[0].id}`} className="hover:underline">View Prescription</Link>
+                      )}
+                    </div>
                   </div>
-                </Link>
+                </div>
               </li>
             ))}
           </ul>
@@ -107,12 +119,18 @@ export default function CustomerDetailPage() {
         <>
           <ul className="card divide-y divide-gray-100">
             {customer.prescriptions.map((p) => (
-              <li key={p.id}>
-                <Link href={`/prescriptions/${p.id}`} className="block px-4 py-3 hover:bg-gray-50">
+              <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                <div className="min-w-0">
                   <p className="font-medium">{formatDate(p.date)}</p>
                   <p className="text-xs text-gray-600">OD: {eyeSummary(p.odSph, p.odCyl, p.odAxis)}</p>
                   <p className="text-xs text-gray-600">OS: {eyeSummary(p.osSph, p.osCyl, p.osAxis)}</p>
-                </Link>
+                  {p.linkedBill && (
+                    <Link href={`/billing/${p.linkedBill.id}`} className="mt-1 inline-block text-xs font-medium text-indigo-600 hover:underline">
+                      Bill {p.linkedBill.billNo}
+                    </Link>
+                  )}
+                </div>
+                <Link href={`/prescriptions/${p.id}`} className="shrink-0 text-sm font-medium text-indigo-600 hover:underline">View</Link>
               </li>
             ))}
           </ul>

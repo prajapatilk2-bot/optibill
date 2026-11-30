@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import type { Customer } from "@/lib/types";
 import { Modal } from "@/components/ui";
+import GenderSelect from "@/components/GenderSelect";
 import { useToast } from "@/components/Toast";
 
 /** Add / edit customer modal. Calls onSaved with the saved customer. */
@@ -61,20 +62,13 @@ export default function CustomerFormModal({
           <label className="label" htmlFor="c-mobile">Mobile *</label>
           <input id="c-mobile" className="input" type="tel" inputMode="tel" value={form.mobile} onChange={set("mobile")} />
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="label" htmlFor="c-dob">Date of birth</label>
-            <input id="c-dob" className="input" type="date" value={form.dob} onChange={set("dob")} />
-          </div>
-          <div>
-            <label className="label" htmlFor="c-gender">Gender</label>
-            <select id="c-gender" className="input" value={form.gender} onChange={set("gender")}>
-              <option value="">—</option>
-              <option>Male</option>
-              <option>Female</option>
-              <option>Other</option>
-            </select>
-          </div>
+        <div>
+          <label className="label" htmlFor="c-dob">Date of birth</label>
+          <input id="c-dob" className="input" type="date" value={form.dob} onChange={set("dob")} />
+        </div>
+        <div>
+          <p className="label">Gender <span className="font-normal text-gray-500">(optional)</span></p>
+          <GenderSelect value={form.gender} onChange={(g) => setForm((f) => ({ ...f, gender: g }))} />
         </div>
         <div>
           <label className="label" htmlFor="c-address">Address</label>

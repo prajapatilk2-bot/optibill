@@ -1,7 +1,25 @@
-import type { Bill, ShopInfo } from "@/lib/types";
+import type { Bill, BillItem, ShopInfo } from "@/lib/types";
 import { formatDate, formatTime } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
-import { PAYMENT_STATUS_LABELS, type PaymentStatus } from "@/lib/payments";
+import { PAYMENT_STATUS_LABELS, paidLabel, subtotalOf, type PaymentStatus } from "@/lib/payments";
+
+/** What the PDF needs from a bill (the public tracking page supplies exactly this, without private fields). */
+export type PdfBill = Pick<
+  Bill,
+  | "billNo"
+  | "date"
+  | "customerName"
+  | "customerMobile"
+  | "trackingToken"
+  | "total"
+  | "discountAmount"
+  | "discountPercent"
+  | "amountPaid"
+  | "amountDue"
+  | "paymentStatus"
+  | "dueDate"
+  | "payments"
+> & { items?: Pick<BillItem, "categoryName" | "description" | "quantity" | "price" | "total">[] };
 
 function imageSize(src: string): Promise<{ w: number; h: number }> {
   return new Promise((resolve, reject) => {
@@ -17,7 +35,7 @@ const money = (n: number) =>
   `Rs. ${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Build an A4 receipt for a bill (client-side only). */
-export async function buildBillPdf(bill: Bill, shop: ShopInfo) {
+export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
 
@@ -117,25 +135,44 @@ export async function buildBillPdf(bill: Bill, shop: ShopInfo) {
   };
 
   // Totals + payment summary
-  ensureSpace(40);
+  const hasDiscount = bill.discountAmount > 0;
+  ensureSpace(hasDiscount ? 56 : 40);
+  const right = pageW - margin;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(11);
+  if (hasDiscount) {
+    doc.text(`Subtotal: ${money(subtotalOf(bill.total, bill.discountAmount))}`, right, y, { align: "right" });
+    y += 6;
+    doc.text(`Discount (${bill.discountPercent}%): - ${money(bill.discountAmount)}`, right, y, { align: "right" });
+    y += 7;
+  }
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
-  doc.text(`Grand Total: ${money(bill.total)}`, pageW - margin, y, { align: "right" });
+  doc.text(`Grand Total: ${money(bill.total)}`, right, y, { align: "right" });
+  if (hasDiscount) {
+    y += 6;
+    doc.setFontSize(11);
+    doc.setTextColor(21, 128, 61);
+    doc.text(`You saved ${money(bill.discountAmount)} (${bill.discountPercent}%)`, right, y, { align: "right" });
+    doc.setTextColor(0);
+  }
   y += 7;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(11);
-  doc.text(`Amount Paid: ${money(bill.amountPaid)}`, pageW - margin, y, { align: "right" });
+  doc.setTextColor(21, 128, 61);
+  doc.text(`${paidLabel(bill.amountDue)}: ${money(bill.amountPaid)}`, right, y, { align: "right" });
+  doc.setTextColor(0);
   if (bill.amountDue > 0) {
     y += 6;
     doc.setFont("helvetica", "bold");
     doc.setTextColor(185, 28, 28);
-    doc.text(`Amount Due: ${money(bill.amountDue)}`, pageW - margin, y, { align: "right" });
+    doc.text(`Balance Due: ${money(bill.amountDue)}`, right, y, { align: "right" });
     doc.setTextColor(0);
     doc.setFont("helvetica", "normal");
     if (bill.dueDate) {
       y += 5.5;
       doc.setFontSize(10);
-      doc.text(`Due by: ${formatDate(bill.dueDate)}`, pageW - margin, y, { align: "right" });
+      doc.text(`Due by: ${formatDate(bill.dueDate)}`, right, y, { align: "right" });
     }
   }
   y += 6;
@@ -190,7 +227,7 @@ export async function buildBillPdf(bill: Bill, shop: ShopInfo) {
  * Open the receipt PDF in a new tab. Pass a window opened synchronously in the click handler
  * (before any await) so browsers don't treat it as a blocked popup. Falls back to a download.
  */
-export async function openBillPdf(bill: Bill, shop: ShopInfo, target?: Window | null) {
+export async function openBillPdf(bill: PdfBill, shop: ShopInfo, target?: Window | null) {
   const doc = await buildBillPdf(bill, shop);
   const url = URL.createObjectURL(doc.output("blob"));
   if (target && !target.closed) {

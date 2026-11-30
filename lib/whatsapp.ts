@@ -1,7 +1,7 @@
 import type { Bill, ShopInfo } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
-import type { PaymentEntry } from "@/lib/payments";
+import { paidLabel, subtotalOf, type PaymentEntry } from "@/lib/payments";
 
 // Country code added to 10-digit local numbers (India by default).
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
@@ -51,16 +51,24 @@ export function buildWhatsAppMessage(bill: Bill, shop: ShopInfo): string {
     "*Items:*",
     ...items,
     "",
+    ...(bill.discountAmount > 0
+      ? [
+          `Subtotal: ${rupees(subtotalOf(bill.total, bill.discountAmount))}`,
+          `Discount: -${rupees(bill.discountAmount)} (${bill.discountPercent}%)`,
+        ]
+      : []),
     `*Total: ${rupees(bill.total)}*`,
-    `Amount Paid: ${rupees(bill.amountPaid)}`,
-    ...(bill.amountDue > 0 ? [`*Amount Due: ${rupees(bill.amountDue)}*`] : []),
+    ...(bill.discountAmount > 0 ? [`You saved ${rupees(bill.discountAmount)} 🎉`] : []),
+    `${paidLabel(bill.amountDue)}: ${rupees(bill.amountPaid)}`,
+    ...(bill.amountDue > 0 ? [`*Balance Due: ${rupees(bill.amountDue)}*`] : []),
     ...(bill.amountDue > 0 && bill.dueDate ? [`Due by: ${formatDate(bill.dueDate)}`] : []),
     `Payment: ${paymentLine(bill.payments)}`,
     "",
     "Thank you for your visit! 🙏",
     "",
-    "Track your order:",
-    trackingUrl(bill.trackingToken),
+    // The PDF can't be attached through a wa.me link, so customers download it from the tracking page.
+    `Track your order: ${trackingUrl(bill.trackingToken)}`,
+    `Download your bill: ${trackingUrl(bill.trackingToken)}`,
   ].join("\n");
 }
 

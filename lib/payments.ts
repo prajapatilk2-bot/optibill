@@ -65,6 +65,12 @@ export function readPayments(json: unknown): PaymentEntry[] {
   return out;
 }
 
+/** "Advance Received" while a balance is still due, "Amount Paid" once the bill is settled. */
+export const paidLabel = (amountDue: number) => (amountDue > 0 ? "Advance Received" : "Amount Paid");
+
+/** Items subtotal before the discount (the stored total is already after the discount). */
+export const subtotalOf = (total: number, discountAmount: number) => round2(total + discountAmount);
+
 /** "Cash", "Cash +1" (two modes) or "—" (nothing paid) */
 export function modesLabel(payments: PaymentEntry[]): string {
   const modes = [...new Set(payments.map((p) => p.mode))];

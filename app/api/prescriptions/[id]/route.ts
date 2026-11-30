@@ -8,7 +8,10 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   const user = await requireUser();
   const id = parseId(params.id);
-  const p = await prisma.prescription.findFirst({ where: { id, ...scopeFilter(user) } });
+  const p = await prisma.prescription.findFirst({
+    where: { id, ...scopeFilter(user) },
+    include: { linkedBill: { select: { id: true, billNo: true, date: true, total: true } } },
+  });
   if (!p) throw new HttpError(404, "Prescription not found");
   return ok(p);
 });

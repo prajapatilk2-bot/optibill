@@ -13,8 +13,12 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
     where: { id, ...scope },
     include: {
       subStore: { select: { name: true } },
-      bills: { where: scope, orderBy: { date: "desc" } },
-      prescriptions: { where: scope, orderBy: [{ date: "desc" }, { id: "desc" }] },
+      bills: { where: scope, orderBy: { date: "desc" }, include: { prescriptions: { select: { id: true }, take: 1 } } },
+      prescriptions: {
+        where: scope,
+        orderBy: [{ date: "desc" }, { id: "desc" }],
+        include: { linkedBill: { select: { id: true, billNo: true } } },
+      },
     },
   });
   if (!customer) throw new HttpError(404, "Customer not found");

@@ -5,6 +5,7 @@ import { isTrackingToken } from "@/lib/tracking";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { STATUS_LABELS, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
 import DeliveryRequestForm from "./DeliveryRequestForm";
+import DownloadBillButton from "./DownloadBillButton";
 
 export const dynamic = "force-dynamic";
 // Customer links are private: keep them out of search engines.
@@ -140,6 +141,11 @@ function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<ReturnType<
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="card p-4">
+        <h2 className="mb-2 font-semibold text-gray-800">Your bill</h2>
+        <DownloadBillButton token={bill.trackingToken} />
       </section>
 
       {/* Home delivery (only when the shop has it switched on) */}

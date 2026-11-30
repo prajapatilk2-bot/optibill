@@ -50,6 +50,14 @@ npm run dev              # http://localhost:3000
   due date. Status is automatic (PAID / PARTIAL / UNPAID). Later payments are added from the bill page
   ("Record Additional Payment"). The dashboard shows the total outstanding due; Reports break payments down by mode
   from the money actually received.
+- **Billing extras**: discount (type % or ₹ — the other follows), advance received (the first payment; use *Full* for
+  paid-in-full), optional prescription saved with the bill and linked to it, and customers typed with name + mobile
+  are saved automatically (an existing mobile is linked instead of duplicated).
+- **After saving a bill** the app offers *Share on WhatsApp*. WhatsApp links can't attach files, so the message carries
+  the tracking link, where the customer can *Download Bill (PDF)* without logging in.
+- **Stock** (Categories → *Manage Stock*, off by default): a bill deducts what it sells (never below 0), the bill form
+  warns about low / out-of-stock items (saving is still allowed), the dashboard lists low stock, and *Adjust Stock*
+  sets an exact quantity with an optional reason (kept in a small log). Deleting a bill does not restore stock.
 - **Printing**: *Print PDF* = A4 receipt (any printer). *Print Receipt* = compact 80 mm thermal receipt (`/receipt/<id>`,
   uses the normal browser print dialog; pick your thermal printer there). The page is sized to the receipt length at
   print time because `size: 80mm auto` is ignored by Chrome/Edge.
