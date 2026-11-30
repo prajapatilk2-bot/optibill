@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: optibill-whatsapp
+    env: node
+    plan: starter
+    rootDir: whatsapp-bridge
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    disk:
+      name: wa-sessions
+      mountPath: /opt/render/project/src/wa_credentials
+      sizeGB: 1
+    envVars:
+      - key: MASTER_API_KEY
+        sync: false
+      - key: PORT
+        value: 3001
+      - key: CREDENTIALS_DIR
+        value: /opt/render/project/src/wa_credentials

@@ -1,66 +1,61 @@
-# OptiBill WhatsApp Bridge — Setup Guide for Windows
+# OptiBill WhatsApp Server — Deploy to Render
 
-This is a small separate program that runs on the **shop PC**. It is not part of the website on Vercel.
+One small server in the cloud that sends WhatsApp messages for **many shops**. Each shop is a "session" with its own
+WhatsApp number. It is separate from the OptiBill website on Vercel.
 
-## First-time setup (do once)
+## Deploy Steps (one-time, done by you as the software provider)
 
-1. Install Node.js from https://nodejs.org (click "LTS" version, install normally)
-2. Right-click the whatsapp-bridge folder → "Open in Terminal" (or PowerShell)
-3. Type: `npm install`  (press Enter, wait 2-3 minutes)
-4. Copy ".env.example" file, rename copy to ".env"
-5. Open .env in Notepad, change "change-this-to-any-secret-word" to any password you choose
-   Example: `API_KEY=myshop2024`
-6. Save .env file
+1. Go to https://render.com → Sign up free
+2. Click "New" → "Web Service"
+3. Connect your GitHub account → select optibill repo
+4. Set Root Directory: whatsapp-bridge
+5. Build Command: npm install
+6. Start Command: npm start
+7. Plan: Starter ($7/month)
+8. Add environment variable:
+   MASTER_API_KEY = any long secret (e.g. optibill-secret-2024-xyzabc)  — at least 12 characters; the server refuses to start with a short or placeholder key
+9. Click "Create Web Service"
+10. After deploy, copy your Render URL: https://optibill-whatsapp.onrender.com
 
-## Running the bridge
+## Add Persistent Disk (important — saves WhatsApp sessions across restarts)
+1. Go to your service → "Disks" tab
+2. Add disk: Name=wa-sessions, Mount Path=/opt/render/project/src/wa_credentials, Size=1GB ($0.25/month extra)
 
-Type: `node index.js`  (press Enter)
+Without the disk, every restart or redeploy forgets all logins and every shop has to scan their QR code again.
+The server automatically stores its logins on that mount path when it runs on Render (you can also set the environment variable
+`CREDENTIALS_DIR` to the same path, as `render.yaml` does).
 
-First time: it may take 1-2 minutes to start. Wait for "QR ready" message.
-Then go to your portal → Settings → WhatsApp → scan the QR code shown there.
-After scanning: terminal shows "WhatsApp connected!"
+> `render.yaml` describes the same setup for Render's "Blueprint" feature (New → Blueprint; point it at
+> `whatsapp-bridge/render.yaml`). Using the manual steps above is fine too — you do not need both.
 
-## Running in background (auto-restart, recommended)
+## For each shop client
+- Their portal Settings → WhatsApp → enter this Render URL + MASTER_API_KEY
+- They scan QR once → connected forever (unless they unlink from their phone)
 
-```
-npm install -g pm2
-npm run background
-```
-
-After this, the bridge runs silently and restarts if it crashes.
-To stop: `pm2 stop optibill-whatsapp`
-To see logs: `pm2 logs optibill-whatsapp`
-
-## Making the bridge reachable from internet (required for Vercel)
-
-1. Download ngrok from https://ngrok.com/download (free, sign up with email)
-2. Run: `ngrok http 3001`
-3. You will see a URL like: https://abc123.ngrok-free.app
-4. Copy that URL → paste into portal Settings → WhatsApp → Bridge URL
-5. IMPORTANT: This URL changes each time you restart ngrok.
-   If it changes, update it in portal settings.
-
-## Troubleshooting
-
-- "Session expired": delete the .wwebjs_auth folder and restart — scan QR again
-- WhatsApp asks to log out: tap "Stay logged in" on your phone
-- Messages not sending: check ngrok is running and URL in settings is correct
-- The bridge says "API_KEY is missing" and stops: you have not changed the secret word in the .env file (step 5 above)
+## How many shops fit, and what it costs
+- Render Starter: $7/month
+- Persistent disk: $0.25/month
+- Total: ~$7.25/month
+- Every connected shop keeps a live connection in memory. As a rough guide (estimate — check the "Metrics" tab on Render)
+  a Starter server (512 MB RAM) holds about 10 shops; when memory use gets high, upgrade the plan or add a second server.
+- Share this cost across all clients (e.g. ₹100/month per client)
 
 ## For developers: the HTTP API
 
-All routes except `/health` need the header `x-api-key: <your API_KEY>`.
+Every route except `/health` needs the header `x-api-key: <MASTER_API_KEY>`. `sessionId` is a shop's id (1-64 letters, numbers, `-`, `_`).
+Use something hard to guess (for example the shop's UUID): the master key works for every shop's session.
 
 | Route | What it does |
 | --- | --- |
-| `GET /health` | `{ ok, timestamp }` — no key needed |
-| `GET /status` | `{ connected, phone }` |
-| `GET /qr` | `{ connected, qr }` — `qr` is a PNG data URL while waiting to be scanned (`loading: true` while starting up) |
-| `POST /send` | body `{ "phone": "919876543210", "message": "Hello" }` — the phone number must include the country code (91 for India); spaces, dashes and + are ignored |
+| `GET /health` | `{ ok: true }` — no key needed |
+| `POST /sessions/:sessionId/start` | starts the shop's session → `{ started: true, sessionId }`, or `{ started: false, message: "already running" }` |
+| `GET /sessions/:sessionId/status` | `{ connected: true, sessionId }`, or `{ connected: false, qr: "<PNG data URL>" }` while waiting for the scan, or `{ connected: false, qr: null, loading: true }`, or `{ connected: false, noSession: true }` |
+| `DELETE /sessions/:sessionId` | logs the shop's WhatsApp out and deletes the session → `{ deleted: true }` |
+| `POST /messages/send` | body `{ "sessionId": "…", "phone": "9876543210", "message": "Hello" }` → `{ success: true }`. A 10-digit number gets `91` (India) added; otherwise include the country code. Errors: 400 bad input, 404 no session, 503 not connected, 500 other |
+| `GET /sessions` | `{ sessions: [ids of running sessions] }` |
 
 ## Good to know
 
-- This uses WhatsApp Web (the unofficial `whatsapp-web.js` library) to send from your own number. It is free, but WhatsApp does not officially
-  support it, so use it only for messages to your own customers (bills, order updates) and never for bulk or promotional messages — accounts that
-  spam can be blocked by WhatsApp.
-- Keep the API_KEY secret: anyone who has the ngrok URL **and** the key can send messages from your WhatsApp number.
+- This uses WhatsApp Web through an unofficial library. It is free, but WhatsApp does not officially support it: shops should use it
+  only for messages to their own customers (bills, order updates), never for bulk or promotional messages — numbers that spam can be blocked.
+- Run it on one Render service only (not several copies), because a WhatsApp number can only be connected in one place at a time.
