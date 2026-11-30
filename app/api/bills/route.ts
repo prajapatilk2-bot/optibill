@@ -4,15 +4,18 @@ import { prisma } from "@/lib/db";
 import { handle, ok, readJson, str, round2, HttpError } from "@/lib/http";
 import { dateRangeFilter, nextBillNo, PAYMENT_MODE_LIST } from "@/lib/bills";
 import { normalizeMobile } from "@/lib/customers";
+import { isScoped, requireUser, scopeFilter } from "@/lib/session";
+import { newTrackingToken } from "@/lib/tracking";
 
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async (req: NextRequest) => {
+  const user = await requireUser();
   const sp = req.nextUrl.searchParams;
   const search = sp.get("search")?.trim();
   const paymentMode = sp.get("paymentMode")?.trim();
 
-  const where: Prisma.BillWhereInput = {};
+  const where: Prisma.BillWhereInput = { ...scopeFilter(user) };
   const date = dateRangeFilter(sp.get("from"), sp.get("to"));
   if (date) where.date = date;
   if (paymentMode && PAYMENT_MODE_LIST.includes(paymentMode)) where.paymentMode = paymentMode;
@@ -26,6 +29,7 @@ export const GET = handle(async (req: NextRequest) => {
 
   const bills = await prisma.bill.findMany({
     where,
+    include: { subStore: { select: { name: true } } },
     orderBy: { date: "desc" },
     take: 500,
   });
@@ -33,6 +37,7 @@ export const GET = handle(async (req: NextRequest) => {
 });
 
 export const POST = handle(async (req: Request) => {
+  const user = await requireUser();
   const body = await readJson(req);
 
   const paymentMode = typeof body.paymentMode === "string" ? body.paymentMode : "";
@@ -72,14 +77,19 @@ export const POST = handle(async (req: Request) => {
   let customerId: number | null = null;
   let customerName = str(body.customerName);
   let customerMobile = str(body.customerMobile);
+  let customerSubStoreId: number | null = null;
   if (customerMobile) customerMobile = normalizeMobile(customerMobile);
   if (body.customerId != null && body.customerId !== "") {
-    const c = await prisma.customer.findUnique({ where: { id: Number(body.customerId) } });
+    const c = await prisma.customer.findFirst({ where: { id: Number(body.customerId), ...scopeFilter(user) } });
     if (!c) throw new HttpError(400, "Selected customer no longer exists");
     customerId = c.id;
+    customerSubStoreId = c.subStoreId;
     customerName = c.name;
     customerMobile = c.mobile;
   }
+
+  // Branch staff always tag their own branch; others inherit the branch of the linked customer (if any).
+  const subStoreId = isScoped(user) ? user.subStoreId : customerSubStoreId;
 
   // Bill numbers are per-day counters; retry if two bills are saved at the same instant.
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -87,7 +97,17 @@ export const POST = handle(async (req: Request) => {
       const bill = await prisma.$transaction(async (tx) => {
         const billNo = await nextBillNo(tx);
         return tx.bill.create({
-          data: { billNo, customerId, customerName, customerMobile, total, paymentMode, items: { create: items } },
+          data: {
+            billNo,
+            customerId,
+            customerName,
+            customerMobile,
+            total,
+            paymentMode,
+            subStoreId,
+            trackingToken: newTrackingToken(),
+            items: { create: items },
+          },
         });
       });
       return ok(bill, 201);

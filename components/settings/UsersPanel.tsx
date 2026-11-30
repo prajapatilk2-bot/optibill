@@ -1,0 +1,192 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { ROLES, ROLE_LABELS, type Role } from "@/lib/roles";
+import type { SubStore, UserRow } from "@/lib/types";
+import { ConfirmDialog, EmptyState, Modal, Spinner } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+import { useUser } from "@/components/SessionContext";
+
+const blank = { name: "", username: "", password: "", role: "STAFF" as Role, subStoreId: "" };
+
+export default function UsersPanel() {
+  const toast = useToast();
+  const me = useUser();
+  const [users, setUsers] = useState<UserRow[] | null>(null);
+  const [stores, setStores] = useState<SubStore[]>([]);
+  const [editing, setEditing] = useState<UserRow | "new" | null>(null);
+  const [toggling, setToggling] = useState<UserRow | null>(null);
+  const [form, setForm] = useState(blank);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const [u, s] = await Promise.all([api<UserRow[]>("/api/users"), api<SubStore[]>("/api/sub-stores")]);
+      setUsers(u);
+      setStores(s);
+    } catch (e) {
+      toast.error((e as Error).message);
+      setUsers([]);
+    }
+  }, [toast]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  function open(u: UserRow | "new") {
+    setEditing(u);
+    setError("");
+    setForm(u === "new" ? blank : { name: u.name, username: u.username, password: "", role: u.role, subStoreId: u.subStoreId ? String(u.subStoreId) : "" });
+  }
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.name.trim()) return setError("Name is required");
+    if (form.role === "SUB_STORE_STAFF" && !form.subStoreId) return setError("Choose a sub-store for Sub-Store Staff");
+    setBusy(true);
+    setError("");
+    try {
+      const body = { name: form.name, role: form.role, subStoreId: form.role === "SUB_STORE_STAFF" ? Number(form.subStoreId) : null, password: form.password };
+      if (editing === "new") await api("/api/users", { method: "POST", json: { ...body, username: form.username } });
+      else if (editing) await api(`/api/users/${editing.id}`, { method: "PUT", json: body });
+      toast.success("User saved");
+      setEditing(null);
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggle() {
+    if (!toggling) return;
+    setBusy(true);
+    try {
+      await api(`/api/users/${toggling.id}`, { method: "PUT", json: { isActive: !toggling.isActive } });
+      toast.success(toggling.isActive ? "User deactivated" : "User activated");
+      setToggling(null);
+      await load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="mb-3 flex justify-end">
+        <button className="btn-primary" onClick={() => open("new")}>+ Add User</button>
+      </div>
+
+      {users === null ? (
+        <Spinner />
+      ) : users.length === 0 ? (
+        <div className="card"><EmptyState icon="👥" title="No users" /></div>
+      ) : (
+        <ul className="card divide-y divide-gray-100">
+          {users.map((u) => (
+            <li key={u.id} className={`flex items-center justify-between gap-2 px-4 py-3 ${u.isActive ? "" : "bg-gray-50 opacity-70"}`}>
+              <div className="min-w-0">
+                <p className="truncate font-medium text-gray-900">
+                  {u.name} {u.id === me.id && <span className="text-xs font-normal text-gray-500">(you)</span>}
+                </p>
+                <p className="truncate text-xs text-gray-500">
+                  @{u.username} · {ROLE_LABELS[u.role]}
+                  {u.subStore ? ` · ${u.subStore.name}` : ""}
+                </p>
+                <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium ${u.isActive ? "bg-green-100 text-green-800" : "bg-gray-200 text-gray-700"}`}>
+                  {u.isActive ? "Active" : "Deactivated"}
+                </span>
+              </div>
+              <div className="flex shrink-0">
+                <button className="btn-icon" onClick={() => open(u)} aria-label={`Edit ${u.name}`}>✏️</button>
+                {u.id !== me.id && (
+                  <button className="btn-icon" onClick={() => setToggling(u)} aria-label={u.isActive ? `Deactivate ${u.name}` : `Activate ${u.name}`}>
+                    {u.isActive ? "🚫" : "✅"}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {editing && (
+        <Modal title={editing === "new" ? "Add User" : "Edit User"} onClose={() => setEditing(null)}>
+          <form onSubmit={save} className="space-y-3">
+            <div>
+              <label className="label" htmlFor="u-name">Name *</label>
+              <input id="u-name" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
+            </div>
+            <div>
+              <label className="label" htmlFor="u-user">Username *</label>
+              <input id="u-user" className="input" autoCapitalize="none" value={form.username} disabled={editing !== "new"} onChange={(e) => setForm({ ...form, username: e.target.value })} />
+            </div>
+            <div>
+              <label className="label" htmlFor="u-pass">{editing === "new" ? "Password *" : "Reset password"}</label>
+              <input
+                id="u-pass"
+                className="input"
+                type="text"
+                autoComplete="new-password"
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder={editing === "new" ? "At least 6 characters" : "Leave empty to keep the current password"}
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="u-role">Role *</label>
+              <select id="u-role" className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-gray-500">
+                {form.role === "SUPER_ADMIN" && "Full access, including users, settings and all branches."}
+                {form.role === "MANAGER" && "Billing, customers, prescriptions, expenses and reports. No users or settings."}
+                {form.role === "STAFF" && "Billing, customers, prescriptions and order status. No expenses, reports or settings."}
+                {form.role === "SUB_STORE_STAFF" && "Same as Staff, but only sees records of their own sub-store."}
+              </p>
+            </div>
+            {form.role === "SUB_STORE_STAFF" && (
+              <div>
+                <label className="label" htmlFor="u-store">Sub-store *</label>
+                <select id="u-store" className="input" value={form.subStoreId} onChange={(e) => setForm({ ...form, subStoreId: e.target.value })}>
+                  <option value="">Choose…</option>
+                  {stores.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+                {stores.length === 0 && <p className="mt-1 text-xs text-amber-700">Add a sub-store first (Sub-Stores tab).</p>}
+              </div>
+            )}
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+              <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {toggling && (
+        <ConfirmDialog
+          title={toggling.isActive ? "Deactivate user?" : "Activate user?"}
+          message={
+            toggling.isActive
+              ? `${toggling.name} will be signed out and won't be able to log in. Their bills and history are kept.`
+              : `${toggling.name} will be able to log in again.`
+          }
+          confirmLabel={toggling.isActive ? "Deactivate" : "Activate"}
+          busy={busy}
+          onConfirm={toggle}
+          onCancel={() => setToggling(null)}
+        />
+      )}
+    </>
+  );
+}

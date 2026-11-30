@@ -15,6 +15,8 @@ export interface Customer {
   address: string | null;
   notes: string | null;
   createdAt: string;
+  subStoreId?: number | null;
+  subStore?: { name: string } | null;
 }
 
 export interface BillItem {
@@ -37,6 +39,23 @@ export interface Bill {
   total: number;
   paymentMode: string;
   items?: BillItem[];
+  trackingToken: string;
+  orderStatus: string;
+  statusUpdatedAt: string;
+  subStoreId?: number | null;
+  subStore?: { name: string } | null;
+  deliveryRequests?: DeliveryRequest[];
+}
+
+export interface DeliveryRequest {
+  id: number;
+  billId: number;
+  customerName: string;
+  address: string;
+  distanceKm: number;
+  deliveryCharge: number;
+  status: "PENDING" | "CONFIRMED" | "CANCELLED";
+  requestedAt: string;
 }
 
 export interface Prescription {
@@ -54,6 +73,8 @@ export interface Prescription {
   add: string | null;
   pd: string | null;
   remarks: string | null;
+  subStoreId?: number | null;
+  subStore?: { name: string } | null;
 }
 
 export interface Expense {
@@ -62,4 +83,35 @@ export interface Expense {
   amount: number;
   date: string;
   note: string | null;
+}
+
+/** Shop profile + delivery options (the single ShopSettings row). */
+export interface ShopInfo {
+  shopName: string;
+  tagline: string | null;
+  phone: string | null;
+  address: string | null;
+  logo: string | null; // base64 data URL
+  deliveryEnabled: boolean;
+  deliveryPerKm: number;
+  deliveryMinOrder: number | null;
+  deliveryNote: string | null;
+}
+
+export interface SubStore {
+  id: number;
+  name: string;
+  address: string | null;
+  phone: string | null;
+}
+
+export interface UserRow {
+  id: number;
+  name: string;
+  username: string;
+  role: import("@/lib/roles").Role;
+  subStoreId: number | null;
+  subStore: { name: string } | null;
+  isActive: boolean;
+  createdAt: string;
 }

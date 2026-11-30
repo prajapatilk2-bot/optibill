@@ -1,0 +1,34 @@
+import { HttpError, requiredStr, str } from "@/lib/http";
+import { isRole, type Role } from "@/lib/roles";
+import { prisma } from "@/lib/db";
+
+export const MIN_PASSWORD = 6;
+
+export function parseUsername(raw: unknown): string {
+  const u = requiredStr(raw, "Username").toLowerCase();
+  if (!/^[a-z0-9._-]{3,30}$/.test(u)) throw new HttpError(400, "Username must be 3–30 letters, numbers, dot, dash or underscore");
+  return u;
+}
+
+export function parsePassword(raw: unknown): string {
+  const p = typeof raw === "string" ? raw : "";
+  if (p.length < MIN_PASSWORD) throw new HttpError(400, `Password must be at least ${MIN_PASSWORD} characters`);
+  if (p.length > 100) throw new HttpError(400, "Password is too long");
+  return p;
+}
+
+/** Validates role + branch together: only SUB_STORE_STAFF has (and requires) a sub-store. */
+export async function parseRoleAndStore(roleRaw: unknown, subStoreRaw: unknown): Promise<{ role: Role; subStoreId: number | null }> {
+  if (!isRole(roleRaw)) throw new HttpError(400, "Choose a valid role");
+  if (roleRaw !== "SUB_STORE_STAFF") return { role: roleRaw, subStoreId: null };
+  const id = Number(subStoreRaw);
+  if (!subStoreRaw || !Number.isInteger(id)) throw new HttpError(400, "Choose a sub-store for Sub-Store Staff");
+  if (!(await prisma.subStore.findUnique({ where: { id } }))) throw new HttpError(400, "That sub-store doesn't exist");
+  return { role: roleRaw, subStoreId: id };
+}
+
+export const optionalText = (v: unknown, max: number, label: string) => {
+  const s = str(v);
+  if (s && s.length > max) throw new HttpError(400, `${label} is too long`);
+  return s;
+};

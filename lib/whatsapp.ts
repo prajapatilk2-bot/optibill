@@ -1,5 +1,6 @@
-import type { Bill } from "@/lib/types";
+import type { Bill, ShopInfo } from "@/lib/types";
 import { formatDate } from "@/lib/format";
+import { trackingUrl } from "@/lib/trackingUrl";
 
 // Country code added to 10-digit local numbers (India by default).
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
@@ -25,7 +26,7 @@ export function whatsappNumber(mobile: string | null | undefined): string | null
 }
 
 /** The bill as WhatsApp-formatted text (*bold* markers are rendered by WhatsApp). */
-export function buildWhatsAppMessage(bill: Bill): string {
+export function buildWhatsAppMessage(bill: Bill, shop: ShopInfo): string {
   const items = (bill.items ?? []).map((it) => {
     const name =
       it.categoryName && it.description ? `${it.categoryName} (${it.description})` : it.categoryName || it.description || "Item";
@@ -33,7 +34,7 @@ export function buildWhatsAppMessage(bill: Bill): string {
   });
 
   return [
-    "*Optical Shop*",
+    `*${shop.shopName}*`,
     `Bill No: ${bill.billNo}`,
     `Date: ${formatDate(bill.date)}`,
     "",
@@ -44,11 +45,14 @@ export function buildWhatsAppMessage(bill: Bill): string {
     `Payment: ${bill.paymentMode}`,
     "",
     "Thank you for your visit! 🙏",
+    "",
+    "Track your order:",
+    trackingUrl(bill.trackingToken),
   ].join("\n");
 }
 
 /** wa.me link: pre-filled recipient when the bill has a mobile number, otherwise the user picks a chat. */
-export function whatsappShareUrl(bill: Bill): string {
+export function whatsappShareUrl(bill: Bill, shop: ShopInfo): string {
   const number = whatsappNumber(bill.customerMobile);
-  return `https://wa.me/${number ?? ""}?text=${encodeURIComponent(buildWhatsAppMessage(bill))}`;
+  return `https://wa.me/${number ?? ""}?text=${encodeURIComponent(buildWhatsAppMessage(bill, shop))}`;
 }

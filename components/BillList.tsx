@@ -4,9 +4,22 @@ import Link from "next/link";
 import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import type { Bill } from "@/lib/types";
 import { ModeBadge } from "@/components/ui";
+import { useUser } from "@/components/SessionContext";
+import { canSeeFinance } from "@/lib/roles";
+import { STATUS_LABELS, STATUS_STYLES, isOrderStatus } from "@/lib/orderStatus";
+
+function StatusBadge({ status }: { status: string }) {
+  const ok = isOrderStatus(status);
+  return (
+    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-medium ${ok ? STATUS_STYLES[status] : ""}`}>
+      {ok ? STATUS_LABELS[status] : status}
+    </span>
+  );
+}
 
 /** Shared bill list: cards on mobile, table on desktop. */
 export default function BillList({ bills }: { bills: Bill[] }) {
+  const showBranch = canSeeFinance(useUser().role);
   return (
     <>
       <ul className="space-y-2 md:hidden">
@@ -17,7 +30,8 @@ export default function BillList({ bills }: { bills: Bill[] }) {
                 <div className="min-w-0">
                   <p className="font-semibold text-indigo-700">{b.billNo}</p>
                   <p className="truncate text-sm text-gray-700">{b.customerName || "Walk-in"}</p>
-                  <p className="text-xs text-gray-500">{formatDate(b.date)} · {formatTime(b.date)}</p>
+                  <p className="text-xs text-gray-500">{formatDate(b.date)} · {formatTime(b.date)}{showBranch ? ` · ${b.subStore?.name ?? "Main"}` : ""}</p>
+                  <div className="mt-1"><StatusBadge status={b.orderStatus} /></div>
                 </div>
                 <div className="text-right">
                   <p className="font-semibold">{formatMoney(b.total)}</p>
@@ -36,8 +50,10 @@ export default function BillList({ bills }: { bills: Bill[] }) {
               <th className="th">Bill No</th>
               <th className="th">Date</th>
               <th className="th">Customer</th>
+              {showBranch && <th className="th">Branch</th>}
               <th className="th text-right">Amount</th>
               <th className="th">Payment</th>
+              <th className="th">Status</th>
               <th className="th" />
             </tr>
           </thead>
@@ -50,8 +66,10 @@ export default function BillList({ bills }: { bills: Bill[] }) {
                   {b.customerName || <span className="text-gray-400">Walk-in</span>}
                   {b.customerMobile && <span className="ml-1 text-xs text-gray-500">{b.customerMobile}</span>}
                 </td>
+                {showBranch && <td className="td">{b.subStore?.name ?? <span className="text-gray-400">Main</span>}</td>}
                 <td className="td text-right font-medium">{formatMoney(b.total)}</td>
                 <td className="td"><ModeBadge mode={b.paymentMode} /></td>
+                <td className="td"><StatusBadge status={b.orderStatus} /></td>
                 <td className="td text-right">
                   <Link href={`/billing/${b.id}`} className="font-medium text-indigo-600 hover:underline">View</Link>
                 </td>

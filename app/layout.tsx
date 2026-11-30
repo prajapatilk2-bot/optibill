@@ -3,7 +3,7 @@ import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
 
 export const metadata: Metadata = {
-  title: "Optical Shop – Billing",
+  title: "Shop Billing",
   description: "Billing, customers and prescriptions for an optical shop",
 };
 

@@ -13,8 +13,9 @@ Environment variables to set in Vercel:
 | `DATABASE_URL` | Neon **pooled** connection string (host contains `-pooler`) |
 | `DIRECT_URL` | Neon **direct** connection string (no `-pooler`) |
 | `JWT_SECRET` | a long random string |
-| `ADMIN_USERNAME` | login username |
-| `ADMIN_PASSWORD` | login password |
+| `ADMIN_USERNAME` | first login (created as SUPER_ADMIN) |
+| `ADMIN_PASSWORD` | its password |
+| `NEXT_PUBLIC_APP_URL` | the app's public address, e.g. `https://your-app.vercel.app` (no trailing slash) — used in tracking links. Set it **before** deploying (it is baked in at build time); if it's missing the current site address is used |
 
 Every deploy runs `prisma generate`, `prisma migrate deploy`, `next build` and then the (safe to repeat)
 seed, which creates the 6 default categories and the login if they don't exist yet (`vercel.json`).
@@ -29,14 +30,30 @@ npm run db:seed
 npm run dev              # http://localhost:3000
 ```
 
+## Features
+
+- **Users & roles** (Settings → Users): `SUPER_ADMIN` (everything), `MANAGER` (no users/settings), `STAFF` (billing,
+  customers, prescriptions, order status; no expenses/reports/settings), `SUB_STORE_STAFF` (like staff, but only sees
+  records of their own sub-store; new records are tagged automatically). Users are deactivated, never deleted.
+  Roles are re-checked against the database on every request, so changes and deactivation apply immediately.
+- **Sub-stores** (Settings → Sub-Stores). Super Admin / Manager see a *Branch* column on bills, customers and prescriptions.
+- **Shop settings** (Settings → Shop): name, tagline, phone, address and logo — used in the sidebar, login page,
+  PDF bills, WhatsApp messages and the customer tracking page.
+- **Order tracking**: every bill gets an 8-character token. Staff set the order status on the bill page; customers see
+  progress at the public page `/track/<token>` (no login; first name, items without prices, and status only).
+  The link is included in the PDF and WhatsApp message.
+- **Home delivery** (Settings → Delivery, optional): when an order is *Ready for Pickup* the customer can request delivery
+  (distance × per-km rate, calculated on the server). The request stays *pending* until staff confirm it on the bill page,
+  which moves the order to *Out for Delivery*.
+
 ## Notes
 
-- One shop login only; no roles, inventory, stock, suppliers or GST — item names/prices are typed per bill.
+- No inventory, stock, suppliers or GST — item names/prices are typed per bill.
 - All pages and `/api/*` routes (except login) are protected by `middleware.ts` (httpOnly JWT cookie, 7 days).
 - Dates, "today" and bill numbers (`YYYYMMDD-XXXX`) use the shop timezone, default `Asia/Kolkata`
   (optional `NEXT_PUBLIC_APP_TIMEZONE`), because Vercel servers run in UTC.
 - Bills keep a snapshot of customer name/mobile and category names, so history survives later edits/deletes.
-- The seed never overwrites an existing login. To change the password later, update the `User` row (or delete it and redeploy).
+- The seed never overwrites an existing login. Passwords can be reset by a Super Admin in Settings → Users.
 - The bill page has a **Share on WhatsApp** button (free `wa.me` link, no API). It pre-fills the customer's number when the bill has one; 10-digit numbers get the `91` country code (change with optional `NEXT_PUBLIC_DEFAULT_COUNTRY_CODE`).
 - Extra API beyond the spec: `GET /api/reports?from=&to=`.
 - PDF receipts are generated in the browser (`lib/pdf.ts`); jsPDF's built-in font has no ₹ glyph, so the PDF prints `Rs.`.

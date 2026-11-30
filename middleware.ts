@@ -1,22 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
 import { COOKIE_NAME, verifyToken } from "@/lib/auth";
 
-// Every page and API route requires a valid JWT cookie, except the login page and login API.
+// Pages / APIs anyone can open without logging in.
+const isPublic = (p: string) =>
+  p === "/login" || p === "/api/auth/login" || p === "/api/auth/logout" || p.startsWith("/track/") || p.startsWith("/api/track/");
+
+const SUPER_ADMIN_ONLY = ["/settings", "/api/users", "/api/sub-stores"];
+const FINANCE_ONLY = ["/expenses", "/reports", "/api/expenses", "/api/reports"]; // Super Admin + Manager
+
+const matches = (p: string, prefixes: string[]) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
+
+// Coarse role gate based on the login cookie. Every API route and restricted page ALSO re-checks the
+// user against the database (see lib/session.ts), so deactivated users / changed roles apply instantly.
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  const isLoginPage = pathname === "/login";
-  const isPublicApi = pathname === "/api/auth/login";
   const isApi = pathname.startsWith("/api/");
 
-  const user = await verifyToken(req.cookies.get(COOKIE_NAME)?.value);
+  const payload = await verifyToken(req.cookies.get(COOKIE_NAME)?.value);
+  // Tokens issued before multi-user support carry no role: treat them as logged out.
+  const role = typeof payload?.role === "string" ? payload.role : null;
 
-  if (isPublicApi) return NextResponse.next();
-  if (isLoginPage) {
-    return user ? NextResponse.redirect(new URL("/dashboard", req.url)) : NextResponse.next();
+  if (pathname === "/login") {
+    // ?expired=1 is set when the account was deactivated, to avoid a redirect loop.
+    if (role && !req.nextUrl.searchParams.has("expired")) return NextResponse.redirect(new URL("/dashboard", req.url));
+    return NextResponse.next();
   }
-  if (!user) {
+  if (isPublic(pathname)) return NextResponse.next();
+
+  if (!role) {
     if (isApi) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     return NextResponse.redirect(new URL("/login", req.url));
+  }
+
+  const forbidden =
+    (matches(pathname, SUPER_ADMIN_ONLY) && role !== "SUPER_ADMIN") ||
+    (matches(pathname, FINANCE_ONLY) && role !== "SUPER_ADMIN" && role !== "MANAGER");
+  if (forbidden) {
+    if (isApi) return NextResponse.json({ error: "You don't have permission to do this" }, { status: 403 });
+    return NextResponse.redirect(new URL("/dashboard", req.url));
   }
   return NextResponse.next();
 }

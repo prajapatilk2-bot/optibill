@@ -1,21 +1,24 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
 import { parsePrescriptionBody } from "@/lib/prescriptions";
+import { requireUser, scopeFilter } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
+  const user = await requireUser();
   const id = parseId(params.id);
-  const p = await prisma.prescription.findUnique({ where: { id } });
+  const p = await prisma.prescription.findFirst({ where: { id, ...scopeFilter(user) } });
   if (!p) throw new HttpError(404, "Prescription not found");
   return ok(p);
 });
 
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
+  const user = await requireUser();
   const id = parseId(params.id);
-  const existing = await prisma.prescription.findUnique({ where: { id } });
+  const existing = await prisma.prescription.findFirst({ where: { id, ...scopeFilter(user) } });
   if (!existing) throw new HttpError(404, "Prescription not found");
-  const data = await parsePrescriptionBody(await readJson(req));
+  const { data } = await parsePrescriptionBody(await readJson(req), user);
   const updated = await prisma.prescription.update({ where: { id }, data });
   return ok(updated);
 });

@@ -11,15 +11,20 @@ export async function POST(req: NextRequest) {
   const username = typeof body.username === "string" ? body.username.trim() : "";
   const password = typeof body.password === "string" ? body.password : "";
 
-  const user = username ? await prisma.user.findUnique({ where: { username } }) : null;
+  const user = username
+    ? await prisma.user.findFirst({ where: { username: { equals: username, mode: "insensitive" } } })
+    : null;
   // Always run a compare so response time doesn't reveal whether the username exists.
   const hash = user?.passwordHash ?? "$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidin";
   const valid = await bcrypt.compare(password, hash);
   if (!user || !valid) {
     return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
   }
+  if (!user.isActive) {
+    return NextResponse.json({ error: "This account has been deactivated. Please contact the shop owner." }, { status: 403 });
+  }
 
-  const token = await signToken(user.id, user.username);
+  const token = await signToken(user);
   const secure = req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
   const res = NextResponse.json({ ok: true });
   res.cookies.set(COOKIE_NAME, token, cookieOptions(secure));

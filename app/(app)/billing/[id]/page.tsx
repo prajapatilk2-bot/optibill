@@ -4,12 +4,16 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { formatDate, formatMoney, formatTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney, formatTime } from "@/lib/format";
 import { openBillPdf } from "@/lib/pdf";
 import { whatsappShareUrl } from "@/lib/whatsapp";
-import type { Bill } from "@/lib/types";
+import { trackingUrl } from "@/lib/trackingUrl";
+import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
+import { canSeeFinance } from "@/lib/roles";
+import type { Bill, DeliveryRequest } from "@/lib/types";
 import { EmptyState, ModeBadge, PageHeader, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { useShop, useUser } from "@/components/SessionContext";
 
 export default function BillViewPage() {
   return (
@@ -22,8 +26,11 @@ export default function BillViewPage() {
 function BillView() {
   const { id } = useParams<{ id: string }>();
   const toast = useToast();
+  const shop = useShop();
+  const user = useUser();
   const [bill, setBill] = useState<Bill | null>(null);
   const [missing, setMissing] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api<Bill>(`/api/bills/${id}`).then(setBill).catch(() => setMissing(true));
@@ -33,10 +40,46 @@ function BillView() {
     if (!bill) return;
     const w = window.open("", "_blank");
     try {
-      await openBillPdf(bill, w);
+      await openBillPdf(bill, shop, w);
     } catch {
       w?.close();
       toast.error("Could not generate the PDF");
+    }
+  }
+
+  async function setStatus(orderStatus: OrderStatus) {
+    if (!bill || busy || bill.orderStatus === orderStatus) return;
+    setBusy(true);
+    try {
+      setBill(await api<Bill>(`/api/bills/${bill.id}`, { method: "PATCH", json: { orderStatus } }));
+      toast.success(`Status: ${STATUS_LABELS[orderStatus]}`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function decide(req: DeliveryRequest, status: "CONFIRMED" | "CANCELLED") {
+    setBusy(true);
+    try {
+      await api(`/api/delivery-requests/${req.id}`, { method: "PUT", json: { status } });
+      setBill(await api<Bill>(`/api/bills/${id}`));
+      toast.success(status === "CONFIRMED" ? "Delivery confirmed — order is out for delivery" : "Delivery request cancelled");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyLink() {
+    if (!bill) return;
+    try {
+      await navigator.clipboard.writeText(trackingUrl(bill.trackingToken));
+      toast.success("Tracking link copied");
+    } catch {
+      toast.error("Could not copy — long-press the link instead");
     }
   }
 
@@ -54,7 +97,7 @@ function BillView() {
         <Link href="/billing" className="btn-secondary">← Back</Link>
         <button className="btn-primary" onClick={pdf}>🖨️ Print PDF</button>
         <a
-          href={whatsappShareUrl(bill)}
+          href={whatsappShareUrl(bill, shop)}
           target="_blank"
           rel="noopener noreferrer"
           className="btn bg-green-600 text-white hover:bg-green-700 active:bg-green-800"
@@ -64,9 +107,87 @@ function BillView() {
         </a>
       </PageHeader>
 
+      {/* Order status (staff + admin) */}
+      <section className="card no-print mb-4 p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="font-semibold text-gray-800">Order status</h2>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${isOrderStatus(bill.orderStatus) ? STATUS_STYLES[bill.orderStatus] : ""}`}>
+              {isOrderStatus(bill.orderStatus) ? STATUS_LABELS[bill.orderStatus] : bill.orderStatus}
+            </span>
+          </div>
+          <p className="text-xs text-gray-500">Updated {formatDateTime(bill.statusUpdatedAt)}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Order status">
+          {ORDER_STATUSES.map((st) => (
+            <button
+              key={st}
+              type="button"
+              role="radio"
+              aria-checked={bill.orderStatus === st}
+              disabled={busy}
+              onClick={() => setStatus(st)}
+              className={`min-h-[44px] rounded-lg border px-2 text-sm font-medium transition disabled:opacity-60 ${
+                bill.orderStatus === st ? "border-indigo-600 bg-indigo-600 text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+              }`}
+            >
+              {STATUS_LABELS[st]}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+          <span>Customer tracking link:</span>
+          <a href={trackingUrl(bill.trackingToken)} target="_blank" rel="noopener noreferrer" className="break-all text-indigo-600 hover:underline">
+            {trackingUrl(bill.trackingToken)}
+          </a>
+          <button type="button" className="font-medium text-indigo-600" onClick={copyLink}>
+            Copy
+          </button>
+        </div>
+      </section>
+
+      {/* Home-delivery requests from the customer's tracking page */}
+      {bill.deliveryRequests && bill.deliveryRequests.length > 0 && (
+        <section className="card no-print mb-4 p-4">
+          <h2 className="mb-3 font-semibold text-gray-800">🚚 Home delivery</h2>
+          <ul className="space-y-3">
+            {bill.deliveryRequests.map((r) => (
+              <li key={r.id} className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">{r.customerName}</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      r.status === "PENDING" ? "bg-amber-100 text-amber-800" : r.status === "CONFIRMED" ? "bg-green-100 text-green-800" : "bg-gray-200 text-gray-700"
+                    }`}
+                  >
+                    {r.status === "PENDING" ? "Waiting for your confirmation" : r.status === "CONFIRMED" ? "Confirmed" : "Cancelled"}
+                  </span>
+                </div>
+                <p className="whitespace-pre-line text-gray-700">{r.address}</p>
+                <p className="mt-1 text-gray-600">
+                  ~{r.distanceKm} km · Delivery charge <b>{formatMoney(r.deliveryCharge)}</b> · requested {formatDateTime(r.requestedAt)}
+                </p>
+                {r.status === "PENDING" && (
+                  <div className="mt-3 flex gap-2">
+                    <button className="btn-primary" disabled={busy} onClick={() => decide(r, "CONFIRMED")}>
+                      Confirm delivery
+                    </button>
+                    <button className="btn-secondary" disabled={busy} onClick={() => decide(r, "CANCELLED")}>
+                      Cancel request
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="card print-area p-4 sm:p-6">
         <div className="mb-4 hidden text-center print:block">
-          <h2 className="text-2xl font-bold">Optical Shop</h2>
+          <h2 className="text-2xl font-bold">{shop.shopName}</h2>
+          {shop.address && <p className="text-sm text-gray-600">{shop.address}</p>}
+          {shop.phone && <p className="text-sm text-gray-600">Phone: {shop.phone}</p>}
         </div>
 
         <div className="mb-4 grid gap-3 text-sm sm:grid-cols-2">
@@ -75,6 +196,12 @@ function BillView() {
             <p className="font-semibold">{bill.billNo}</p>
             <p className="mt-2 text-xs font-medium uppercase tracking-wide text-gray-500">Date</p>
             <p>{formatDate(bill.date)} · {formatTime(bill.date)}</p>
+            {canSeeFinance(user.role) && (
+              <>
+                <p className="mt-2 text-xs font-medium uppercase tracking-wide text-gray-500">Branch</p>
+                <p>{bill.subStore?.name ?? "Main store"}</p>
+              </>
+            )}
           </div>
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Customer</p>

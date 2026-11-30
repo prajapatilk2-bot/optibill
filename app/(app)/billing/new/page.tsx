@@ -9,6 +9,7 @@ import { PAYMENT_MODES, type Bill, type Category, type Customer, type PaymentMod
 import CustomerPicker from "@/components/CustomerPicker";
 import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { useShop } from "@/components/SessionContext";
 
 interface Row {
   key: number;
@@ -35,6 +36,7 @@ function NewBill() {
   const router = useRouter();
   const toast = useToast();
   const params = useSearchParams();
+  const shop = useShop();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [customer, setCustomer] = useState<Customer | null>(null);
@@ -100,7 +102,7 @@ function NewBill() {
       toast.success(`Bill ${bill.billNo} saved`);
       if (print) {
         const full = await api<Bill>(`/api/bills/${bill.id}`);
-        await openBillPdf(full, pdfWindow);
+        await openBillPdf(full, shop, pdfWindow);
       }
       router.push(`/billing/${bill.id}`);
     } catch (e) {

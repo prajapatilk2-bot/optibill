@@ -10,13 +10,18 @@ async function main() {
     await prisma.category.upsert({ where: { name }, update: {}, create: { name } });
   }
 
-  // Single shop login. Only created if it doesn't exist yet (never overwrites a changed password).
-  const username = process.env.ADMIN_USERNAME || "admin";
+  // Shop settings row (defaults only; never overwrites what the owner has saved).
+  await prisma.shopSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+
+  // First login = SUPER_ADMIN. Skipped if that username already exists (never overwrites a changed password).
+  const username = (process.env.ADMIN_USERNAME || "admin").trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD || "admin123";
-  const existing = await prisma.user.findUnique({ where: { username } });
+  const existing = await prisma.user.findFirst({ where: { username: { equals: username, mode: "insensitive" } } });
   if (!existing) {
-    await prisma.user.create({ data: { username, passwordHash: await bcrypt.hash(password, 10) } });
-    console.log(`Created login user "${username}"`);
+    await prisma.user.create({
+      data: { name: "Admin", username, passwordHash: await bcrypt.hash(password, 10), role: "SUPER_ADMIN" },
+    });
+    console.log(`Created SUPER_ADMIN user "${username}"`);
   }
   console.log("Seed complete");
 }

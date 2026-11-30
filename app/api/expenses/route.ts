@@ -1,11 +1,13 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, str, isDateStr, round2, HttpError } from "@/lib/http";
+import { requireUser } from "@/lib/session";
 import { toDateStr, monthStartStr, monthEndStr } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async (req: NextRequest) => {
+  await requireUser("SUPER_ADMIN", "MANAGER");
   const sp = req.nextUrl.searchParams;
   const from = sp.get("from") || monthStartStr();
   const to = sp.get("to") || monthEndStr();
@@ -19,6 +21,7 @@ export const GET = handle(async (req: NextRequest) => {
 });
 
 export const POST = handle(async (req: Request) => {
+  await requireUser("SUPER_ADMIN", "MANAGER");
   const body = await readJson(req);
   const name = requiredStr(body.name, "Expense name");
   const amount = Number(body.amount);

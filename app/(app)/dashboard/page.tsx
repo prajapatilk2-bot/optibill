@@ -11,7 +11,7 @@ import { useToast } from "@/components/Toast";
 
 interface Dashboard {
   today: { sales: number; bills: number };
-  month: { sales: number; bills: number; expenses: number };
+  month: { sales: number; bills: number; expenses: number | null };
   paymentBreakdown: ModeStat[];
   recentBills: Bill[];
 }
@@ -30,7 +30,9 @@ export default function DashboardPage() {
     { label: "Today's Sales", value: formatMoney(d.today.sales), icon: "💰", tone: "text-indigo-700" },
     { label: "Today's Bills", value: String(d.today.bills), icon: "🧾", tone: "text-gray-900" },
     { label: "This Month's Sales", value: formatMoney(d.month.sales), icon: "📈", tone: "text-green-700" },
-    { label: "This Month's Expenses", value: formatMoney(d.month.expenses), icon: "💸", tone: "text-red-600" },
+    ...(d.month.expenses !== null
+      ? [{ label: "This Month's Expenses", value: formatMoney(d.month.expenses), icon: "💸", tone: "text-red-600" }]
+      : []),
   ];
 
   return (
@@ -39,7 +41,7 @@ export default function DashboardPage() {
         <Link href="/billing/new" className="btn-primary">+ New Bill</Link>
       </PageHeader>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`mb-4 grid grid-cols-2 gap-3 ${stats.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         {stats.map((s) => (
           <div key={s.label} className="card p-4">
             <p className="text-xs font-medium text-gray-500 sm:text-sm">{s.icon} {s.label}</p>

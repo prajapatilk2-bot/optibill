@@ -1,33 +1,70 @@
-import type { Bill } from "@/lib/types";
+import type { Bill, ShopInfo } from "@/lib/types";
 import { formatDate, formatTime } from "@/lib/format";
+import { trackingUrl } from "@/lib/trackingUrl";
 
-const SHOP_NAME = "Optical Shop";
+function imageSize(src: string): Promise<{ w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = reject;
+    img.src = src;
+  });
+}
 
 // jsPDF's built-in fonts have no ₹ glyph, so the PDF uses "Rs.".
 const money = (n: number) =>
   `Rs. ${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Build an A4 receipt for a bill (client-side only). */
-export async function buildBillPdf(bill: Bill) {
+export async function buildBillPdf(bill: Bill, shop: ShopInfo) {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
 
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 15;
-  let y = 20;
+  let y = 15;
 
-  // Header
+  // Header: logo on the left, shop name / tagline / address / phone on the right
+  let logoBottom = y;
+  let hasLogo = false;
+  if (shop.logo) {
+    try {
+      const { w, h } = await imageSize(shop.logo);
+      const scale = Math.min(40 / w, 25 / h);
+      const fmt = shop.logo.startsWith("data:image/jpeg") ? "JPEG" : "PNG";
+      doc.addImage(shop.logo, fmt, margin, y, w * scale, h * scale);
+      logoBottom = y + h * scale;
+      hasLogo = true;
+    } catch {
+      /* unreadable logo: print the receipt without it */
+    }
+  }
+  const tx = hasLogo ? pageW - margin : pageW / 2;
+  const align = hasLogo ? "right" : "center";
+  let ty = y + 6;
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(22);
-  doc.text(SHOP_NAME, pageW / 2, y, { align: "center" });
-  y += 7;
+  doc.setFontSize(20);
+  doc.text(shop.shopName, tx, ty, { align, maxWidth: hasLogo ? 120 : pageW - 2 * margin });
+  ty += 6;
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.setTextColor(110);
-  doc.text("Receipt", pageW / 2, y, { align: "center" });
+  doc.setFontSize(9);
+  doc.setTextColor(90);
+  if (shop.tagline) {
+    doc.text(shop.tagline, tx, ty, { align, maxWidth: 120 });
+    ty += 4.5;
+  }
+  if (shop.address) {
+    const lines: string[] = doc.splitTextToSize(shop.address, 90);
+    doc.text(lines, tx, ty, { align });
+    ty += lines.length * 4.2;
+  }
+  if (shop.phone) {
+    doc.text(`Phone: ${shop.phone}`, tx, ty, { align });
+    ty += 4.2;
+  }
   doc.setTextColor(0);
-  y += 5;
+  y = Math.max(logoBottom, ty) + 3;
   doc.setDrawColor(180);
   doc.line(margin, y, pageW - margin, y);
   y += 8;
@@ -78,6 +115,17 @@ export async function buildBillPdf(bill: Bill) {
   doc.setFontSize(11);
   doc.text(`Payment Mode: ${bill.paymentMode}`, pageW - margin, y, { align: "right" });
 
+  // Public order-tracking link
+  const link = trackingUrl(bill.trackingToken);
+  y += 12;
+  doc.setFontSize(10);
+  doc.setTextColor(90);
+  doc.text("Track your order status online:", margin, y);
+  y += 5;
+  doc.setTextColor(37, 99, 235);
+  doc.textWithLink(link, margin, y, { url: link });
+  doc.setTextColor(0);
+
   // Footer
   doc.setDrawColor(180);
   doc.line(margin, 270, pageW - margin, 270);
@@ -92,8 +140,8 @@ export async function buildBillPdf(bill: Bill) {
  * Open the receipt PDF in a new tab. Pass a window opened synchronously in the click handler
  * (before any await) so browsers don't treat it as a blocked popup. Falls back to a download.
  */
-export async function openBillPdf(bill: Bill, target?: Window | null) {
-  const doc = await buildBillPdf(bill);
+export async function openBillPdf(bill: Bill, shop: ShopInfo, target?: Window | null) {
+  const doc = await buildBillPdf(bill, shop);
   const url = URL.createObjectURL(doc.output("blob"));
   if (target && !target.closed) {
     target.location.href = url;

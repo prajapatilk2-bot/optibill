@@ -8,9 +8,12 @@ import type { Customer } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
 import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { useUser } from "@/components/SessionContext";
+import { canSeeFinance } from "@/lib/roles";
 
 export default function CustomersPage() {
   const toast = useToast();
+  const showBranch = canSeeFinance(useUser().role);
   const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
@@ -69,7 +72,7 @@ export default function CustomersPage() {
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{c.name}</p>
                     <a href={`tel:${c.mobile}`} className="text-sm text-indigo-600">{c.mobile}</a>
-                    <p className="mt-0.5 text-xs text-gray-500">Added {formatDate(c.createdAt)}</p>
+                    <p className="mt-0.5 text-xs text-gray-500">Added {formatDate(c.createdAt)}{showBranch ? ` · ${c.subStore?.name ?? "Main"}` : ""}</p>
                   </div>
                   <Link href={`/customers/${c.id}`} className="btn-secondary shrink-0">
                     View
@@ -87,6 +90,7 @@ export default function CustomersPage() {
                   <th className="th">Name</th>
                   <th className="th">Mobile</th>
                   <th className="th">Created</th>
+                  {showBranch && <th className="th">Branch</th>}
                   <th className="th text-right">Actions</th>
                 </tr>
               </thead>
@@ -96,6 +100,7 @@ export default function CustomersPage() {
                     <td className="td font-medium text-gray-900">{c.name}</td>
                     <td className="td">{c.mobile}</td>
                     <td className="td">{formatDate(c.createdAt)}</td>
+                    {showBranch && <td className="td">{c.subStore?.name ?? <span className="text-gray-400">Main</span>}</td>}
                     <td className="td text-right">
                       <Link href={`/customers/${c.id}`} className="font-medium text-indigo-600 hover:underline">
                         View

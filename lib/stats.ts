@@ -4,11 +4,11 @@ import { round2 } from "@/lib/http";
 import { PAYMENT_MODE_LIST } from "@/lib/bills";
 
 /** Sales total + count + per-payment-mode breakdown for an inclusive YYYY-MM-DD range. */
-export async function salesBetween(from: string, to: string) {
+export async function salesBetween(from: string, to: string, scope: { subStoreId?: number } = {}) {
   const range = { gte: dayStart(from), lt: dayEndExclusive(to) };
   const groups = await prisma.bill.groupBy({
     by: ["paymentMode"],
-    where: { date: range },
+    where: { date: range, ...scope },
     _sum: { total: true },
     _count: { _all: true },
   });

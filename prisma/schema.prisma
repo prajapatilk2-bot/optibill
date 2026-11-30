@@ -9,12 +9,44 @@ datasource db {
   directUrl = env("DIRECT_URL") // Neon *direct* connection (used by migrations)
 }
 
-// Single shop owner login (no roles / multi-user support by design).
+// Branch / sub-store location. Staff tagged to one only see that branch's records.
+model SubStore {
+  id            Int            @id @default(autoincrement())
+  name          String
+  address       String?
+  phone         String?
+  createdAt     DateTime       @default(now())
+  users         User[]
+  bills         Bill[]
+  customers     Customer[]
+  prescriptions Prescription[]
+}
+
 model User {
-  id           Int      @id @default(autoincrement())
-  username     String   @unique
+  id           Int       @id @default(autoincrement())
+  name         String
+  username     String    @unique // stored lower-case
   passwordHash String
-  createdAt    DateTime @default(now())
+  role         String    @default("STAFF") // SUPER_ADMIN | MANAGER | STAFF | SUB_STORE_STAFF
+  subStoreId   Int?
+  subStore     SubStore? @relation(fields: [subStoreId], references: [id])
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+}
+
+// Single row (id = 1): shop profile + delivery options.
+model ShopSettings {
+  id               Int      @id @default(1)
+  shopName         String   @default("Optical Shop")
+  tagline          String?
+  phone            String?
+  address          String?
+  logo             String? // image as a base64 data URL
+  deliveryEnabled  Boolean  @default(false)
+  deliveryPerKm    Float    @default(0)
+  deliveryMinOrder Float?
+  deliveryNote     String?
+  updatedAt        DateTime @updatedAt
 }
 
 model Category {
@@ -32,9 +64,13 @@ model Customer {
   gender        String? // Male | Female | Other
   address       String?
   notes         String?
+  subStoreId    Int?
+  subStore      SubStore?      @relation(fields: [subStoreId], references: [id])
   createdAt     DateTime       @default(now())
   bills         Bill[]
   prescriptions Prescription[]
+
+  @@index([subStoreId])
 }
 
 model Bill {
@@ -51,8 +87,31 @@ model Bill {
   items          BillItem[]
   createdAt      DateTime   @default(now())
 
+  subStoreId       Int?
+  subStore         SubStore?         @relation(fields: [subStoreId], references: [id])
+  trackingToken    String            @unique // 8 random chars, used in the public /track/<token> link
+  orderStatus      String            @default("ORDER_RECEIVED") // ORDER_RECEIVED | IN_PROGRESS | READY_FOR_PICKUP | OUT_FOR_DELIVERY | DELIVERED
+  statusUpdatedAt  DateTime          @default(now())
+  deliveryRequests DeliveryRequest[]
+
   @@index([date])
   @@index([customerId])
+  @@index([subStoreId])
+}
+
+model DeliveryRequest {
+  id             Int       @id @default(autoincrement())
+  billId         Int
+  bill           Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
+  customerName   String
+  address        String
+  distanceKm     Float
+  deliveryCharge Float
+  status         String    @default("PENDING") // PENDING | CONFIRMED | CANCELLED
+  requestedAt    DateTime  @default(now())
+  decidedAt      DateTime?
+
+  @@index([billId])
 }
 
 model BillItem {
@@ -84,10 +143,13 @@ model Prescription {
   add        String?
   pd         String?
   remarks    String?
+  subStoreId Int?
+  subStore   SubStore? @relation(fields: [subStoreId], references: [id])
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
   @@index([customerId])
+  @@index([subStoreId])
 }
 
 model Expense {

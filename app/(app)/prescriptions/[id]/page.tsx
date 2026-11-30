@@ -7,9 +7,11 @@ import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { Prescription } from "@/lib/types";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
+import { useShop } from "@/components/SessionContext";
 
 export default function PrescriptionDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const shop = useShop();
   const [rx, setRx] = useState<Prescription | null>(null);
   const [missing, setMissing] = useState(false);
 
@@ -37,8 +39,10 @@ export default function PrescriptionDetailPage() {
 
       <div className="card print-area p-4 sm:p-6">
         <div className="mb-4 border-b border-gray-200 pb-3 text-center">
-          <h2 className="text-xl font-bold text-indigo-700 print:text-black">Optical Shop</h2>
+          <h2 className="text-xl font-bold text-indigo-700 print:text-black">{shop.shopName}</h2>
           <p className="text-sm text-gray-500">Eye Prescription</p>
+          {shop.address && <p className="text-xs text-gray-500">{shop.address}</p>}
+          {shop.phone && <p className="text-xs text-gray-500">Phone: {shop.phone}</p>}
         </div>
 
         <div className="mb-5 grid gap-3 text-sm sm:grid-cols-3">

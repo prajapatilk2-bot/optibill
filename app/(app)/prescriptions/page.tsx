@@ -7,9 +7,12 @@ import { eyeSummary, formatDate } from "@/lib/format";
 import type { Prescription } from "@/lib/types";
 import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { useUser } from "@/components/SessionContext";
+import { canSeeFinance } from "@/lib/roles";
 
 export default function PrescriptionsPage() {
   const toast = useToast();
+  const showBranch = canSeeFinance(useUser().role);
   const [list, setList] = useState<Prescription[] | null>(null);
   const [search, setSearch] = useState("");
 
@@ -60,7 +63,7 @@ export default function PrescriptionsPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{p.name}</p>
-                    <p className="text-xs text-gray-500">{p.mobile || "—"} · {formatDate(p.date)}</p>
+                    <p className="text-xs text-gray-500">{p.mobile || "—"} · {formatDate(p.date)}{showBranch ? ` · ${p.subStore?.name ?? "Main"}` : ""}</p>
                   </div>
                   <div className="flex shrink-0 gap-1">
                     <Link href={`/prescriptions/${p.id}`} className="btn-secondary">View</Link>
@@ -80,6 +83,7 @@ export default function PrescriptionsPage() {
                   <th className="th">Date</th>
                   <th className="th">Name</th>
                   <th className="th">Mobile</th>
+                  {showBranch && <th className="th">Branch</th>}
                   <th className="th">OD</th>
                   <th className="th">OS</th>
                   <th className="th" />
@@ -91,6 +95,7 @@ export default function PrescriptionsPage() {
                     <td className="td whitespace-nowrap">{formatDate(p.date)}</td>
                     <td className="td font-medium text-gray-900">{p.name}</td>
                     <td className="td">{p.mobile || "—"}</td>
+                    {showBranch && <td className="td">{p.subStore?.name ?? <span className="text-gray-400">Main</span>}</td>}
                     <td className="td text-xs">{eyeSummary(p.odSph, p.odCyl, p.odAxis)}</td>
                     <td className="td text-xs">{eyeSummary(p.osSph, p.osCyl, p.osAxis)}</td>
                     <td className="td whitespace-nowrap text-right">
