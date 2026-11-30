@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { customerDeletedSelect, maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { handle, ok } from "@/lib/http";
 import { monthEndStr, monthStartStr, toDateStr } from "@/lib/dates";
 import { expensesBetween, outstandingDues, salesBetween } from "@/lib/stats";
@@ -16,7 +17,7 @@ export const GET = handle(async () => {
     salesBetween(monthStartStr(), monthEndStr(), scope),
     // Expenses are only visible to Super Admin / Manager
     canSeeFinance(user.role) ? expensesBetween(monthStartStr(), monthEndStr()) : Promise.resolve(null),
-    prisma.bill.findMany({ where: scope, orderBy: { date: "desc" }, take: 10 }),
+    prisma.bill.findMany({ where: scope, orderBy: { date: "desc" }, take: 10, include: { customer: customerDeletedSelect } }),
     outstandingDues(scope),
     prisma.stockItem.findMany({ include: { category: { select: { name: true } }, subCategory: { select: { name: true } } } }),
   ]);
@@ -37,6 +38,6 @@ export const GET = handle(async () => {
     lowStock,
     outstanding, // all partial + unpaid bills: { amount, bills }
     paymentBreakdown: todaySales.byMode,
-    recentBills,
+    recentBills: recentBills.map(maskDeletedCustomer),
   });
 });

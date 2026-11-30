@@ -2,18 +2,26 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { eyeSummary, formatDate, formatMoney } from "@/lib/format";
 import type { Bill, Customer, Prescription } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
-import { EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
+import { ConfirmDialog, EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+import { useUser } from "@/components/SessionContext";
+import { canEditRecords } from "@/lib/roles";
 import { STATUS_STYLES, isOrderStatus, statusLabel } from "@/lib/orderStatus";
 
 type Detail = Customer & { bills: Bill[]; prescriptions: Prescription[] };
 
 export default function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const toast = useToast();
+  const canEdit = canEditRecords(useUser().role); // Edit / Delete: Super Admin and Manager only
+  const [deleting, setDeleting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [customer, setCustomer] = useState<Detail | null>(null);
   const [missing, setMissing] = useState(false);
   const [tab, setTab] = useState<"history" | "rx">("history");
@@ -39,6 +47,18 @@ export default function CustomerDetailPage() {
     );
   if (!customer) return <Spinner />;
 
+  async function confirmDelete() {
+    setBusy(true);
+    try {
+      await api(`/api/customers/${id}`, { method: "DELETE" });
+      toast.success("Customer deleted");
+      router.push("/customers");
+    } catch (e) {
+      toast.error((e as Error).message);
+      setBusy(false);
+    }
+  }
+
   const totalSpent = customer.bills.reduce((s, b) => s + b.total, 0);
   const totalDue = customer.bills.reduce((s, b) => s + b.amountDue, 0);
 
@@ -46,7 +66,10 @@ export default function CustomerDetailPage() {
     <>
       <PageHeader title={customer.name}>
         <Link href="/customers" className="btn-secondary">← Back</Link>
-        <button className="btn-secondary" onClick={() => setEditing(true)}>✏️ Edit</button>
+        {canEdit && <button className="btn-secondary" onClick={() => setEditing(true)}>✏️ Edit</button>}
+        {canEdit && (
+          <button className="btn-secondary border-red-300 text-red-600 hover:bg-red-50" onClick={() => setDeleting(true)}>🗑️ Delete</button>
+        )}
         <Link href={`/billing/new?customerId=${customer.id}`} className="btn-primary">+ New Bill</Link>
       </PageHeader>
 
@@ -136,6 +159,16 @@ export default function CustomerDetailPage() {
           </ul>
           <Link href={`/prescriptions/new?customerId=${customer.id}`} className="btn-secondary mt-3">+ New prescription</Link>
         </>
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete customer?"
+          message={`Delete ${customer.name}? Their bills will remain.`}
+          busy={busy}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(false)}
+        />
       )}
 
       {editing && (

@@ -4,6 +4,7 @@ import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
 import { HttpError, isDateStr } from "@/lib/http";
 import { isPaymentStatus } from "@/lib/payments";
 import { subStoreBrandingSelect } from "@/lib/branding";
+import { customerDeletedSelect } from "@/lib/billCustomerMask";
 import { scopeFilter, type SessionUser } from "@/lib/session";
 
 /** Next bill number for today: YYYYMMDD-0001, 0002, ... (per-day counter). */
@@ -36,6 +37,7 @@ export const PAYMENT_MODE_LIST = ["Cash", "UPI", "Card", "Other"];
 
 /** What the bill detail endpoints return alongside the bill itself. */
 export const billInclude = {
+  customer: customerDeletedSelect, // to show "Deleted Customer" for a deleted customer
   items: { orderBy: { id: "asc" as const } },
   subStore: { select: subStoreBrandingSelect }, // branch branding (logo, GST…) for the bill / PDF
   deliveryRequests: { orderBy: { requestedAt: "desc" as const } },

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { getSessionUser, scopeFilter } from "@/lib/session";
 import { getShop } from "@/lib/shop";
 import { resolveBranding, subStoreBrandingSelect } from "@/lib/branding";
+import { customerDeletedSelect, maskDeletedCustomer } from "@/lib/billCustomerMask";
 import type { Bill } from "@/lib/types";
 import ReceiptView from "./ReceiptView";
 
@@ -19,12 +20,12 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
 
   const bill = await prisma.bill.findFirst({
     where: { id, ...scopeFilter(user) }, // branch staff can only print their own branch's bills
-    include: { items: { orderBy: { id: "asc" } }, subStore: { select: subStoreBrandingSelect } },
+    include: { items: { orderBy: { id: "asc" } }, customer: customerDeletedSelect, subStore: { select: subStoreBrandingSelect } },
   });
   if (!bill) notFound();
   // A branch bill prints with that branch's logo, name, address, phone and GST
   const shop = resolveBranding(await getShop(), bill.subStore);
 
   // Dates become ISO strings for the client component
-  return <ReceiptView bill={JSON.parse(JSON.stringify(bill)) as Bill} shop={shop} />;
+  return <ReceiptView bill={JSON.parse(JSON.stringify(maskDeletedCustomer(bill))) as Bill} shop={shop} />;
 }

@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, readJson, HttpError } from "@/lib/http";
 import { requireUser, scopeFilter } from "@/lib/session";
+import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
 import { parsePaymentEntry } from "@/lib/billPayments";
 import { readPayments, round2, summarizePayments } from "@/lib/payments";
@@ -41,5 +42,5 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
       include: billInclude,
     });
   });
-  return ok(bill, 201);
+  return ok(maskDeletedCustomer(bill), 201);
 });

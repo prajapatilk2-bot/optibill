@@ -11,7 +11,7 @@ export const GET = handle(async (req: NextRequest) => {
   const user = await requireUser();
   const search = req.nextUrl.searchParams.get("search")?.trim();
   const limit = Number(req.nextUrl.searchParams.get("limit")) || undefined;
-  const where: Prisma.CustomerWhereInput = { ...scopeFilter(user) };
+  const where: Prisma.CustomerWhereInput = { ...scopeFilter(user), deletedAt: null };
   if (search) {
     where.OR = [{ name: { contains: search, mode: "insensitive" } }, { mobile: { contains: search, mode: "insensitive" } }];
   }

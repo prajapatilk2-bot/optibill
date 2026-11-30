@@ -101,6 +101,13 @@ npm run dev              # http://localhost:3000
 - Bills keep a snapshot of customer name/mobile and category names, so history survives later edits/deletes.
 - The seed never overwrites an existing login. Passwords can be reset by a Super Admin in Settings → Users.
 - The bill page has a **Share on WhatsApp** button (free `wa.me` link, no API). It pre-fills the customer's number when the bill has one; 10-digit numbers get the `91` country code (change with optional `NEXT_PUBLIC_DEFAULT_COUNTRY_CODE`).
+- **Edit / delete (Super Admin and Manager only)**:
+  - *Customers*: **Edit** and **Delete** on the customer list and the customer page. Delete is a soft delete: the customer
+    disappears, their bills and prescriptions stay (bills then show "Deleted Customer") and the mobile number can be used again.
+  - *Bills*: **Edit Bill** (`/billing/<id>/edit`, the same form as New Bill, filled in) and **Delete Bill**. Saving an edit
+    recalculates every total and moves stock (old items put back, new ones taken out); deleting puts the stock back.
+  - *Subcategories*: **Settings → Categories** lists every category with its subcategories (add inline, delete with a warning
+    if past bills used it). The item form shows the SubCategory dropdown once a category is picked.
 - **WhatsApp from your own number** (optional): deploy `whatsapp-bridge/` on Render, then open **Settings → WhatsApp**
   (Super Admin and Manager): enter the server URL + API key + a session ID, press **Save**, then **Start WhatsApp** and scan
   the QR code (WhatsApp → ⋮ → Linked Devices → Link a Device). You can then

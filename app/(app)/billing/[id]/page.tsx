@@ -2,21 +2,21 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { eyeSummary, formatDate, formatDateTime, formatMoney, formatTime } from "@/lib/format";
 import { openBillPdf } from "@/lib/pdf";
 import { whatsappShareUrl } from "@/lib/whatsapp";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
-import { canSeeFinance } from "@/lib/roles";
+import { canEditRecords, canSeeFinance } from "@/lib/roles";
 import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
 import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
 import { resolveBranding } from "@/lib/branding";
 import { upiConfigured, upiLink, upiQrAmount } from "@/lib/upi";
-import { EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
+import { ConfirmDialog, EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import SendWhatsAppModal from "@/components/SendWhatsAppModal";
 import { useShop, useUser } from "@/components/SessionContext";
@@ -34,6 +34,9 @@ function BillView() {
   const toast = useToast();
   const shop = useShop();
   const user = useUser();
+  const router = useRouter();
+  const canEdit = canEditRecords(user.role); // edit / delete a bill: Super Admin and Manager only
+  const [deleting, setDeleting] = useState(false);
   const [bill, setBill] = useState<Bill | null>(null);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -73,6 +76,20 @@ function BillView() {
       cancelled = true;
     };
   }, [bill, qrKey, shop.upiId, shop.upiName]);
+
+  async function deleteBill() {
+    if (!bill) return;
+    setBusy(true);
+    try {
+      await api(`/api/bills/${bill.id}`, { method: "DELETE" });
+      toast.success(`Bill ${bill.billNo} deleted`);
+      router.push("/billing");
+    } catch (e) {
+      toast.error((e as Error).message);
+      setBusy(false);
+      setDeleting(false);
+    }
+  }
 
   async function setStatus(orderStatus: OrderStatus) {
     if (!bill || busy || bill.orderStatus === orderStatus) return;
@@ -172,6 +189,16 @@ function BillView() {
           <WhatsAppIcon />
           Share on WhatsApp
         </a>
+        {canEdit && (
+          <Link href={`/billing/${bill.id}/edit`} className="btn border border-blue-600 bg-white text-blue-700 hover:bg-blue-50">
+            ✏️ Edit Bill
+          </Link>
+        )}
+        {canEdit && (
+          <button type="button" className="btn border border-red-600 bg-white text-red-600 hover:bg-red-50" onClick={() => setDeleting(true)}>
+            🗑️ Delete Bill
+          </button>
+        )}
         <button type="button" className="btn bg-green-700 text-white hover:bg-green-800 active:bg-green-900" onClick={() => setSendingWa(true)}>
           📱 Send WhatsApp
         </button>
@@ -302,7 +329,7 @@ function BillView() {
             {bill.customerName || bill.customerMobile ? (
               <>
                 <p className="font-semibold">
-                  {bill.customerId ? (
+                  {bill.customerId && !bill.customerDeleted ? (
                     <Link href={`/customers/${bill.customerId}`} className="text-indigo-700 hover:underline">{bill.customerName}</Link>
                   ) : (
                     bill.customerName || "—"
@@ -523,6 +550,16 @@ function BillView() {
 
         <p className="mt-6 hidden text-center text-sm text-gray-500 print:block">Thank you for your visit</p>
       </div>
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete bill?"
+          message={`Delete Bill #${bill.billNo}? This cannot be undone.`}
+          busy={busy}
+          onConfirm={deleteBill}
+          onCancel={() => setDeleting(false)}
+        />
+      )}
 
       {sendingWa && <SendWhatsAppModal bill={bill} shop={shop} onClose={() => setSendingWa(false)} />}
 

@@ -64,6 +64,7 @@ export interface Bill {
   customerId: number | null;
   customerName: string | null;
   customerMobile: string | null;
+  customerDeleted?: boolean; // the linked customer was deleted: customerName reads "Deleted Customer"
   total: number;
   primaryPaymentMode: string | null;
   amountPaid: number;

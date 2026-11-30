@@ -151,6 +151,9 @@ model Customer {
   notes         String?
   subStoreId    Int?
   subStore      SubStore?      @relation(fields: [subStoreId], references: [id])
+  // Soft delete: set when a Super Admin / Manager deletes the customer (their bills stay). The mobile number is
+  // rewritten to "<mobile>#deleted-<id>" at the same time, so the number can be registered again.
+  deletedAt     DateTime?
   createdAt     DateTime       @default(now())
   bills         Bill[]
   prescriptions Prescription[]

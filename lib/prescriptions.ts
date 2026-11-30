@@ -15,7 +15,7 @@ export async function parsePrescriptionBody(body: Record<string, unknown>, user:
   let customerId: number | null = null;
   let customerSubStoreId: number | null = null;
   if (body.customerId != null && body.customerId !== "") {
-    const c = await prisma.customer.findFirst({ where: { id: Number(body.customerId), ...scopeFilter(user) } });
+    const c = await prisma.customer.findFirst({ where: { id: Number(body.customerId), ...scopeFilter(user), deletedAt: null } });
     if (!c) throw new HttpError(400, "Selected customer no longer exists");
     customerId = c.id;
     customerSubStoreId = c.subStoreId;

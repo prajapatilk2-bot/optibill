@@ -6,17 +6,22 @@ import { api, qs } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { Customer } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
-import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
+import { ConfirmDialog, EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
-import { canSeeFinance } from "@/lib/roles";
+import { canEditRecords, canSeeFinance } from "@/lib/roles";
 
 export default function CustomersPage() {
   const toast = useToast();
-  const showBranch = canSeeFinance(useUser().role);
+  const role = useUser().role;
+  const showBranch = canSeeFinance(role);
+  const canEdit = canEditRecords(role); // Edit / Delete: Super Admin and Manager only
   const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Customer | null>(null);
+  const [deleting, setDeleting] = useState<Customer | null>(null);
+  const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -38,6 +43,21 @@ export default function CustomersPage() {
       clearTimeout(t);
     };
   }, [search, reload, toast]);
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    setBusy(true);
+    try {
+      await api(`/api/customers/${deleting.id}`, { method: "DELETE" });
+      toast.success(`${deleting.name} deleted`);
+      setDeleting(null);
+      setReload((n) => n + 1);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <>
@@ -78,6 +98,12 @@ export default function CustomersPage() {
                     View
                   </Link>
                 </div>
+                {canEdit && (
+                  <div className="mt-3 flex gap-2">
+                    <button className="btn-secondary min-h-[40px] flex-1 text-sm" onClick={() => setEditing(c)}>✏️ Edit</button>
+                    <button className="btn-secondary min-h-[40px] flex-1 border-red-300 text-sm text-red-600 hover:bg-red-50" onClick={() => setDeleting(c)}>🗑️ Delete</button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -110,6 +136,12 @@ export default function CustomersPage() {
                       <Link href={`/billing/new?customerId=${c.id}`} className="ml-4 font-medium text-indigo-600 hover:underline">
                         New Bill
                       </Link>
+                      {canEdit && (
+                        <>
+                          <button className="ml-4 font-medium text-indigo-600 hover:underline" onClick={() => setEditing(c)}>Edit</button>
+                          <button className="ml-4 font-medium text-red-600 hover:underline" onClick={() => setDeleting(c)}>Delete</button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -117,6 +149,27 @@ export default function CustomersPage() {
             </table>
           </div>
         </>
+      )}
+
+      {editing && (
+        <CustomerFormModal
+          customer={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setReload((n) => n + 1);
+          }}
+        />
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete customer?"
+          message={`Delete ${deleting.name}? Their bills will remain.`}
+          busy={busy}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(null)}
+        />
       )}
 
       {adding && (

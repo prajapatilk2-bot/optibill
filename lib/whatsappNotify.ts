@@ -31,9 +31,10 @@ async function loadBill(billId: number) {
       orderStatus: true,
       trackingToken: true,
       subStore: { select: subStoreBrandingSelect },
+      customer: { select: { deletedAt: true } },
     },
   });
-  if (!bill?.customerMobile) return null; // walk-in customer without a number: nobody to message
+  if (!bill?.customerMobile || bill.customer?.deletedAt) return null; // walk-in customer without a number: nobody to message
   const shop = resolveBranding(await getShop(), bill.subStore); // a branch bill is sent under the branch's name
   return { bill, shopName: shop.shopName };
 }
