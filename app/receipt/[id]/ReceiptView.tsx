@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
-import { PAYMENT_STATUS_LABELS, paidLabel, readPayments, subtotalOf, type PaymentStatus } from "@/lib/payments";
+import { PAYMENT_STATUS_LABELS, paidLabel, readPayments, type PaymentStatus } from "@/lib/payments";
+import { billAmounts } from "@/lib/discount";
 import type { Bill, ShopInfo } from "@/lib/types";
 
 // 80mm roll paper: page is 80mm wide with 4mm margins -> 72mm printable.
@@ -65,6 +66,7 @@ export default function ReceiptView({ bill, shop }: { bill: Bill; shop: ShopInfo
   };
   const payments = readPayments(bill.payments);
   const link = trackingUrl(bill.trackingToken);
+  const a = billAmounts(bill);
 
   // Open the print dialog once the logo (if any) has loaded.
   useEffect(() => {
@@ -127,20 +129,23 @@ export default function ReceiptView({ bill, shop }: { bill: Bill; shop: ShopInfo
               <span>{it.quantity} x {formatMoney(it.price)}</span>
               <span>{formatMoney(it.total)}</span>
             </div>
+            {it.itemDiscount > 0 && (
+              <div className="row small">
+                <span>Item discount</span>
+                <span>-{formatMoney(it.itemDiscount)}</span>
+              </div>
+            )}
           </div>
         ))}
         <div className="dash" />
 
         {/* Totals */}
-        {bill.discountAmount > 0 && (
-          <>
-            <div className="row"><span>Subtotal</span><span>{formatMoney(subtotalOf(bill.total, bill.discountAmount))}</span></div>
-            <div className="row"><span>Discount ({bill.discountPercent}%)</span><span>-{formatMoney(bill.discountAmount)}</span></div>
-          </>
-        )}
+        {a.savings > 0 && <div className="row"><span>Subtotal</span><span>{formatMoney(a.gross)}</span></div>}
+        {a.itemDiscounts > 0 && <div className="row"><span>Item discounts</span><span>-{formatMoney(a.itemDiscounts)}</span></div>}
+        {a.billDiscount > 0 && <div className="row"><span>Bill discount ({bill.discountPercent}%)</span><span>-{formatMoney(a.billDiscount)}</span></div>}
         <div className="row total"><span>TOTAL</span><span>{formatMoney(bill.total)}</span></div>
-        {bill.discountAmount > 0 && (
-          <div className="row"><span><b>You saved</b></span><span><b>{formatMoney(bill.discountAmount)} ({bill.discountPercent}%)</b></span></div>
+        {a.savings > 0 && (
+          <div className="row"><span><b>You saved</b></span><span><b>{formatMoney(a.savings)} ({a.savingsPercent}%)</b></span></div>
         )}
         <div className="row"><span>{paidLabel(bill.amountDue)}</span><span>{formatMoney(bill.amountPaid)}</span></div>
         {bill.amountDue > 0 && (
@@ -167,7 +172,7 @@ export default function ReceiptView({ bill, shop }: { bill: Bill; shop: ShopInfo
         <div className="dash" />
 
         {/* Tracking link + footer */}
-        <div className="center small">Track your order:</div>
+        <div className="center small">Track &amp; Download:</div>
         <div className="center small link">{link}</div>
         <div className="dash" />
         <div className="center" style={{ marginTop: 4 }}>Thank you for your visit!</div>

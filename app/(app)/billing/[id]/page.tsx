@@ -11,7 +11,8 @@ import { trackingUrl } from "@/lib/trackingUrl";
 import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
 import { canSeeFinance } from "@/lib/roles";
 import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
-import { paidLabel, readPayments, round2, subtotalOf } from "@/lib/payments";
+import { paidLabel, readPayments, round2 } from "@/lib/payments";
+import { billAmounts } from "@/lib/discount";
 import { EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop, useUser } from "@/components/SessionContext";
@@ -108,7 +109,7 @@ function BillView() {
     if (!bill) return;
     try {
       await navigator.clipboard.writeText(trackingUrl(bill.trackingToken));
-      toast.success("Tracking link copied");
+      toast.success("Link copied");
     } catch {
       toast.error("Could not copy — long-press the link instead");
     }
@@ -122,6 +123,7 @@ function BillView() {
     );
   if (!bill) return <Spinner />;
   const payments = readPayments(bill.payments);
+  const amounts = billAmounts(bill);
 
   return (
     <>
@@ -170,13 +172,15 @@ function BillView() {
             </button>
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
-          <span>Customer tracking link:</span>
-          <a href={trackingUrl(bill.trackingToken)} target="_blank" rel="noopener noreferrer" className="break-all text-indigo-600 hover:underline">
-            {trackingUrl(bill.trackingToken)}
-          </a>
-          <button type="button" className="font-medium text-indigo-600" onClick={copyLink}>
-            Copy
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="min-w-0 flex-1 text-xs text-gray-500">
+            <p className="font-medium text-gray-700">Track &amp; Download Bill</p>
+            <a href={trackingUrl(bill.trackingToken)} target="_blank" rel="noopener noreferrer" className="break-all text-indigo-600 hover:underline">
+              {trackingUrl(bill.trackingToken)}
+            </a>
+          </div>
+          <button type="button" className="btn-secondary shrink-0" onClick={copyLink}>
+            📋 Copy Link
           </button>
         </div>
       </section>
@@ -284,10 +288,16 @@ function BillView() {
             <li key={it.id} className="p-3 text-sm">
               <div className="flex justify-between gap-2">
                 <span className="font-medium">{it.categoryName || "—"}</span>
-                <span className="font-semibold">{formatMoney(it.total)}</span>
+                <span className="text-right">
+                  {it.itemDiscount > 0 && <span className="mr-1.5 text-xs text-gray-400 line-through">{formatMoney(it.price * it.quantity)}</span>}
+                  <span className="font-semibold">{formatMoney(it.total)}</span>
+                </span>
               </div>
               {it.description && <p className="text-gray-600">{it.description}</p>}
-              <p className="text-xs text-gray-500">{it.quantity} × {formatMoney(it.price)}</p>
+              <p className="text-xs text-gray-500">
+                {it.quantity} × {formatMoney(it.price)}
+                {it.itemDiscount > 0 && <span className="ml-2 font-medium text-green-700">− {formatMoney(it.itemDiscount)} off</span>}
+              </p>
             </li>
           ))}
         </ul>
@@ -300,6 +310,7 @@ function BillView() {
               <th className="th">Description</th>
               <th className="th text-center">Qty</th>
               <th className="th text-right">Price</th>
+              <th className="th text-right">Disc</th>
               <th className="th text-right">Total</th>
             </tr>
           </thead>
@@ -310,7 +321,11 @@ function BillView() {
                 <td className="td">{it.description || "—"}</td>
                 <td className="td text-center">{it.quantity}</td>
                 <td className="td text-right">{formatMoney(it.price)}</td>
-                <td className="td text-right font-medium">{formatMoney(it.total)}</td>
+                <td className="td text-right text-green-700">{it.itemDiscount > 0 ? `− ${formatMoney(it.itemDiscount)}` : <span className="text-gray-300">—</span>}</td>
+                <td className="td text-right font-medium">
+                  {it.itemDiscount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">{formatMoney(it.price * it.quantity)}</span>}
+                  {formatMoney(it.total)}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -318,23 +333,34 @@ function BillView() {
 
         {/* Totals + payment summary (also part of the printed page) */}
         <div className="mt-4 flex flex-col items-end gap-1">
-          {bill.discountAmount > 0 && (
+          {amounts.savings > 0 && (
             <>
               <p className="text-sm text-gray-600">
-                Subtotal <span className="ml-2 font-medium text-gray-900">{formatMoney(subtotalOf(bill.total, bill.discountAmount))}</span>
+                Subtotal <span className="ml-2 font-medium text-gray-900">{formatMoney(amounts.gross)}</span>
               </p>
-              <p className="text-sm text-gray-600">
-                Discount ({bill.discountPercent}%) <span className="ml-2 font-medium text-gray-900">− {formatMoney(bill.discountAmount)}</span>
-              </p>
+              {amounts.itemDiscounts > 0 && (
+                <p className="text-sm text-gray-600">
+                  Item Discounts <span className="ml-2 font-medium text-gray-900">− {formatMoney(amounts.itemDiscounts)}</span>
+                </p>
+              )}
+              {amounts.billDiscount > 0 && (
+                <p className="text-sm text-gray-600">
+                  Bill Discount ({bill.discountPercent}%) <span className="ml-2 font-medium text-gray-900">− {formatMoney(amounts.billDiscount)}</span>
+                </p>
+              )}
             </>
           )}
           <p className="text-2xl font-bold text-indigo-700">
-            <span className="mr-2 text-sm font-medium text-gray-500">{bill.discountAmount > 0 ? "Total" : "Grand Total"}</span>
+            <span className="mr-2 text-sm font-medium text-gray-500">{amounts.savings > 0 ? "Total" : "Grand Total"}</span>
             {formatMoney(bill.total)}
           </p>
-          {bill.discountAmount > 0 && (
-            <p className="text-sm font-semibold text-green-700">
-              Total Savings: {formatMoney(bill.discountAmount)} ({bill.discountPercent}%)
+          {amounts.savings > 0 && (
+            <p className="text-right text-sm font-semibold text-green-700">
+              Total Savings:{" "}
+              {amounts.itemDiscounts > 0 && amounts.billDiscount > 0
+                ? `${formatMoney(amounts.itemDiscounts)} (item discounts) + ${formatMoney(amounts.billDiscount)} (bill discount) = ${formatMoney(amounts.savings)}`
+                : formatMoney(amounts.savings)}{" "}
+              ({amounts.savingsPercent}%)
             </p>
           )}
         </div>

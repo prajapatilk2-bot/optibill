@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "BillItem" ADD COLUMN     "itemDiscount" DOUBLE PRECISION NOT NULL DEFAULT 0,
+ADD COLUMN     "itemDiscountType" TEXT NOT NULL DEFAULT 'PERCENT';
+

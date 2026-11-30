@@ -1,12 +1,17 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
+import { canManageStock } from "@/lib/roles";
 
 // Rename and/or change stock settings. Send only the fields you want to change.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  await requireUser();
+  const user = await requireUser();
   const id = parseId(params.id);
   const body = await readJson(req);
+  // Stock settings belong to the Stock module: Super Admin / Manager only (renaming stays open to everyone)
+  if (("stockEnabled" in body || "lowStockAlert" in body) && !canManageStock(user.role)) {
+    throw new HttpError(403, "You don't have permission to manage stock");
+  }
   const existing = await prisma.category.findUnique({ where: { id } });
   if (!existing) throw new HttpError(404, "Category not found");
 

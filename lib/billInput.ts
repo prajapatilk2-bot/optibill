@@ -1,6 +1,6 @@
 import type { Category } from "@prisma/client";
 import { HttpError, round2, str } from "@/lib/http";
-import { amountFromPercent, percentFromAmount } from "@/lib/discount";
+import { amountFromPercent, lineDiscountAmount, percentFromAmount } from "@/lib/discount";
 
 /** Validate the bill lines. Category names are snapshotted onto each line. */
 export function parseItems(raw: unknown, categories: Category[]) {
@@ -20,13 +20,25 @@ export function parseItems(raw: unknown, categories: Category[]) {
     if (!Number.isFinite(price) || price < 0) throw new HttpError(400, `Item ${row}: enter a valid price`);
     if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, `Item ${row}: quantity must be 1 or more`);
     if (!description && !categoryName) throw new HttpError(400, `Item ${row}: choose a category or enter a description`);
+
+    // Optional discount on this line: the value typed + whether it was a % or a ₹ amount
+    const gross = round2(price * quantity);
+    const type = r.itemDiscountType === "AMOUNT" ? "AMOUNT" : "PERCENT";
+    const value = r.itemDiscountValue == null || r.itemDiscountValue === "" ? 0 : Number(r.itemDiscountValue);
+    if (!Number.isFinite(value) || value < 0) throw new HttpError(400, `Item ${row}: enter a valid discount`);
+    if (type === "PERCENT" && value > 100) throw new HttpError(400, `Item ${row}: discount % must be between 0 and 100`);
+    if (type === "AMOUNT" && value > gross) throw new HttpError(400, `Item ${row}: the discount can't be more than the item amount`);
+    const itemDiscount = lineDiscountAmount(gross, type, value);
+
     return {
       categoryId: categoryName ? categoryId : null,
       categoryName,
       description,
       price: round2(price),
       quantity,
-      total: round2(price * quantity),
+      itemDiscount,
+      itemDiscountType: type,
+      total: round2(gross - itemDiscount),
     };
   });
 }

@@ -12,7 +12,10 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
   if (!isTrackingToken(params.token)) throw new HttpError(404, "Order not found");
   const bill = await prisma.bill.findUnique({
     where: { trackingToken: params.token.toLowerCase() },
-    include: { items: { orderBy: { id: "asc" } } },
+    include: {
+      items: { orderBy: { id: "asc" } },
+      prescriptions: { orderBy: { id: "asc" }, take: 1 },
+    },
   });
   if (!bill) throw new HttpError(404, "Order not found");
 
@@ -39,7 +42,22 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
         description: it.description,
         quantity: it.quantity,
         price: it.price,
+        itemDiscount: it.itemDiscount,
+        itemDiscountType: it.itemDiscountType,
         total: it.total,
+      })),
+      prescriptions: bill.prescriptions.map((p) => ({
+        id: p.id,
+        date: p.date,
+        odSph: p.odSph,
+        odCyl: p.odCyl,
+        odAxis: p.odAxis,
+        osSph: p.osSph,
+        osCyl: p.osCyl,
+        osAxis: p.osAxis,
+        add: p.add,
+        pd: p.pd,
+        remarks: p.remarks,
       })),
     },
   });

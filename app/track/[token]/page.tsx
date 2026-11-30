@@ -18,6 +18,8 @@ function loadBill(token: string) {
       // Items: only what the customer may see (no prices)
       items: { select: { id: true, categoryName: true, description: true, quantity: true }, orderBy: { id: "asc" } },
       deliveryRequests: { orderBy: { requestedAt: "desc" } },
+      // the prescription entered together with this bill (if any)
+      prescriptions: { orderBy: { id: "asc" }, take: 1 },
     },
   });
 }
@@ -142,6 +144,51 @@ function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<ReturnType<
           ))}
         </ul>
       </section>
+
+      {bill.prescriptions[0] && (
+        <section className="card p-4">
+          <h2 className="mb-3 font-semibold text-gray-800">Your Prescription</h2>
+          <table className="w-full border border-gray-200 text-center text-sm">
+            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+              <tr>
+                <th className="px-2 py-2 text-left" />
+                <th className="px-2 py-2">SPH</th>
+                <th className="px-2 py-2">CYL</th>
+                <th className="px-2 py-2">AXIS</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              <tr>
+                <td className="px-2 py-2 text-left font-semibold text-gray-800">Right Eye (OD)</td>
+                <td className="px-2 py-2">{bill.prescriptions[0].odSph || "—"}</td>
+                <td className="px-2 py-2">{bill.prescriptions[0].odCyl || "—"}</td>
+                <td className="px-2 py-2">{bill.prescriptions[0].odAxis || "—"}</td>
+              </tr>
+              <tr>
+                <td className="px-2 py-2 text-left font-semibold text-gray-800">Left Eye (OS)</td>
+                <td className="px-2 py-2">{bill.prescriptions[0].osSph || "—"}</td>
+                <td className="px-2 py-2">{bill.prescriptions[0].osCyl || "—"}</td>
+                <td className="px-2 py-2">{bill.prescriptions[0].osAxis || "—"}</td>
+              </tr>
+            </tbody>
+          </table>
+          <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+            <div>
+              <dt className="text-xs font-medium uppercase text-gray-500">ADD</dt>
+              <dd className="font-medium text-gray-900">{bill.prescriptions[0].add || "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium uppercase text-gray-500">PD</dt>
+              <dd className="font-medium text-gray-900">{bill.prescriptions[0].pd || "—"}</dd>
+            </div>
+          </dl>
+          {bill.prescriptions[0].remarks && (
+            <p className="mt-3 whitespace-pre-line rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">
+              <span className="font-medium">Remarks:</span> {bill.prescriptions[0].remarks}
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="card p-4">
         <h2 className="mb-2 font-semibold text-gray-800">Your bill</h2>

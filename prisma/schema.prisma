@@ -146,16 +146,20 @@ model DeliveryRequest {
 }
 
 model BillItem {
-  id           Int       @id @default(autoincrement())
-  billId       Int
-  bill         Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
-  categoryId   Int?
-  category     Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  categoryName String? // snapshot so old bills survive category rename/delete
-  description  String
-  price        Float
-  quantity     Int
-  total        Float
+  id               Int       @id @default(autoincrement())
+  billId           Int
+  bill             Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
+  categoryId       Int?
+  category         Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryName     String? // snapshot so old bills survive category rename/delete
+  description      String
+  price            Float
+  quantity         Int
+  // Optional discount on this line. itemDiscount is the discount in rupees (authoritative);
+  // itemDiscountType records which way it was entered: PERCENT or AMOUNT.
+  itemDiscount     Float     @default(0)
+  itemDiscountType String    @default("PERCENT")
+  total            Float // after the item discount: price x quantity - itemDiscount
 }
 
 model Prescription {

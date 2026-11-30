@@ -8,6 +8,8 @@ import type { Bill } from "@/lib/types";
 import PaymentBreakdown, { type ModeStat } from "@/components/PaymentBreakdown";
 import { EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { useUser } from "@/components/SessionContext";
+import { canManageStock } from "@/lib/roles";
 
 interface Dashboard {
   today: { sales: number; bills: number };
@@ -20,6 +22,7 @@ interface Dashboard {
 
 export default function DashboardPage() {
   const toast = useToast();
+  const user = useUser();
   const [d, setD] = useState<Dashboard | null>(null);
 
   useEffect(() => {
@@ -82,7 +85,9 @@ export default function DashboardPage() {
               </li>
             ))}
           </ul>
-          <Link href="/categories" className="mt-2 inline-block text-sm font-medium text-indigo-600 hover:underline">Manage stock →</Link>
+          {canManageStock(user.role) && (
+            <Link href="/stock" className="mt-2 inline-block text-sm font-medium text-indigo-600 hover:underline">Manage stock →</Link>
+          )}
         </section>
       )}
 

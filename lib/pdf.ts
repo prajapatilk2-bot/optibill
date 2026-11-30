@@ -1,7 +1,8 @@
-import type { Bill, BillItem, ShopInfo } from "@/lib/types";
-import { formatDate, formatTime } from "@/lib/format";
+import type { Bill, BillItem, PrescriptionLite, ShopInfo } from "@/lib/types";
+import { formatDate, formatMoney as money, formatTime } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
-import { PAYMENT_STATUS_LABELS, paidLabel, subtotalOf, type PaymentStatus } from "@/lib/payments";
+import { PAYMENT_STATUS_LABELS, paidLabel, type PaymentStatus } from "@/lib/payments";
+import { billAmounts } from "@/lib/discount";
 
 /** What the PDF needs from a bill (the public tracking page supplies exactly this, without private fields). */
 export type PdfBill = Pick<
@@ -19,7 +20,10 @@ export type PdfBill = Pick<
   | "paymentStatus"
   | "dueDate"
   | "payments"
-> & { items?: Pick<BillItem, "categoryName" | "description" | "quantity" | "price" | "total">[] };
+> & {
+  items?: (Pick<BillItem, "categoryName" | "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "itemDiscount" | "itemDiscountType">>)[];
+  prescriptions?: PrescriptionLite[];
+};
 
 function imageSize(src: string): Promise<{ w: number; h: number }> {
   return new Promise((resolve, reject) => {
@@ -30,21 +34,40 @@ function imageSize(src: string): Promise<{ w: number; h: number }> {
   });
 }
 
-// jsPDF's built-in fonts have no ₹ glyph, so the PDF uses "Rs.".
-const money = (n: number) =>
-  `Rs. ${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const GREEN: [number, number, number] = [21, 128, 61];
+const RED: [number, number, number] = [185, 28, 28];
+const GRAY: [number, number, number] = [100, 100, 100];
+const dash = (v: string | null | undefined) => (v && v.trim() ? v : "—");
 
-/** Build an A4 receipt for a bill (client-side only). */
+/** Build an A4 bill for a bill (client-side only). All amounts use the ₹ sign (an embedded font provides the glyph). */
 export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
+  const font = await import("@/lib/pdfFont"); // loaded only when a PDF is made
 
   const doc = new jsPDF({ unit: "mm", format: "a4" });
+  // jsPDF's built-in fonts have no ₹, so a small DejaVu Sans subset is embedded (regular + bold).
+  const F = font.PDF_FONT_NAME;
+  doc.addFileToVFS("DejaVuSans.ttf", font.PDF_FONT_REGULAR_BASE64);
+  doc.addFileToVFS("DejaVuSans-Bold.ttf", font.PDF_FONT_BOLD_BASE64);
+  doc.addFont("DejaVuSans.ttf", F, "normal");
+  doc.addFont("DejaVuSans-Bold.ttf", F, "bold");
+  doc.setFont(F, "normal");
+
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 15;
+  const right = pageW - margin;
   let y = 15;
+  const lastTableY = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+  // Start a new page if the next block would run into the footer.
+  const ensureSpace = (h: number) => {
+    if (y + h > 262) {
+      doc.addPage();
+      y = 20;
+    }
+  };
 
-  // Header: logo on the left, shop name / tagline / address / phone on the right
+  // ---------- Header: logo left, shop details right
   let logoBottom = y;
   let hasLogo = false;
   if (shop.logo) {
@@ -56,134 +79,145 @@ export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
       logoBottom = y + h * scale;
       hasLogo = true;
     } catch {
-      /* unreadable logo: print the receipt without it */
+      /* unreadable logo: print the bill without it */
     }
   }
-  const tx = hasLogo ? pageW - margin : pageW / 2;
+  const tx = hasLogo ? right : pageW / 2;
   const align = hasLogo ? "right" : "center";
   let ty = y + 6;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(20);
+  doc.setFont(F, "bold");
+  doc.setFontSize(18);
   doc.text(shop.shopName, tx, ty, { align, maxWidth: hasLogo ? 120 : pageW - 2 * margin });
   ty += 6;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(90);
+  doc.setFont(F, "normal");
+  doc.setFontSize(8.5);
+  doc.setTextColor(...GRAY);
   if (shop.tagline) {
     doc.text(shop.tagline, tx, ty, { align, maxWidth: 120 });
-    ty += 4.5;
+    ty += 4.3;
   }
   if (shop.address) {
     const lines: string[] = doc.splitTextToSize(shop.address, 90);
     doc.text(lines, tx, ty, { align });
-    ty += lines.length * 4.2;
+    ty += lines.length * 4;
   }
   if (shop.phone) {
     doc.text(`Phone: ${shop.phone}`, tx, ty, { align });
-    ty += 4.2;
+    ty += 4;
   }
   doc.setTextColor(0);
   y = Math.max(logoBottom, ty) + 3;
   doc.setDrawColor(180);
-  doc.line(margin, y, pageW - margin, y);
-  y += 8;
-
-  // Bill meta
-  doc.setFontSize(11);
-  doc.setFont("helvetica", "bold");
-  doc.text(`Bill No: ${bill.billNo}`, margin, y);
-  doc.setFont("helvetica", "normal");
-  doc.text(`Date: ${formatDate(bill.date)}  ${formatTime(bill.date)}`, pageW - margin, y, { align: "right" });
+  doc.line(margin, y, right, y);
   y += 7;
 
+  // ---------- Bill info
+  doc.setFontSize(10);
+  doc.setFont(F, "bold");
+  doc.text(`Bill No: ${bill.billNo}`, margin, y);
+  doc.setFont(F, "normal");
+  doc.text(`Date: ${formatDate(bill.date)}  ${formatTime(bill.date)}`, right, y, { align: "right" });
+  y += 6;
   if (bill.customerName || bill.customerMobile) {
     doc.text(`Customer: ${bill.customerName || "—"}`, margin, y);
-    if (bill.customerMobile) doc.text(`Mobile: ${bill.customerMobile}`, pageW - margin, y, { align: "right" });
-    y += 7;
+    if (bill.customerMobile) doc.text(`Mobile: ${bill.customerMobile}`, right, y, { align: "right" });
+    y += 6;
   }
 
-  // Items table
+  // ---------- Items table: bold headers, zebra rows, Disc column, struck-through original for discounted lines
+  const items = bill.items ?? [];
+  const grossOf = (it: (typeof items)[number]) => Math.round(it.price * it.quantity * 100) / 100;
   autoTable(doc, {
-    startY: y + 2,
+    startY: y + 1,
     margin: { left: margin, right: margin },
-    head: [["Category", "Description", "Qty", "Price", "Total"]],
-    body: (bill.items ?? []).map((it) => [
-      it.categoryName ?? "-",
-      it.description || "-",
-      String(it.quantity),
-      money(it.price),
-      money(it.total),
-    ]),
-    headStyles: { fillColor: [79, 70, 229], textColor: 255 },
-    styles: { fontSize: 10, cellPadding: 2.5 },
+    head: [["Category", "Description", "Qty", "Price", "Disc", "Total"]],
+    body: items.map((it) => {
+      const d = it.itemDiscount ?? 0;
+      const pct = grossOf(it) > 0 ? Math.round((d / grossOf(it)) * 1000) / 10 : 0;
+      return [
+        it.categoryName ?? "—",
+        it.description || "—",
+        String(it.quantity),
+        money(it.price),
+        d > 0 ? `- ${money(d)}\n(${pct}%)` : "—",
+        // discounted lines get extra height: the original amount is drawn struck-through above the new total
+        { content: money(it.total), styles: d > 0 ? { valign: "bottom" as const, minCellHeight: 11 } : {} },
+      ];
+    }),
+    theme: "striped",
+    headStyles: { fillColor: [79, 70, 229], textColor: 255, fontStyle: "bold", font: F },
+    bodyStyles: { fillColor: [255, 255, 255], textColor: 30 },
+    alternateRowStyles: { fillColor: [243, 244, 246] },
+    styles: { font: F, fontSize: 8.5, cellPadding: 2.2, valign: "middle" },
     columnStyles: {
-      2: { halign: "center", cellWidth: 15 },
-      3: { halign: "right", cellWidth: 32 },
-      4: { halign: "right", cellWidth: 32 },
+      2: { halign: "center", cellWidth: 12 },
+      3: { halign: "right", cellWidth: 27 },
+      4: { halign: "right", cellWidth: 27 },
+      5: { halign: "right", cellWidth: 30, fontStyle: "bold" },
+    },
+    didParseCell: (d) => {
+      if (d.section === "head" && [2, 3, 4, 5].includes(d.column.index)) d.cell.styles.halign = d.column.index === 2 ? "center" : "right";
+    },
+    didDrawCell: (d) => {
+      if (d.section !== "body" || d.column.index !== 5) return;
+      const it = items[d.row.index];
+      if (!it || !((it.itemDiscount ?? 0) > 0)) return;
+      const text = money(grossOf(it));
+      const x = d.cell.x + d.cell.width - d.cell.padding("right");
+      const yy = d.cell.y + 3.8;
+      doc.setFont(F, "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(...GRAY);
+      doc.text(text, x, yy, { align: "right" });
+      const w = doc.getTextWidth(text);
+      doc.setDrawColor(...GRAY);
+      doc.setLineWidth(0.2);
+      doc.line(x - w, yy - 0.9, x, yy - 0.9); // strike-through
+      doc.setTextColor(0);
     },
   });
+  y = lastTableY() + 6;
 
-  // jspdf-autotable stores where the table ended on the doc instance
-  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
-
-  // Start a new page if the payment block would run into the footer.
-  const ensureSpace = (h: number) => {
-    if (y + h > 262) {
-      doc.addPage();
-      y = 20;
-    }
+  // ---------- Totals (right-aligned label + amount columns)
+  const a = billAmounts({ total: bill.total, discountAmount: bill.discountAmount, items });
+  const labelX = right - 46; // label column right edge; amounts end at `right`
+  const row = (label: string, value: string, o: { bold?: boolean; size?: number; color?: [number, number, number]; gap?: number } = {}) => {
+    doc.setFont(F, o.bold ? "bold" : "normal");
+    doc.setFontSize(o.size ?? 9.5);
+    doc.setTextColor(...(o.color ?? [30, 30, 30]));
+    doc.text(label, labelX, y, { align: "right" });
+    doc.text(value, right, y, { align: "right" });
+    y += o.gap ?? 5.6;
+  };
+  const rule = () => {
+    doc.setDrawColor(150);
+    doc.setLineWidth(0.3);
+    doc.line(labelX - 38, y - 3.6, right, y - 3.6);
+    y += 1.4;
   };
 
-  // Totals + payment summary
-  const hasDiscount = bill.discountAmount > 0;
-  ensureSpace(hasDiscount ? 56 : 40);
-  const right = pageW - margin;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(11);
+  ensureSpace(70);
+  const hasDiscount = a.savings > 0;
+  if (hasDiscount) row("Subtotal:", money(a.gross));
+  if (a.itemDiscounts > 0) row("Item Discounts:", `- ${money(a.itemDiscounts)}`);
+  if (a.billDiscount > 0) row(`Bill Discount (${bill.discountPercent}%):`, `- ${money(a.billDiscount)}`);
+  if (hasDiscount) rule();
+  y += 1;
+  row("Grand Total:", money(a.grandTotal), { bold: true, size: 13, gap: 7 });
   if (hasDiscount) {
-    doc.text(`Subtotal: ${money(subtotalOf(bill.total, bill.discountAmount))}`, right, y, { align: "right" });
-    y += 6;
-    doc.text(`Discount (${bill.discountPercent}%): - ${money(bill.discountAmount)}`, right, y, { align: "right" });
-    y += 7;
+    row("You saved:", `${money(a.savings)} (${a.savingsPercent}%)`, { color: GREEN, gap: 6 });
+    rule();
+    y += 1;
   }
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(14);
-  doc.text(`Grand Total: ${money(bill.total)}`, right, y, { align: "right" });
-  if (hasDiscount) {
-    y += 6;
-    doc.setFontSize(11);
-    doc.setTextColor(21, 128, 61);
-    doc.text(`You saved ${money(bill.discountAmount)} (${bill.discountPercent}%)`, right, y, { align: "right" });
-    doc.setTextColor(0);
-  }
-  y += 7;
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(11);
-  doc.setTextColor(21, 128, 61);
-  doc.text(`${paidLabel(bill.amountDue)}: ${money(bill.amountPaid)}`, right, y, { align: "right" });
-  doc.setTextColor(0);
-  if (bill.amountDue > 0) {
-    y += 6;
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(185, 28, 28);
-    doc.text(`Balance Due: ${money(bill.amountDue)}`, right, y, { align: "right" });
-    doc.setTextColor(0);
-    doc.setFont("helvetica", "normal");
-    if (bill.dueDate) {
-      y += 5.5;
-      doc.setFontSize(10);
-      doc.text(`Due by: ${formatDate(bill.dueDate)}`, right, y, { align: "right" });
-    }
-  }
-  y += 6;
-  doc.setFontSize(10);
-  doc.setTextColor(90);
-  doc.text(`Payment status: ${PAYMENT_STATUS_LABELS[bill.paymentStatus as PaymentStatus] ?? bill.paymentStatus}`, pageW - margin, y, { align: "right" });
+  row(`${paidLabel(bill.amountDue)}:`, money(bill.amountPaid), { color: GREEN });
+  row("Balance Due:", money(bill.amountDue), { bold: bill.amountDue > 0, color: bill.amountDue > 0 ? RED : [30, 30, 30] });
+  if (bill.amountDue > 0 && bill.dueDate) row("Due by:", formatDate(bill.dueDate), { size: 8.5, color: GRAY });
+  row("Payment Status:", (PAYMENT_STATUS_LABELS[bill.paymentStatus as PaymentStatus] ?? bill.paymentStatus).toUpperCase(), { bold: true });
   doc.setTextColor(0);
 
-  // Payment breakdown (each mode + amount)
+  // ---------- Payment breakdown (mode + amount + note)
   if (bill.payments.length > 0) {
-    y += 6;
+    y += 3;
     ensureSpace(14 + bill.payments.length * 7);
     autoTable(doc, {
       startY: y,
@@ -191,32 +225,70 @@ export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
       tableWidth: 110,
       head: [["Payment", "Amount", "Note"]],
       body: bill.payments.map((p) => [p.mode, money(p.amount), p.note ?? ""]),
-      headStyles: { fillColor: [107, 114, 128], textColor: 255 },
-      styles: { fontSize: 9, cellPadding: 1.8 },
-      columnStyles: { 1: { halign: "right", cellWidth: 30 } },
+      headStyles: { fillColor: [107, 114, 128], textColor: 255, fontStyle: "bold", font: F },
+      styles: { font: F, fontSize: 8.5, cellPadding: 1.8 },
+      columnStyles: { 1: { halign: "right", cellWidth: 32 } },
     });
-    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+    y = lastTableY();
   }
 
-  // Public order-tracking link
+  // ---------- Prescription (when the bill has one)
+  const rx = bill.prescriptions?.[0];
+  if (rx) {
+    y += 8;
+    ensureSpace(48);
+    doc.setFont(F, "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(30, 30, 30);
+    doc.text("Prescription", margin, y);
+    y += 2;
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin },
+      tableWidth: 110,
+      head: [["", "SPH", "CYL", "AXIS"]],
+      body: [
+        ["Right Eye (OD)", dash(rx.odSph), dash(rx.odCyl), dash(rx.odAxis)],
+        ["Left Eye (OS)", dash(rx.osSph), dash(rx.osCyl), dash(rx.osAxis)],
+      ],
+      headStyles: { fillColor: [107, 114, 128], textColor: 255, fontStyle: "bold", font: F, halign: "center" },
+      styles: { font: F, fontSize: 8.5, cellPadding: 1.8, halign: "center" },
+      columnStyles: { 0: { halign: "left", fontStyle: "bold", cellWidth: 38 } },
+    });
+    y = lastTableY() + 5;
+    doc.setFont(F, "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(30, 30, 30);
+    doc.text(`ADD: ${dash(rx.add)}      PD: ${dash(rx.pd)}`, margin, y);
+    if (rx.remarks) {
+      y += 5;
+      const lines: string[] = doc.splitTextToSize(`Remarks: ${rx.remarks}`, 120);
+      doc.text(lines, margin, y);
+      y += (lines.length - 1) * 4.2;
+    }
+  }
+
+  // ---------- One link: track the order and download the bill
   const link = trackingUrl(bill.trackingToken);
-  y += 10;
-  ensureSpace(14);
-  doc.setFontSize(10);
-  doc.setTextColor(90);
-  doc.text("Track your order status online:", margin, y);
-  y += 5;
+  y += 9;
+  ensureSpace(10);
+  doc.setFont(F, "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(...GRAY);
+  doc.text("Track & Download:", margin, y);
   doc.setTextColor(37, 99, 235);
-  doc.textWithLink(link, margin, y, { url: link });
+  doc.textWithLink(link, margin + doc.getTextWidth("Track & Download: ") + 0.5, y, { url: link });
   doc.setTextColor(0);
 
-  // Footer on every page
+  // ---------- Footer on every page
   for (let i = 1; i <= doc.getNumberOfPages(); i++) {
     doc.setPage(i);
     doc.setDrawColor(180);
-    doc.line(margin, 270, pageW - margin, 270);
-    doc.setFontSize(11);
-    doc.setTextColor(110);
+    doc.setLineWidth(0.2);
+    doc.line(margin, 270, right, 270);
+    doc.setFont(F, "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(...GRAY);
     doc.text("Thank you for your visit", pageW / 2, 277, { align: "center" });
   }
 
@@ -224,7 +296,7 @@ export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
 }
 
 /**
- * Open the receipt PDF in a new tab. Pass a window opened synchronously in the click handler
+ * Open the bill PDF in a new tab. Pass a window opened synchronously in the click handler
  * (before any await) so browsers don't treat it as a blocked popup. Falls back to a download.
  */
 export async function openBillPdf(bill: PdfBill, shop: ShopInfo, target?: Window | null) {

@@ -1,7 +1,8 @@
 import type { Bill, ShopInfo } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
-import { paidLabel, subtotalOf, type PaymentEntry } from "@/lib/payments";
+import { paidLabel, type PaymentEntry } from "@/lib/payments";
+import { billAmounts } from "@/lib/discount";
 
 // Country code added to 10-digit local numbers (India by default).
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
@@ -40,8 +41,10 @@ export function buildWhatsAppMessage(bill: Bill, shop: ShopInfo): string {
   const items = (bill.items ?? []).map((it) => {
     const name =
       it.categoryName && it.description ? `${it.categoryName} (${it.description})` : it.categoryName || it.description || "Item";
-    return `- ${name} × ${it.quantity} — ${rupees(it.total)}`;
+    const off = it.itemDiscount > 0 ? ` (${rupees(it.itemDiscount)} off)` : "";
+    return `- ${name} × ${it.quantity} — ${rupees(it.total)}${off}`;
   });
+  const a = billAmounts(bill);
 
   return [
     `*${shop.shopName}*`,
@@ -51,14 +54,11 @@ export function buildWhatsAppMessage(bill: Bill, shop: ShopInfo): string {
     "*Items:*",
     ...items,
     "",
-    ...(bill.discountAmount > 0
-      ? [
-          `Subtotal: ${rupees(subtotalOf(bill.total, bill.discountAmount))}`,
-          `Discount: -${rupees(bill.discountAmount)} (${bill.discountPercent}%)`,
-        ]
-      : []),
+    ...(a.savings > 0 ? [`Subtotal: ${rupees(a.gross)}`] : []),
+    ...(a.itemDiscounts > 0 ? [`Item discounts: -${rupees(a.itemDiscounts)}`] : []),
+    ...(a.billDiscount > 0 ? [`Bill discount: -${rupees(a.billDiscount)} (${bill.discountPercent}%)`] : []),
     `*Total: ${rupees(bill.total)}*`,
-    ...(bill.discountAmount > 0 ? [`You saved ${rupees(bill.discountAmount)} 🎉`] : []),
+    ...(a.savings > 0 ? [`You saved ${rupees(a.savings)} (${a.savingsPercent}%) 🎉`] : []),
     `${paidLabel(bill.amountDue)}: ${rupees(bill.amountPaid)}`,
     ...(bill.amountDue > 0 ? [`*Balance Due: ${rupees(bill.amountDue)}*`] : []),
     ...(bill.amountDue > 0 && bill.dueDate ? [`Due by: ${formatDate(bill.dueDate)}`] : []),
@@ -66,9 +66,8 @@ export function buildWhatsAppMessage(bill: Bill, shop: ShopInfo): string {
     "",
     "Thank you for your visit! 🙏",
     "",
-    // The PDF can't be attached through a wa.me link, so customers download it from the tracking page.
-    `Track your order: ${trackingUrl(bill.trackingToken)}`,
-    `Download your bill: ${trackingUrl(bill.trackingToken)}`,
+    // One link: order tracking + bill download (a wa.me link can't attach the PDF itself).
+    `Track & Download your bill: ${trackingUrl(bill.trackingToken)}`,
   ].join("\n");
 }
 

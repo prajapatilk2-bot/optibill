@@ -13,4 +13,6 @@ export const isRole = (v: unknown): v is Role => typeof v === "string" && (ROLES
 
 /** Expenses, reports and the Branch column: Super Admin and Manager only. */
 export const canSeeFinance = (r: Role) => r === "SUPER_ADMIN" || r === "MANAGER";
+/** Stock management (the /stock page and its APIs): Super Admin and Manager. */
+export const canManageStock = (r: Role) => r === "SUPER_ADMIN" || r === "MANAGER";
 export const isSuperAdmin = (r: Role) => r === "SUPER_ADMIN";

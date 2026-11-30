@@ -30,6 +30,11 @@
     @apply min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-3 text-base text-gray-900 placeholder-gray-400
       focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 sm:text-sm;
   }
+  /* Compact field for dense forms (POS-style billing). 16px on phones so iOS does not zoom, 14px from tablet up. */
+  .input-sm {
+    @apply h-10 w-full min-w-0 rounded-md border border-gray-300 bg-white px-2 text-base text-gray-900 placeholder-gray-400
+      focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 sm:text-sm;
+  }
   textarea.input {
     @apply py-2;
   }

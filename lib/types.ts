@@ -4,6 +4,7 @@ export type PaymentMode = (typeof PAYMENT_MODES)[number];
 export interface Category {
   id: number;
   name: string;
+  createdAt?: string;
   stockEnabled: boolean;
   currentStock: number;
   lowStockAlert: number;
@@ -32,7 +33,9 @@ export interface BillItem {
   description: string;
   price: number;
   quantity: number;
-  total: number;
+  itemDiscount: number; // rupees off this line
+  itemDiscountType: string; // PERCENT | AMOUNT (how it was entered)
+  total: number; // after the item discount
 }
 
 export interface Bill {
@@ -53,13 +56,28 @@ export interface Bill {
   discountPercent: number;
   items?: BillItem[];
   /** Prescription(s) entered together with this bill */
-  prescriptions?: { id: number; date: string; odSph: string | null; odCyl: string | null; odAxis: string | null; osSph: string | null; osCyl: string | null; osAxis: string | null }[];
+  prescriptions?: PrescriptionLite[];
   trackingToken: string;
   orderStatus: string;
   statusUpdatedAt: string;
   subStoreId?: number | null;
   subStore?: { name: string } | null;
   deliveryRequests?: DeliveryRequest[];
+}
+
+/** A prescription as shown on a bill / the public tracking page (no customer details). */
+export interface PrescriptionLite {
+  id: number;
+  date: string;
+  odSph: string | null;
+  odCyl: string | null;
+  odAxis: string | null;
+  osSph: string | null;
+  osCyl: string | null;
+  osAxis: string | null;
+  add: string | null;
+  pd: string | null;
+  remarks: string | null;
 }
 
 export interface DeliveryRequest {

@@ -50,21 +50,25 @@ npm run dev              # http://localhost:3000
   due date. Status is automatic (PAID / PARTIAL / UNPAID). Later payments are added from the bill page
   ("Record Additional Payment"). The dashboard shows the total outstanding due; Reports break payments down by mode
   from the money actually received.
-- **Billing extras**: discount (type % or ₹ — the other follows), advance received (the first payment; use *Full* for
-  paid-in-full), optional prescription saved with the bill and linked to it, and customers typed with name + mobile
-  are saved automatically (an existing mobile is linked instead of duplicated).
-- **After saving a bill** the app offers *Share on WhatsApp*. WhatsApp links can't attach files, so the message carries
-  the tracking link, where the customer can *Download Bill (PDF)* without logging in.
-- **Stock** (Categories → *Manage Stock*, off by default): a bill deducts what it sells (never below 0), the bill form
-  warns about low / out-of-stock items (saving is still allowed), the dashboard lists low stock, and *Adjust Stock*
-  sets an exact quantity with an optional reason (kept in a small log). Deleting a bill does not restore stock.
+- **Billing form**: compact POS-style screen — Mobile | Name | Gender (typing a 10-digit mobile finds the saved customer and
+  links the bill; otherwise name + mobile are saved as a new customer), an items table with an optional discount per
+  item (% or ₹), a bill-level discount (type % or ₹ — the other follows), advance received (the first payment; *Full* =
+  paid in full) and an optional prescription saved with the bill. Order of maths: item discounts → subtotal → bill
+  discount → grand total. *Subtotal* is shown before discounts so the lines add up top-to-bottom.
+- **One link**: every bill has one *Track & Download* link (`NEXT_PUBLIC_APP_URL/track/<token>`) used in the PDF, the
+  receipt and the WhatsApp message. The public page shows progress, the prescription and a *Download Bill (PDF)* button
+  (a wa.me link can't attach files). After saving, the app offers *Share on WhatsApp*, or use *Save & Share WhatsApp*.
+- **Stock** (sidebar → *Stock*, Super Admin / Manager): optional per-category tracking, off by default. Saving a bill deducts
+  what it sells from tracked categories (never below 0); the bill form shows hints/warnings but never blocks saving; the
+  dashboard lists low stock; *Adjust Stock* sets an exact quantity with an optional reason (kept in a small log).
+  Deleting a bill does not restore stock.
 - **Printing**: *Print PDF* = A4 receipt (any printer). *Print Receipt* = compact 80 mm thermal receipt (`/receipt/<id>`,
   uses the normal browser print dialog; pick your thermal printer there). The page is sized to the receipt length at
   print time because `size: 80mm auto` is ignored by Chrome/Edge.
 
 ## Notes
 
-- No inventory, stock, suppliers or GST — item names/prices are typed per bill.
+- No product catalogue, suppliers or GST — item names/prices are typed per bill (stock tracking is optional, per category).
 - All pages and `/api/*` routes (except login) are protected by `middleware.ts` (httpOnly JWT cookie, 7 days).
 - Dates, "today" and bill numbers (`YYYYMMDD-XXXX`) use the shop timezone, default `Asia/Kolkata`
   (optional `NEXT_PUBLIC_APP_TIMEZONE`), because Vercel servers run in UTC.
@@ -72,4 +76,4 @@ npm run dev              # http://localhost:3000
 - The seed never overwrites an existing login. Passwords can be reset by a Super Admin in Settings → Users.
 - The bill page has a **Share on WhatsApp** button (free `wa.me` link, no API). It pre-fills the customer's number when the bill has one; 10-digit numbers get the `91` country code (change with optional `NEXT_PUBLIC_DEFAULT_COUNTRY_CODE`).
 - Extra API beyond the spec: `GET /api/reports?from=&to=`.
-- PDF receipts are generated in the browser (`lib/pdf.ts`); jsPDF's built-in font has no ₹ glyph, so the PDF prints `Rs.`.
+- PDFs are generated in the browser (`lib/pdf.ts`). jsPDF's built-in fonts have no ₹ glyph, so a small subset of DejaVu Sans is embedded (`lib/pdfFont.ts`) and the PDF shows ₹ like the rest of the app.

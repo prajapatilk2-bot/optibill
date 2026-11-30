@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { SessionProvider } from "@/components/SessionContext";
-import { ROLE_LABELS, canSeeFinance, isSuperAdmin, type Role } from "@/lib/roles";
+import { ROLE_LABELS, canManageStock, canSeeFinance, isSuperAdmin, type Role } from "@/lib/roles";
 import type { SessionUser } from "@/lib/session-types";
 import type { ShopInfo } from "@/lib/types";
 
@@ -21,6 +21,7 @@ const NAV: NavItem[] = [
   { href: "/customers", label: "Customers", icon: "👤" },
   { href: "/prescriptions", label: "Prescriptions", icon: "👁️" },
   { href: "/categories", label: "Categories", icon: "🏷️" },
+  { href: "/stock", label: "Stock", icon: "📦", allow: canManageStock },
   { href: "/expenses", label: "Expenses", icon: "💸", allow: canSeeFinance },
   { href: "/reports", label: "Reports", icon: "📈", allow: canSeeFinance },
   { href: "/settings", label: "Settings", icon: "⚙️", allow: isSuperAdmin },

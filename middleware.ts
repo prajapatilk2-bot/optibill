@@ -6,7 +6,7 @@ const isPublic = (p: string) =>
   p === "/login" || p === "/api/auth/login" || p === "/api/auth/logout" || p.startsWith("/track/") || p.startsWith("/api/track/");
 
 const SUPER_ADMIN_ONLY = ["/settings", "/api/users", "/api/sub-stores"];
-const FINANCE_ONLY = ["/expenses", "/reports", "/api/expenses", "/api/reports"]; // Super Admin + Manager
+const FINANCE_ONLY = ["/expenses", "/reports", "/stock", "/api/expenses", "/api/reports"]; // Super Admin + Manager
 
 const matches = (p: string, prefixes: string[]) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
 

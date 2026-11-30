@@ -9,7 +9,7 @@ const MAX_STOCK = 1_000_000;
 
 // Recent manual adjustments for the "Adjust Stock" dialog
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser();
+  await requireUser("SUPER_ADMIN", "MANAGER");
   const categoryId = parseId(params.id);
   const rows = await prisma.stockAdjustment.findMany({ where: { categoryId }, orderBy: { id: "desc" }, take: 5 });
   return ok(rows);
@@ -21,7 +21,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
  *  - { delta }              -> add / subtract (quick +/- buttons; atomic, never below 0).
  */
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser();
+  const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
   const body = await readJson(req);
   const cat = await prisma.category.findUnique({ where: { id } });

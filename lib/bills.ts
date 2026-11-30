@@ -40,7 +40,7 @@ export const billInclude = {
   deliveryRequests: { orderBy: { requestedAt: "desc" as const } },
   // Prescription(s) entered together with this bill
   prescriptions: {
-    select: { id: true, date: true, odSph: true, odCyl: true, odAxis: true, osSph: true, osCyl: true, osAxis: true },
+    select: { id: true, date: true, odSph: true, odCyl: true, odAxis: true, osSph: true, osCyl: true, osAxis: true, add: true, pd: true, remarks: true },
     orderBy: { id: "asc" as const },
   },
 };
