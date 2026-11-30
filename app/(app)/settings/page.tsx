@@ -4,12 +4,14 @@ import { useState } from "react";
 import { PageHeader } from "@/components/ui";
 import ShopProfileForm from "@/components/settings/ShopProfileForm";
 import DeliveryForm from "@/components/settings/DeliveryForm";
+import PaymentsForm from "@/components/settings/PaymentsForm";
 import UsersPanel from "@/components/settings/UsersPanel";
 import SubStoresPanel from "@/components/settings/SubStoresPanel";
 
 const TABS = [
   { key: "shop", label: "🏪 Shop" },
   { key: "delivery", label: "🚚 Delivery" },
+  { key: "payments", label: "💳 Payments" },
   { key: "users", label: "👥 Users" },
   { key: "stores", label: "🏬 Sub-Stores" },
 ] as const;
@@ -19,7 +21,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-gray-200 p-1 sm:grid-cols-4" role="tablist">
+      <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-gray-200 p-1 sm:grid-cols-5" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -35,6 +37,7 @@ export default function SettingsPage() {
       <div className="max-w-2xl">
         {tab === "shop" && <ShopProfileForm />}
         {tab === "delivery" && <DeliveryForm />}
+        {tab === "payments" && <PaymentsForm />}
         {tab === "users" && <UsersPanel />}
         {tab === "stores" && <SubStoresPanel />}
       </div>

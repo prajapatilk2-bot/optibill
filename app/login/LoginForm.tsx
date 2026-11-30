@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 export default function LoginForm({ shopName, tagline, logo }: { shopName: string; tagline: string | null; logo: string | null }) {
   const router = useRouter();
-  const expired = useSearchParams().has("expired");
+  const search = useSearchParams();
+  const expired = search.has("expired");
+  const justReset = search.has("reset");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -49,6 +52,9 @@ export default function LoginForm({ shopName, tagline, logo }: { shopName: strin
           <p className="mt-1 text-sm text-gray-500">{tagline || "Sign in to continue"}</p>
         </div>
 
+        {justReset && !error && (
+          <p className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">Password updated. Please sign in with your new password.</p>
+        )}
         {expired && !error && (
           <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Your session has ended. Please sign in again.</p>
         )}
@@ -85,6 +91,12 @@ export default function LoginForm({ shopName, tagline, logo }: { shopName: strin
         <button type="submit" className="btn-primary w-full" disabled={loading}>
           {loading ? "Signing in…" : "Login"}
         </button>
+
+        <p className="mt-4 text-center text-sm">
+          <Link href="/forgot-password" className="font-medium text-indigo-600 hover:underline">
+            Forgot Password?
+          </Link>
+        </p>
       </form>
     </main>
   );

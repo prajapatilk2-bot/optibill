@@ -14,6 +14,7 @@ interface Report {
   sales: { total: number; bills: number; collected: number; due: number };
   paymentBreakdown: ModeStat[];
   expenses: { total: number; count: number };
+  byCategory: { category: string; subCategory: string | null; quantity: number; amount: number }[];
   net: number;
 }
 
@@ -111,6 +112,41 @@ export default function ReportsPage() {
             </table>
           </section>
         </>
+      )}
+
+      {/* Internal view: what sold per category / subcategory (customers never see these labels) */}
+      {report && report.byCategory.length > 0 && (
+        <section className="card mb-4 p-4">
+          <h2 className="mb-1 font-semibold text-gray-800">Sales by Category</h2>
+          <p className="mb-3 text-xs text-gray-500">Item amounts after item discounts, before any bill-level discount.</p>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="border-b border-gray-200">
+                <tr>
+                  <th className="th px-2">Category</th>
+                  <th className="th px-2">SubCategory</th>
+                  <th className="th px-2 text-right">Qty</th>
+                  <th className="th px-2 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {report.byCategory.map((r, i) => (
+                  <tr key={i}>
+                    <td className="td px-2 font-medium text-gray-900">{r.category}</td>
+                    <td className="td px-2">{r.subCategory ?? <span className="text-gray-300">—</span>}</td>
+                    <td className="td px-2 text-right">{r.quantity}</td>
+                    <td className="td px-2 text-right font-medium">{formatMoney(r.amount)}</td>
+                  </tr>
+                ))}
+                <tr className="font-semibold">
+                  <td className="td px-2" colSpan={2}>Total</td>
+                  <td className="td px-2 text-right">{report.byCategory.reduce((s, r) => s + r.quantity, 0)}</td>
+                  <td className="td px-2 text-right">{formatMoney(report.byCategory.reduce((s, r) => s + r.amount, 0))}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
 
       <section>

@@ -1,0 +1,42 @@
+import { prisma } from "@/lib/db";
+import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
+import { requireUser } from "@/lib/session";
+import { stockInclude, wholeNumber } from "@/lib/stockApi";
+
+export const dynamic = "force-dynamic";
+
+// Everyone logged in can read stock (the bill form shows hints); only Super Admin / Manager change it.
+export const GET = handle(async () => {
+  await requireUser();
+  const rows = await prisma.stockItem.findMany({
+    include: stockInclude,
+    orderBy: [{ category: { name: "asc" } }, { subCategory: { name: "asc" } }, { id: "asc" }],
+  });
+  return ok(rows);
+});
+
+// Start tracking stock for a category, or for one of its sub-categories.
+export const POST = handle(async (req: Request) => {
+  await requireUser("SUPER_ADMIN", "MANAGER");
+  const body = await readJson(req);
+  const categoryId = Number(body.categoryId);
+  if (!Number.isInteger(categoryId)) throw new HttpError(400, "Choose a category");
+  const subCategoryId = body.subCategoryId == null || body.subCategoryId === "" ? null : Number(body.subCategoryId);
+  const productName = requiredStr(body.productName, "Product name");
+  if (productName.length > 80) throw new HttpError(400, "Product name is too long");
+  const currentStock = wholeNumber(body.currentStock, "Stock count", 0);
+  const lowStockAlert = wholeNumber(body.lowStockAlert, "Low alert", 5);
+
+  const created = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(481517)) AS l`; // one stock line per category / sub-category
+    if (!(await tx.category.findUnique({ where: { id: categoryId } }))) throw new HttpError(404, "Category not found");
+    if (subCategoryId != null) {
+      const sub = await tx.subCategory.findUnique({ where: { id: subCategoryId } });
+      if (!sub || sub.categoryId !== categoryId) throw new HttpError(400, "That sub-category does not belong to the chosen category");
+    }
+    const dup = await tx.stockItem.findFirst({ where: { categoryId, subCategoryId } });
+    if (dup) throw new HttpError(409, subCategoryId ? "Stock is already tracked for this sub-category" : "Stock is already tracked for this category");
+    return tx.stockItem.create({ data: { categoryId, subCategoryId, productName, currentStock, lowStockAlert }, include: stockInclude });
+  });
+  return ok(created, 201);
+});

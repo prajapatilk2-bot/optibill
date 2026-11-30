@@ -2,20 +2,26 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import type { Category } from "@/lib/types";
+import { formatDate } from "@/lib/format";
+import type { Category, SubCategory } from "@/lib/types";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
-import { formatDate } from "@/lib/format";
+
+type SubEdit = { category: Category; sub: SubCategory | null }; // sub = null -> adding
 
 export default function CategoriesPage() {
   const toast = useToast();
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<Category | "new" | null>(null);
   const [deleting, setDeleting] = useState<Category | null>(null);
+  const [subEdit, setSubEdit] = useState<SubEdit | null>(null);
+  const [subDelete, setSubDelete] = useState<SubCategory | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
+  const [quickSub, setQuickSub] = useState<Record<number, string>>({}); // the "add subcategory" box under each category
 
   const load = useCallback(async () => {
     try {
@@ -30,11 +36,20 @@ export default function CategoriesPage() {
     load();
   }, [load]);
 
-  const filtered = useMemo(
-    () => (categories ?? []).filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase())),
-    [categories, search]
-  );
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (categories ?? []).filter((c) => !q || c.name.toLowerCase().includes(q) || (c.subCategories ?? []).some((s) => s.name.toLowerCase().includes(q)));
+  }, [categories, search]);
 
+  const toggle = (id: number) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  // ---------------- categories
   function openForm(c: Category | "new") {
     setEditing(c);
     setName(c === "new" ? "" : c.name);
@@ -78,6 +93,56 @@ export default function CategoriesPage() {
     }
   }
 
+  // ---------------- subcategories
+  async function addQuickSub(c: Category) {
+    const n = (quickSub[c.id] ?? "").trim();
+    if (!n) return toast.error("Enter a subcategory name");
+    setBusy(true);
+    try {
+      await api(`/api/categories/${c.id}/subcategories`, { method: "POST", json: { name: n } });
+      setQuickSub((q) => ({ ...q, [c.id]: "" }));
+      toast.success(`Added ${n}`);
+      await load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveSub(e: React.FormEvent) {
+    e.preventDefault();
+    if (!subEdit) return;
+    if (!name.trim()) return setFormError("Name is required");
+    setBusy(true);
+    setFormError("");
+    try {
+      await api(`/api/subcategories/${subEdit.sub!.id}`, { method: "PUT", json: { name } });
+      toast.success("Subcategory updated");
+      setSubEdit(null);
+      await load();
+    } catch (err) {
+      setFormError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeSub() {
+    if (!subDelete) return;
+    setBusy(true);
+    try {
+      await api(`/api/subcategories/${subDelete.id}`, { method: "DELETE" });
+      toast.success("Subcategory deleted");
+      setSubDelete(null);
+      await load();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <PageHeader title="Categories">
@@ -87,7 +152,7 @@ export default function CategoriesPage() {
       </PageHeader>
 
       <div className="mb-4">
-        <SearchInput value={search} onChange={setSearch} placeholder="Search categories" />
+        <SearchInput value={search} onChange={setSearch} placeholder="Search categories or subcategories" />
       </div>
 
       {categories === null ? (
@@ -96,29 +161,98 @@ export default function CategoriesPage() {
         <div className="card">
           <EmptyState
             icon="🏷️"
-            title={search ? "No categories match your search" : "No categories yet"}
-            hint={search ? undefined : "Categories group the items on a bill (Lens, Frame…)."}
+            title={search ? "Nothing matches your search" : "No categories yet"}
+            hint={search ? undefined : "Categories (and optional subcategories) group the items on a bill — they stay internal and never show on the customer's bill."}
             action={!search && <button className="btn-primary" onClick={() => openForm("new")}>+ Add Category</button>}
           />
         </div>
       ) : (
         <ul className="card divide-y divide-gray-100">
-          {filtered.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-2 px-4 py-2">
-              <div className="min-w-0">
-                <p className="font-medium text-gray-800">{c.name}</p>
-                <p className="text-xs text-gray-500">Created {formatDate(c.createdAt)}</p>
-              </div>
-              <div className="flex">
-                <button className="btn-icon" onClick={() => openForm(c)} aria-label={`Edit ${c.name}`}>
-                  ✏️
-                </button>
-                <button className="btn-icon" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}>
-                  🗑️
-                </button>
-              </div>
-            </li>
-          ))}
+          {filtered.map((c) => {
+            const subs = c.subCategories ?? [];
+            // searching for a subcategory opens its category
+            const open = expanded.has(c.id) || (!!search.trim() && subs.some((s) => s.name.toLowerCase().includes(search.trim().toLowerCase())));
+            return (
+              <li key={c.id}>
+                <div className="flex items-center justify-between gap-2 px-2 py-2 sm:px-4">
+                  <button
+                    type="button"
+                    className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left"
+                    aria-expanded={open}
+                    aria-label={`${open ? "Collapse" : "Expand"} ${c.name}`}
+                    onClick={() => toggle(c.id)}
+                  >
+                    <span className={`inline-block w-5 text-center text-gray-400 transition-transform ${open ? "rotate-90" : ""}`}>▶</span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium text-gray-800">{c.name}</span>
+                      <span className="block text-xs text-gray-500">
+                        {subs.length} subcategor{subs.length === 1 ? "y" : "ies"} · Created {formatDate(c.createdAt)}
+                      </span>
+                    </span>
+                  </button>
+                  <div className="flex shrink-0">
+                    <button className="btn-icon" onClick={() => openForm(c)} aria-label={`Edit ${c.name}`}>
+                      ✏️
+                    </button>
+                    <button className="btn-icon" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}>
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+
+                {open && (
+                  <div className="border-t border-gray-100 bg-gray-50 px-3 py-3 sm:pl-12 sm:pr-4">
+                    {subs.length === 0 ? (
+                      <p className="mb-2 text-sm text-gray-500">No subcategories yet. Add one below (optional), e.g. Rimless, Half Rim, Full Rim.</p>
+                    ) : (
+                      <ul className="mb-3 divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
+                        {subs.map((s) => (
+                          <li key={s.id} className="flex items-center justify-between gap-2 px-3 py-1">
+                            <span className="truncate text-sm text-gray-800">{s.name}</span>
+                            <span className="flex shrink-0">
+                              <button
+                                className="btn-icon h-10 w-10"
+                                aria-label={`Edit ${s.name}`}
+                                onClick={() => {
+                                  setSubEdit({ category: c, sub: s });
+                                  setName(s.name);
+                                  setFormError("");
+                                }}
+                              >
+                                ✏️
+                              </button>
+                              <button className="btn-icon h-10 w-10" aria-label={`Delete ${s.name}`} onClick={() => setSubDelete(s)}>
+                                🗑️
+                              </button>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <form
+                      className="flex gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        addQuickSub(c);
+                      }}
+                    >
+                      <input
+                        className="input-sm"
+                        placeholder={`Add subcategory under ${c.name}`}
+                        aria-label={`New subcategory name for ${c.name}`}
+                        value={quickSub[c.id] ?? ""}
+                        maxLength={60}
+                        onChange={(e) => setQuickSub((q) => ({ ...q, [c.id]: e.target.value }))}
+                      />
+                      <button type="submit" className="btn-primary min-h-0 h-10 shrink-0 px-4 text-sm" disabled={busy}>
+                        + Add
+                      </button>
+                    </form>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -140,13 +274,41 @@ export default function CategoriesPage() {
         </Modal>
       )}
 
+      {subEdit && (
+        <Modal title={`Edit subcategory — ${subEdit.category.name}`} onClose={() => setSubEdit(null)}>
+          <form onSubmit={saveSub}>
+            <label className="label" htmlFor="sub-name">Subcategory name</label>
+            <input id="sub-name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={60} />
+            {formError && <p className="mt-2 text-sm text-red-600">{formError}</p>}
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" className="btn-secondary" onClick={() => setSubEdit(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary" disabled={busy}>
+                {busy ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {deleting && (
         <ConfirmDialog
           title="Delete category?"
-          message={`"${deleting.name}" will be removed. Past bills keep showing this category name.`}
+          message={`"${deleting.name}" and its subcategories and stock entry (if any) will be removed. Past bills keep their names.`}
           busy={busy}
           onConfirm={remove}
           onCancel={() => setDeleting(null)}
+        />
+      )}
+
+      {subDelete && (
+        <ConfirmDialog
+          title="Delete subcategory?"
+          message={`"${subDelete.name}" will be removed, along with its stock entry (if it has one). Past bills keep the name.`}
+          busy={busy}
+          onConfirm={removeSub}
+          onCancel={() => setSubDelete(null)}
         />
       )}
     </>

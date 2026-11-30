@@ -15,6 +15,12 @@ Environment variables to set in Vercel:
 | `JWT_SECRET` | a long random string |
 | `ADMIN_USERNAME` | first login (created as SUPER_ADMIN) |
 | `ADMIN_PASSWORD` | its password |
+| `SMTP_HOST` | mail server, e.g. `smtp.gmail.com` (for password-reset emails) |
+| `SMTP_PORT` | e.g. `587` |
+| `SMTP_USER` | the mail account, e.g. your Gmail address |
+| `SMTP_PASS` | the mail account's password — for Gmail an **app password**, not the normal one |
+| `SMTP_FROM` | sender shown on the email, e.g. `Vision Eye Plus <yourshop@gmail.com>` |
+| `ADMIN_EMAIL` | *(optional)* email for the first login, so "Forgot password?" works for it from day one |
 | `NEXT_PUBLIC_APP_URL` | the app's public address, e.g. `https://your-app.vercel.app` (no trailing slash) — used in tracking links. Set it **before** deploying (it is baked in at build time); if it's missing the current site address is used |
 
 Every deploy runs `prisma generate`, `prisma migrate deploy`, `next build` and then the (safe to repeat)
@@ -58,10 +64,22 @@ npm run dev              # http://localhost:3000
 - **One link**: every bill has one *Track & Download* link (`NEXT_PUBLIC_APP_URL/track/<token>`) used in the PDF, the
   receipt and the WhatsApp message. The public page shows progress, the prescription and a *Download Bill (PDF)* button
   (a wa.me link can't attach files). After saving, the app offers *Share on WhatsApp*, or use *Save & Share WhatsApp*.
-- **Stock** (sidebar → *Stock*, Super Admin / Manager): optional per-category tracking, off by default. Saving a bill deducts
-  what it sells from tracked categories (never below 0); the bill form shows hints/warnings but never blocks saving; the
-  dashboard lists low stock; *Adjust Stock* sets an exact quantity with an optional reason (kept in a small log).
-  Deleting a bill does not restore stock.
+- **Categories & subcategories** (Categories page; click ▶ to expand): e.g. Frame → Rimless, Half Rim, Full Rim. Both are
+  *internal*: the bill form records them (the subcategory is optional) and staff views / Reports show them, but customers only
+  ever see the **Description** that was typed (PDF, receipt, WhatsApp, tracking page).
+- **Stock** (sidebar → *Stock*, Super Admin / Manager): optional stock lines — Category | SubCategory (optional) | Product Name |
+  Stock Count | Low Alert. Saving a bill deducts what it sells from the matching line (the subcategory's own line, otherwise the
+  category's; never below 0); the bill form shows hints/warnings but never blocks saving; the dashboard lists low stock;
+  *Adjust Stock* sets an exact quantity with an optional reason (kept in a small log). Deleting a bill does not restore stock.
+- **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
+  Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
+  branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
+- **UPI QR** (Settings → Payments): enter your UPI ID and switch it on. Bills with a balance due (or a UPI payment) show a QR
+  for the amount on the bill page, in the PDF and on the customer's tracking page ("Pay Now"). Free — no gateway; mark the bill
+  as paid when the money arrives.
+- **Password reset**: Super Admins and Managers have an email; *Forgot Password?* on the login page emails a single-use link
+  (valid 1 hour; only a hash of the token is stored). Staff accounts have no email: a Super Admin resets their password in
+  Settings → Users → Edit → *Reset Password*. A new password signs that user out everywhere.
 - **Printing**: *Print PDF* = A4 receipt (any printer). *Print Receipt* = compact 80 mm thermal receipt (`/receipt/<id>`,
   uses the normal browser print dialog; pick your thermal printer there). The page is sized to the receipt length at
   print time because `size: 80mm auto` is ignored by Chrome/Edge.

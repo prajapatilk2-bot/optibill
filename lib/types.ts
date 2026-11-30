@@ -1,13 +1,29 @@
 export const PAYMENT_MODES = ["Cash", "UPI", "Card", "Other"] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
+export interface SubCategory {
+  id: number;
+  name: string;
+  categoryId: number;
+}
+
 export interface Category {
   id: number;
   name: string;
   createdAt?: string;
-  stockEnabled: boolean;
+  subCategories?: SubCategory[];
+}
+
+/** One tracked stock line: for a category, or for one of its sub-categories. */
+export interface StockItem {
+  id: number;
+  categoryId: number;
+  subCategoryId: number | null;
+  productName: string;
   currentStock: number;
   lowStockAlert: number;
+  category?: { name: string };
+  subCategory?: { name: string } | null;
 }
 
 export const GENDERS = ["Male", "Female", "Other"] as const;
@@ -30,6 +46,8 @@ export interface BillItem {
   id: number;
   categoryId: number | null;
   categoryName: string | null;
+  subCategoryId: number | null;
+  subCategoryName: string | null;
   description: string;
   price: number;
   quantity: number;
@@ -61,7 +79,7 @@ export interface Bill {
   orderStatus: string;
   statusUpdatedAt: string;
   subStoreId?: number | null;
-  subStore?: { name: string } | null;
+  subStore?: ({ name: string } & Partial<SubStoreBranding>) | null;
   deliveryRequests?: DeliveryRequest[];
 }
 
@@ -126,24 +144,40 @@ export interface ShopInfo {
   tagline: string | null;
   phone: string | null;
   address: string | null;
+  email?: string | null;
+  gstNumber: string | null;
   logo: string | null; // base64 data URL
+  favicon: string | null; // base64 data URL (browser tab icon)
+  upiId: string | null;
+  upiName: string | null;
+  upiQrEnabled: boolean;
   deliveryEnabled: boolean;
   deliveryPerKm: number;
   deliveryMinOrder: number | null;
   deliveryNote: string | null;
 }
 
-export interface SubStore {
-  id: number;
+/** What a branch overrides on its own bills, receipts and tracking pages. */
+export interface SubStoreBranding {
   name: string;
-  address: string | null;
+  tagline: string | null;
   phone: string | null;
+  address: string | null;
+  email: string | null;
+  gstNumber: string | null;
+  logoBase64: string | null;
+}
+
+export interface SubStore extends SubStoreBranding {
+  id: number;
+  faviconBase64: string | null;
 }
 
 export interface UserRow {
   id: number;
   name: string;
   username: string;
+  email: string | null;
   role: import("@/lib/roles").Role;
   subStoreId: number | null;
   subStore: { name: string } | null;

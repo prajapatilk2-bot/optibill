@@ -29,8 +29,8 @@ export const POST = handle(async (req: Request) => {
   const body = await readJson(req);
 
   // ---- items, discount, total
-  const categories = await prisma.category.findMany();
-  const items = parseItems(body.items, categories);
+  const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
+  const items = parseItems(body.items, categories, subCategories);
   const subtotal = round2(items.reduce((s, it) => s + it.total, 0));
   const discount = parseDiscount(body, subtotal);
   const total = round2(subtotal - discount.discountAmount);
@@ -122,11 +122,22 @@ export const POST = handle(async (req: Request) => {
           prescriptionId = p.id;
         }
 
-        // Stock: deduct what was sold from categories that track stock (never below 0).
-        const sold = new Map<number, number>();
-        for (const it of items) if (it.categoryId != null) sold.set(it.categoryId, (sold.get(it.categoryId) ?? 0) + it.quantity);
-        for (const [categoryId, qty] of sold) {
-          await tx.$executeRaw`UPDATE "Category" SET "currentStock" = GREATEST(0, "currentStock" - ${qty}) WHERE "id" = ${categoryId} AND "stockEnabled" = true`;
+        // Stock: deduct what was sold from the tracked stock line (never below 0). A sub-category's own line wins;
+        // otherwise the category's line. Items whose category / sub-category isn't tracked are left alone.
+        const catIds = [...new Set(items.map((it) => it.categoryId).filter((v): v is number => v != null))];
+        if (catIds.length > 0) {
+          const lines = await tx.stockItem.findMany({ where: { categoryId: { in: catIds } } });
+          const sold = new Map<number, number>();
+          for (const it of items) {
+            if (it.categoryId == null) continue;
+            const line =
+              (it.subCategoryId != null ? lines.find((l) => l.subCategoryId === it.subCategoryId) : undefined) ??
+              lines.find((l) => l.categoryId === it.categoryId && l.subCategoryId === null);
+            if (line) sold.set(line.id, (sold.get(line.id) ?? 0) + it.quantity);
+          }
+          for (const [id, qty] of sold) {
+            await tx.$executeRaw`UPDATE "StockItem" SET "currentStock" = GREATEST(0, "currentStock" - ${qty}) WHERE "id" = ${id}`;
+          }
         }
 
         return { bill, customerCreated, prescriptionId };

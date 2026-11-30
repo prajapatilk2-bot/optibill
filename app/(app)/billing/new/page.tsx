@@ -5,10 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatMoney, todayStr } from "@/lib/format";
 import { whatsappShareUrl } from "@/lib/whatsapp";
-import { PAYMENT_MODES, type Bill, type Category, type Customer, type PaymentMode } from "@/lib/types";
+import { PAYMENT_MODES, type Bill, type Category, type Customer, type PaymentMode, type StockItem } from "@/lib/types";
 import { PAYMENT_STATUS_LABELS, PAYMENT_STATUS_STYLES, round2, summarizePayments } from "@/lib/payments";
-import { amountFromPercent, lineDiscountAmount, percentFromAmount, type DiscountType } from "@/lib/discount";
-import { categoryOptionLabel, stockState } from "@/lib/stock";
+import { amountFromPercent, percentFromAmount } from "@/lib/discount";
+import { categoryOptionLabel, stockFor, stockState, subCategoryOptionLabel } from "@/lib/stock";
 import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/components/BillCustomer";
 import { Modal, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -18,22 +18,31 @@ import { useShop } from "@/components/SessionContext";
 interface Row {
   key: number;
   categoryId: string;
-  description: string;
+  subCategoryId: string; // optional, internal only
+  description: string; // what the customer sees on their bill
   price: string;
   quantity: string;
-  discOpen: boolean; // the small discount panel under the row
-  discType: DiscountType;
-  discValue: string;
+  discPercent: string; // the two inline discount boxes: whichever was typed last drives the other
+  discAmount: string;
+  discSource: "percent" | "amount";
 }
 
 let rowKey = 1;
-const newRow = (): Row => ({ key: rowKey++, categoryId: "", description: "", price: "", quantity: "1", discOpen: false, discType: "PERCENT", discValue: "" });
+const newRow = (): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent" });
 
 const grossOf = (r: Row) => round2((Number(r.price) || 0) * (Number(r.quantity) || 0));
-const discOf = (r: Row) => lineDiscountAmount(grossOf(r), r.discType, Number(r.discValue) || 0);
+const discOf = (r: Row) => {
+  const g = grossOf(r);
+  return r.discSource === "percent"
+    ? amountFromPercent(g, Math.min(100, Math.max(0, Number(r.discPercent) || 0)))
+    : Math.min(g, Math.max(0, round2(Number(r.discAmount) || 0)));
+};
+/** What each inline box shows: the typed value in the driving box, the calculated one in the other */
+const shownPct = (r: Row) => (r.discSource === "percent" ? r.discPercent : discOf(r) > 0 ? String(percentFromAmount(grossOf(r), discOf(r))) : "");
+const shownAmt = (r: Row) => (r.discSource === "amount" ? r.discAmount : discOf(r) > 0 ? String(discOf(r)) : "");
 
-/** Same grid for the header and every row on tablet/desktop: # | Category | Description | Qty | Price | Disc | Total | ✕ */
-const COLS = "md:grid-cols-[1.5rem_11rem_minmax(0,1fr)_3.75rem_5.75rem_5.25rem_6.25rem_1.75rem]";
+/** Same grid for the header and every row on wide screens: # | Category | Description | Qty | Price | Disc | Total | ✕ */
+const COLS = "xl:grid-cols-[1.25rem_9.5rem_minmax(0,1fr)_3.5rem_5.25rem_10rem_6rem_1.5rem]";
 
 // ---------------------------------------------------------------- payments
 interface PayRow {
@@ -52,7 +61,7 @@ type RxForm = typeof RX_BLANK;
 
 const selectAll = (e: React.FocusEvent<HTMLInputElement>) => e.target.select();
 const LABEL = "block text-xs font-semibold text-gray-600";
-const MOBILE_ONLY = "text-[10px] font-bold uppercase tracking-wide text-gray-500 md:hidden";
+const MOBILE_ONLY = "text-[10px] font-bold uppercase tracking-wide text-gray-500 xl:hidden";
 
 export default function NewBillPage() {
   return (
@@ -69,6 +78,7 @@ function NewBill() {
   const shop = useShop();
 
   const [categories, setCategories] = useState<Category[]>([]);
+  const [stock, setStock] = useState<StockItem[]>([]);
   const [cust, setCust] = useState<BillCustomerState>(EMPTY_BILL_CUSTOMER);
   const [rows, setRows] = useState<Row[]>(() => [newRow()]);
   const [discountPercent, setDiscountPercent] = useState("");
@@ -83,6 +93,7 @@ function NewBill() {
 
   useEffect(() => {
     api<Category[]>("/api/categories").then(setCategories).catch((e) => toast.error(e.message));
+    api<StockItem[]>("/api/stock").then(setStock).catch(() => {}); // stock hints are a convenience
   }, [toast]);
 
   // Arriving from a customer page (?customerId=) links that customer straight away
@@ -132,12 +143,15 @@ function NewBill() {
   const updatePay = (key: number, patch: Partial<PayRow>) => setPays((ps) => ps.map((p) => (p.key === key ? { ...p, ...patch } : p)));
   const othersPaid = (key: number) => pays.filter((p) => p.key !== key).reduce((s, p) => s + (Number(p.amount) > 0 ? Number(p.amount) : 0), 0);
 
-  // ---- stock: how many of each stock-tracked category this bill would use
+  // ---- stock: how many of each tracked stock line this bill would use (sub-category line first, else the category's)
   const wanted = useMemo(() => {
     const m = new Map<number, number>();
-    for (const r of rows) if (r.categoryId) m.set(Number(r.categoryId), (m.get(Number(r.categoryId)) ?? 0) + (Number(r.quantity) || 0));
+    for (const r of rows) {
+      const line = stockFor(stock, r.categoryId ? Number(r.categoryId) : null, r.subCategoryId ? Number(r.subCategoryId) : null);
+      if (line) m.set(line.id, (m.get(line.id) ?? 0) + (Number(r.quantity) || 0));
+    }
     return m;
-  }, [rows]);
+  }, [rows, stock]);
 
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const remove = (key: number) => setRows((rs) => (rs.length === 1 ? [newRow()] : rs.filter((r) => r.key !== key)));
@@ -147,10 +161,10 @@ function NewBill() {
 
   function rowError(r: Row, i: number): string | null {
     const g = grossOf(r);
-    const v = Number(r.discValue) || 0;
-    if (r.discValue !== "" && v < 0) return `Item ${i + 1}: discount can't be negative`;
-    if (r.discType === "PERCENT" && v > 100) return `Item ${i + 1}: discount % must be between 0 and 100`;
-    if (r.discType === "AMOUNT" && v > g && g > 0) return `Item ${i + 1}: discount can't be more than the item amount`;
+    const pct = Number(r.discPercent) || 0;
+    const amt = Number(r.discAmount) || 0;
+    if (r.discSource === "percent" && (pct < 0 || pct > 100)) return `Item ${i + 1}: discount % must be between 0 and 100`;
+    if (r.discSource === "amount" && (amt < 0 || (amt > g && g > 0))) return `Item ${i + 1}: discount can't be more than the item amount`;
     return null;
   }
 
@@ -158,7 +172,8 @@ function NewBill() {
     const used = rows.filter((r) => r.categoryId || r.description.trim() || r.price);
     if (used.length === 0) return "Add at least one item";
     for (const [i, r] of used.entries()) {
-      if (!r.categoryId && !r.description.trim()) return `Item ${i + 1}: choose a category or enter a description`;
+      // the description is what the customer sees on their bill
+      if (!r.description.trim()) return `Item ${i + 1}: enter a description (it is printed on the customer's bill)`;
       if (r.price === "" || Number(r.price) < 0 || Number.isNaN(Number(r.price))) return `Item ${i + 1}: enter a price`;
       const q = Number(r.quantity);
       if (!Number.isInteger(q) || q < 1) return `Item ${i + 1}: quantity must be at least 1`;
@@ -203,11 +218,12 @@ function NewBill() {
             .filter((r) => r.categoryId || r.description.trim() || r.price)
             .map((r) => ({
               categoryId: r.categoryId ? Number(r.categoryId) : null,
+              subCategoryId: r.subCategoryId ? Number(r.subCategoryId) : null,
               description: r.description,
               price: Number(r.price),
               quantity: Number(r.quantity),
-              itemDiscountType: r.discType,
-              itemDiscountValue: r.discValue === "" ? 0 : Number(r.discValue),
+              itemDiscountType: r.discSource === "percent" ? "PERCENT" : "AMOUNT",
+              itemDiscountValue: Number(r.discSource === "percent" ? r.discPercent : r.discAmount) || 0,
             })),
         },
       });
@@ -259,51 +275,69 @@ function NewBill() {
         </div>
 
         <div role="table" aria-label="Bill items">
-          <div role="row" className={`hidden gap-x-2 border-b-2 border-gray-300 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-700 md:grid ${COLS}`}>
+          <div role="row" className={`hidden gap-x-2 border-b-2 border-gray-300 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-700 xl:grid ${COLS}`}>
             <span role="columnheader">#</span>
             <span role="columnheader">Category</span>
             <span role="columnheader">Description</span>
             <span role="columnheader" className="text-center">Qty</span>
             <span role="columnheader" className="text-right">Price</span>
-            <span role="columnheader" className="text-center">Disc</span>
+            <span role="columnheader" className="text-center">Disc (% / ₹)</span>
             <span role="columnheader" className="text-right">Total</span>
             <span role="columnheader" />
           </div>
 
           {rows.map((r, i) => {
             const cat = categories.find((c) => String(c.id) === r.categoryId);
-            const state = cat ? stockState(cat) : "off";
-            const need = cat ? wanted.get(cat.id) ?? 0 : 0;
+            const subs = cat?.subCategories ?? [];
+            const line = stockFor(stock, cat?.id, r.subCategoryId ? Number(r.subCategoryId) : null);
+            const state = stockState(line);
+            const need = line ? wanted.get(line.id) ?? 0 : 0;
             const g = grossOf(r);
             const d = discOf(r);
-            const dPct = g > 0 ? round2((d / g) * 100) : 0;
             const err = rowError(r, i);
+            const stockName = line ? `${cat?.name}${line.subCategoryId ? " › " + subs.find((x) => x.id === line.subCategoryId)?.name : ""}` : "";
             return (
               <div
                 key={r.key}
                 role="row"
                 ref={i === rows.length - 1 ? lastRowRef : undefined}
-                className={`grid grid-cols-4 items-end gap-x-1.5 gap-y-1 border-b border-gray-200 py-2 md:items-center md:gap-x-2 ${COLS} ${i % 2 ? "bg-gray-50/60" : ""}`}
+                className={`grid grid-cols-4 items-end gap-x-1.5 gap-y-1 border-b border-gray-200 py-2 xl:items-center xl:gap-x-2 ${COLS} ${i % 2 ? "bg-gray-50/60" : ""}`}
               >
-                <span role="cell" className="hidden text-center text-xs font-semibold text-gray-500 md:block">{i + 1}</span>
+                <span role="cell" className="hidden text-center text-xs font-semibold text-gray-500 xl:block">{i + 1}</span>
 
-                <div role="cell" className="order-1 col-span-3 md:order-none md:col-span-1">
+                {/* Category, then (only if it has any) an optional SubCategory underneath */}
+                <div role="cell" className="order-1 col-span-3 space-y-1 xl:order-none xl:col-span-1">
                   <span className={MOBILE_ONLY}>Item {i + 1} · Category</span>
-                  <select className="input-sm" value={r.categoryId} onChange={(e) => update(r.key, { categoryId: e.target.value })} aria-label="Category">
+                  <select
+                    className="input-sm"
+                    value={r.categoryId}
+                    onChange={(e) => update(r.key, { categoryId: e.target.value, subCategoryId: "" })}
+                    aria-label="Category"
+                  >
                     <option value="">Category…</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {categoryOptionLabel(c)}
+                        {categoryOptionLabel(c, stock)}
                       </option>
                     ))}
                   </select>
+                  {subs.length > 0 && (
+                    <select className="input-sm" value={r.subCategoryId} onChange={(e) => update(r.key, { subCategoryId: e.target.value })} aria-label="SubCategory">
+                      <option value="">SubCategory (optional)</option>
+                      {subs.map((sc) => (
+                        <option key={sc.id} value={sc.id}>
+                          {subCategoryOptionLabel(sc, stock)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
 
-                <div role="cell" className="order-3 col-span-4 md:order-none md:col-span-1">
-                  <input className="input-sm" placeholder="Description" value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} aria-label="Description" />
+                <div role="cell" className="order-3 col-span-4 xl:order-none xl:col-span-1">
+                  <input className="input-sm" placeholder="Description (printed on the bill)" value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} aria-label="Description" />
                 </div>
 
-                <div role="cell" className="order-4 md:order-none">
+                <div role="cell" className="order-4 xl:order-none">
                   <span className={MOBILE_ONLY}>Qty</span>
                   <input
                     className="input-sm text-center"
@@ -318,7 +352,7 @@ function NewBill() {
                   />
                 </div>
 
-                <div role="cell" className="order-5 md:order-none">
+                <div role="cell" className="order-5 xl:order-none">
                   <span className={MOBILE_ONLY}>Price</span>
                   <input
                     className="input-sm text-right"
@@ -333,78 +367,69 @@ function NewBill() {
                   />
                 </div>
 
-                <div role="cell" className="order-6 md:order-none">
-                  <span className={MOBILE_ONLY}>Disc</span>
-                  <button
-                    type="button"
-                    aria-expanded={r.discOpen}
-                    aria-label={`Item ${i + 1} discount`}
-                    title="Discount on this item"
-                    onClick={() => update(r.key, { discOpen: !r.discOpen })}
-                    className={`h-10 w-full rounded-md border text-sm font-semibold ${
-                      d > 0 ? "border-green-300 bg-green-50 text-green-700" : "border-gray-300 bg-white text-gray-500 hover:bg-gray-50"
-                    }`}
-                  >
-                    {d > 0 ? `−${formatMoney(d).replace(/\.00$/, "")}` : "%"}
-                  </button>
+                {/* Discount: two small inline boxes side by side. Type either one; the other follows. */}
+                <div role="cell" className="order-7 col-span-4 xl:order-none xl:col-span-1">
+                  <span className={MOBILE_ONLY}>Discount (% / ₹)</span>
+                  <div className="flex gap-1">
+                    <div className="relative min-w-0 flex-1">
+                      <input
+                        className={`input-sm pr-6 text-right ${err ? "border-red-400 bg-red-50" : ""}`}
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        max="100"
+                        step="any"
+                        placeholder="0"
+                        aria-label={`Item ${i + 1} discount %`}
+                        aria-invalid={!!err}
+                        title={err ?? "Discount in %"}
+                        value={shownPct(r)}
+                        onFocus={selectAll}
+                        onChange={(e) => update(r.key, { discSource: "percent", discPercent: e.target.value })}
+                      />
+                      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-400">%</span>
+                    </div>
+                    <div className="relative min-w-0 flex-1">
+                      <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-400">₹</span>
+                      <input
+                        className={`input-sm pl-5 text-right ${err ? "border-red-400 bg-red-50" : ""}`}
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="any"
+                        placeholder="0"
+                        aria-label={`Item ${i + 1} discount amount`}
+                        aria-invalid={!!err}
+                        title={err ?? "Discount in rupees"}
+                        value={shownAmt(r)}
+                        onFocus={selectAll}
+                        onChange={(e) => update(r.key, { discSource: "amount", discAmount: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  {err && <p className="mt-0.5 text-[11px] font-medium text-red-600 xl:hidden">{err.replace(/^Item \d+: /, "")}</p>}
                 </div>
 
-                <div role="cell" className="order-7 text-right md:order-none">
+                <div role="cell" className="order-6 col-span-2 text-right xl:order-none xl:col-span-1">
                   <span className={MOBILE_ONLY}>Total</span>
                   {d > 0 && <p className="text-[10px] leading-none text-gray-400 line-through">{formatMoney(g)}</p>}
                   <p className="text-sm font-bold tabular-nums text-gray-900">{formatMoney(g - d)}</p>
                 </div>
 
-                <div role="cell" className="order-2 self-start text-right md:order-none md:self-center">
-                  <button type="button" className="h-10 w-9 rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600 md:h-8 md:w-7" onClick={() => remove(r.key)} aria-label={`Remove item ${i + 1}`}>
+                <div role="cell" className="order-2 self-start text-right xl:order-none xl:self-center">
+                  <button type="button" className="h-10 w-9 rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600 xl:h-8 xl:w-6" onClick={() => remove(r.key)} aria-label={`Remove item ${i + 1}`}>
                     ✕
                   </button>
                 </div>
 
-                {/* optional discount on this one item */}
-                {r.discOpen && (
-                  <div role="cell" className="order-8 col-span-4 flex flex-wrap items-center gap-2 rounded-md bg-indigo-50/60 px-2 py-1.5 md:order-none md:col-span-full">
-                    <span className="text-xs font-semibold text-gray-700">Item discount</span>
-                    <div className="inline-flex overflow-hidden rounded-md border border-gray-300" role="radiogroup" aria-label={`Item ${i + 1} discount type`}>
-                      {(["PERCENT", "AMOUNT"] as const).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          role="radio"
-                          aria-checked={r.discType === t}
-                          onClick={() => update(r.key, { discType: t })}
-                          className={`h-9 w-10 text-sm font-semibold ${r.discType === t ? "bg-indigo-600 text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}
-                        >
-                          {t === "PERCENT" ? "%" : "₹"}
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      className="input-sm w-24"
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="any"
-                      placeholder={r.discType === "PERCENT" ? "% off" : "₹ off"}
-                      aria-label={`Item ${i + 1} discount value`}
-                      value={r.discValue}
-                      onFocus={selectAll}
-                      onChange={(e) => update(r.key, { discValue: e.target.value })}
-                    />
-                    <span className={`text-xs ${err ? "font-medium text-red-600" : "text-gray-600"}`}>
-                      {err ? err.replace(/^Item \d+: /, "") : d > 0 ? `= ${formatMoney(d)} off (${dPct}%) → ${formatMoney(g - d)}` : "Enter a % or ₹ amount"}
-                    </span>
-                  </div>
-                )}
-
-                {cat && state === "out" && (
-                  <p role="cell" className="order-9 col-span-4 rounded bg-red-50 px-2 py-1 text-xs font-medium text-red-700 md:order-none md:col-span-full">
-                    ⚠️ {cat.name} is out of stock — you can still save this bill.
+                {line && state === "out" && (
+                  <p role="cell" className="order-9 col-span-4 rounded bg-red-50 px-2 py-1 text-xs font-medium text-red-700 xl:order-none xl:col-span-full">
+                    ⚠️ {stockName} is out of stock — you can still save this bill.
                   </p>
                 )}
-                {cat && state !== "out" && state !== "off" && need > cat.currentStock && (
-                  <p role="cell" className="order-9 col-span-4 rounded bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 md:order-none md:col-span-full">
-                    ⚠️ This bill uses {need} {cat.name}, but only {cat.currentStock} in stock — you can still save it.
+                {line && state !== "out" && need > line.currentStock && (
+                  <p role="cell" className="order-9 col-span-4 rounded bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 xl:order-none xl:col-span-full">
+                    ⚠️ This bill uses {need} {stockName}, but only {line.currentStock} in stock — you can still save it.
                   </p>
                 )}
               </div>

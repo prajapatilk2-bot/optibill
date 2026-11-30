@@ -3,10 +3,10 @@ import { handle, ok, readJson, requiredStr, round2, HttpError } from "@/lib/http
 import { requireUser } from "@/lib/session";
 import { getShop } from "@/lib/shop";
 import { optionalText } from "@/lib/users";
+import { MAX_FAVICON_CHARS, MAX_LOGO_CHARS, parseImageDataUrl } from "@/lib/imageInput";
+import { isValidUpiId } from "@/lib/upi";
 
 export const dynamic = "force-dynamic";
-
-const MAX_LOGO_CHARS = 450_000; // ~330 KB of image; the browser shrinks logos well below this
 
 export const GET = handle(async () => {
   await requireUser();
@@ -33,13 +33,17 @@ export const PUT = handle(async (req: Request) => {
   if ("tagline" in body) data.tagline = optionalText(body.tagline, 120, "Tagline");
   if ("phone" in body) data.phone = optionalText(body.phone, 30, "Phone");
   if ("address" in body) data.address = optionalText(body.address, 500, "Address");
-  if ("logo" in body) {
-    if (body.logo === null || body.logo === "") data.logo = null;
-    else if (typeof body.logo === "string" && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(body.logo)) {
-      if (body.logo.length > MAX_LOGO_CHARS) throw new HttpError(400, "Logo image is too large");
-      data.logo = body.logo;
-    } else throw new HttpError(400, "Logo must be a PNG or JPEG image");
+  if ("logo" in body) data.logo = parseImageDataUrl(body.logo, "Logo", MAX_LOGO_CHARS);
+  if ("faviconBase64" in body) data.faviconBase64 = parseImageDataUrl(body.faviconBase64, "Favicon", MAX_FAVICON_CHARS);
+  if ("gstNumber" in body) data.gstNumber = optionalText(body.gstNumber, 30, "GST number")?.toUpperCase() ?? null;
+  // Payments: free UPI QR codes
+  if ("upiId" in body) {
+    const id = optionalText(body.upiId, 80, "UPI ID");
+    if (id && !isValidUpiId(id)) throw new HttpError(400, "Enter a valid UPI ID, like shopname@upi");
+    data.upiId = id;
   }
+  if ("upiName" in body) data.upiName = optionalText(body.upiName, 60, "UPI name");
+  if ("upiQrEnabled" in body) data.upiQrEnabled = body.upiQrEnabled === true;
   if ("deliveryEnabled" in body) data.deliveryEnabled = body.deliveryEnabled === true;
   if ("deliveryPerKm" in body) data.deliveryPerKm = num(body.deliveryPerKm, "Per-km charge");
   if ("deliveryMinOrder" in body) {
@@ -47,6 +51,11 @@ export const PUT = handle(async (req: Request) => {
   }
   if ("deliveryNote" in body) data.deliveryNote = optionalText(body.deliveryNote, 1000, "Delivery note");
 
+  // A QR code needs somewhere to send the money.
+  if (data.upiQrEnabled === true) {
+    const current = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiId: true } });
+    if (!("upiId" in data ? data.upiId : current?.upiId)) throw new HttpError(400, "Enter your UPI ID before turning the QR code on");
+  }
   await prisma.shopSettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
   return ok(await getShop());
 });

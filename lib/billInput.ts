@@ -1,13 +1,14 @@
-import type { Category } from "@prisma/client";
+import type { Category, SubCategory } from "@prisma/client";
 import { HttpError, round2, str } from "@/lib/http";
 import { amountFromPercent, lineDiscountAmount, percentFromAmount } from "@/lib/discount";
 
-/** Validate the bill lines. Category names are snapshotted onto each line. */
-export function parseItems(raw: unknown, categories: Category[]) {
+/** Validate the bill lines. Category / sub-category names are snapshotted onto each line (internal reference only). */
+export function parseItems(raw: unknown, categories: Category[], subCategories: SubCategory[]) {
   const rawItems = Array.isArray(raw) ? raw : [];
   if (rawItems.length === 0) throw new HttpError(400, "Add at least one item");
   if (rawItems.length > 100) throw new HttpError(400, "Too many items");
   const catName = new Map(categories.map((c) => [c.id, c.name]));
+  const subById = new Map(subCategories.map((sc) => [sc.id, sc]));
 
   return rawItems.map((item, i) => {
     const r = (item ?? {}) as Record<string, unknown>;
@@ -16,10 +17,16 @@ export function parseItems(raw: unknown, categories: Category[]) {
     const categoryId = r.categoryId == null || r.categoryId === "" ? null : Number(r.categoryId);
     const description = str(r.description) ?? "";
     const categoryName = categoryId != null ? catName.get(categoryId) ?? null : null;
+    const subRaw = r.subCategoryId == null || r.subCategoryId === "" ? null : Number(r.subCategoryId);
+    const sub = subRaw != null ? subById.get(subRaw) : undefined;
     const row = i + 1;
     if (!Number.isFinite(price) || price < 0) throw new HttpError(400, `Item ${row}: enter a valid price`);
     if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, `Item ${row}: quantity must be 1 or more`);
-    if (!description && !categoryName) throw new HttpError(400, `Item ${row}: choose a category or enter a description`);
+    // The description is what customers see on their bill, so it is required (category / sub-category are internal)
+    if (!description) throw new HttpError(400, `Item ${row}: enter a description`);
+    if (subRaw != null && (!sub || !categoryName || sub.categoryId !== categoryId)) {
+      throw new HttpError(400, `Item ${row}: that sub-category does not belong to the chosen category`);
+    }
 
     // Optional discount on this line: the value typed + whether it was a % or a ₹ amount
     const gross = round2(price * quantity);
@@ -33,6 +40,8 @@ export function parseItems(raw: unknown, categories: Category[]) {
     return {
       categoryId: categoryName ? categoryId : null,
       categoryName,
+      subCategoryId: sub ? sub.id : null,
+      subCategoryName: sub ? sub.name : null,
       description,
       price: round2(price),
       quantity,

@@ -104,6 +104,7 @@ export default function ReceiptView({ bill, shop }: { bill: Bill; shop: ShopInfo
           {shop.tagline && <div className="small">{shop.tagline}</div>}
           {shop.address && <div className="small" style={{ whiteSpace: "pre-line" }}>{shop.address}</div>}
           {shop.phone && <div className="small">Ph: {shop.phone}</div>}
+          {shop.gstNumber && <div className="small">GSTIN: {shop.gstNumber}</div>}
         </div>
         <div className="dash" />
 
@@ -122,9 +123,7 @@ export default function ReceiptView({ bill, shop }: { bill: Bill; shop: ShopInfo
         {/* Items */}
         {bill.items?.map((it) => (
           <div key={it.id} style={{ marginBottom: 4 }}>
-            <div className="item-name">
-              {it.categoryName && it.description ? `${it.categoryName} (${it.description})` : it.categoryName || it.description}
-            </div>
+            <div className="item-name">{it.description || it.categoryName}</div>
             <div className="row">
               <span>{it.quantity} x {formatMoney(it.price)}</span>
               <span>{formatMoney(it.total)}</span>

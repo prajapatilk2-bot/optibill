@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { handle, ok, isDateStr, round2, HttpError } from "@/lib/http";
-import { monthEndStr, monthStartStr } from "@/lib/dates";
+import { dayEndExclusive, dayStart, monthEndStr, monthStartStr } from "@/lib/dates";
+import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { expensesBetween, salesBetween } from "@/lib/stats";
 
@@ -13,12 +14,30 @@ export const GET = handle(async (req: NextRequest) => {
   const to = req.nextUrl.searchParams.get("to") || monthEndStr();
   if (!isDateStr(from) || !isDateStr(to)) throw new HttpError(400, "Invalid date range");
   if (from > to) throw new HttpError(400, "'From' date must be before 'To' date");
-  const [sales, expenses] = await Promise.all([salesBetween(from, to), expensesBetween(from, to)]);
+  const [sales, expenses, lines] = await Promise.all([
+    salesBetween(from, to),
+    expensesBetween(from, to),
+    // Internal view: what sold per category / sub-category (after item discounts, before any bill-level discount)
+    prisma.billItem.groupBy({
+      by: ["categoryName", "subCategoryName"],
+      where: { bill: { date: { gte: dayStart(from), lt: dayEndExclusive(to) } } },
+      _sum: { quantity: true, total: true },
+    }),
+  ]);
+  const byCategory = lines
+    .map((l) => ({
+      category: l.categoryName ?? "Uncategorised",
+      subCategory: l.subCategoryName,
+      quantity: l._sum.quantity ?? 0,
+      amount: round2(l._sum.total ?? 0),
+    }))
+    .sort((a, b) => a.category.localeCompare(b.category) || (a.subCategory ?? "").localeCompare(b.subCategory ?? ""));
   return ok({
     from,
     to,
     sales: { total: sales.total, bills: sales.count, collected: sales.collected, due: sales.due },
     paymentBreakdown: sales.byMode,
+    byCategory,
     expenses,
     net: round2(sales.total - expenses.total),
   });

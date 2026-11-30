@@ -3,20 +3,39 @@ import { prisma } from "@/lib/db";
 import { getShop } from "@/lib/shop";
 import { isTrackingToken } from "@/lib/tracking";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import { resolveBranding } from "@/lib/branding";
+import { iconMetadata } from "@/lib/favicon";
+import { upiConfigured, upiLink } from "@/lib/upi";
+import QRCode from "qrcode";
 import { STATUS_LABELS, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
 import DeliveryRequestForm from "./DeliveryRequestForm";
 import DownloadBillButton from "./DownloadBillButton";
 
 export const dynamic = "force-dynamic";
-// Customer links are private: keep them out of search engines.
-export const metadata: Metadata = { title: "Track your order", robots: { index: false, follow: false } };
+
+// Customer links are private: keep them out of search engines. The tab shows the (branch's) shop name and favicon.
+export async function generateMetadata({ params }: { params: { token: string } }): Promise<Metadata> {
+  const [shop, bill] = await Promise.all([
+    getShop(),
+    isTrackingToken(params.token)
+      ? prisma.bill.findUnique({ where: { trackingToken: params.token.toLowerCase() }, select: { subStore: { select: { name: true, faviconBase64: true } } } })
+      : null,
+  ]);
+  return {
+    title: `Track your order — ${bill?.subStore?.name ?? shop.shopName}`,
+    robots: { index: false, follow: false },
+    ...iconMetadata(bill?.subStore?.faviconBase64, shop.favicon),
+  };
+}
 
 function loadBill(token: string) {
   return prisma.bill.findUnique({
     where: { trackingToken: token.toLowerCase() },
     include: {
       // Items: only what the customer may see (no prices)
-      items: { select: { id: true, categoryName: true, description: true, quantity: true }, orderBy: { id: "asc" } },
+      items: { select: { id: true, description: true, quantity: true }, orderBy: { id: "asc" } },
+      // the branch's own name / logo / address / GST when the bill belongs to one
+      subStore: { select: { name: true, tagline: true, phone: true, address: true, email: true, gstNumber: true, logoBase64: true } },
       deliveryRequests: { orderBy: { requestedAt: "desc" } },
       // the prescription entered together with this bill (if any)
       prescriptions: { orderBy: { id: "asc" }, take: 1 },
@@ -26,8 +45,8 @@ function loadBill(token: string) {
 type LoadedBill = NonNullable<Awaited<ReturnType<typeof loadBill>>>;
 
 export default async function TrackPage({ params }: { params: { token: string } }) {
-  const shop = await getShop();
   const bill = isTrackingToken(params.token) ? await loadBill(params.token) : null;
+  const shop = resolveBranding(await getShop(), bill?.subStore);
 
   return (
     <main className="min-h-screen bg-gradient-to-b from-indigo-50 to-white px-4 py-6">
@@ -35,12 +54,22 @@ export default async function TrackPage({ params }: { params: { token: string } 
         <header className="mb-5 text-center">
           {shop.logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={shop.logo} alt="" className="mx-auto mb-2 max-h-20 max-w-[180px] object-contain" />
+            <img src={shop.logo} alt={shop.shopName} className="mx-auto mb-3 h-24 w-auto max-w-[260px] object-contain" />
           ) : (
-            <div className="mb-1 text-4xl">👓</div>
+            <div className="mb-2 text-5xl">👓</div>
           )}
-          <h1 className="text-2xl font-bold text-indigo-700">{shop.shopName}</h1>
-          {shop.tagline && <p className="text-sm text-gray-500">{shop.tagline}</p>}
+          <h1 className="text-3xl font-extrabold leading-tight text-indigo-700">{shop.shopName}</h1>
+          {shop.tagline && <p className="mt-1 text-sm text-gray-500">{shop.tagline}</p>}
+          {shop.address && <p className="mt-2 whitespace-pre-line text-sm text-gray-600">{shop.address}</p>}
+          <p className="mt-1 text-sm text-gray-600">
+            {shop.phone && (
+              <span>
+                📞 <a href={`tel:${shop.phone}`} className="text-indigo-600">{shop.phone}</a>
+              </span>
+            )}
+            {shop.phone && shop.gstNumber && <span className="mx-2 text-gray-300">|</span>}
+            {shop.gstNumber && <span>GSTIN: {shop.gstNumber}</span>}
+          </p>
         </header>
 
         {!bill ? (
@@ -54,18 +83,12 @@ export default async function TrackPage({ params }: { params: { token: string } 
           <TrackBody bill={bill} shop={shop} />
         )}
 
-        {(shop.phone || shop.address) && (
-          <footer className="mt-6 text-center text-xs text-gray-500">
-            {shop.address && <p className="whitespace-pre-line">{shop.address}</p>}
-            {shop.phone && <p className="mt-1">📞 <a href={`tel:${shop.phone}`} className="text-indigo-600">{shop.phone}</a></p>}
-          </footer>
-        )}
       </div>
     </main>
   );
 }
 
-function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<ReturnType<typeof getShop>> }) {
+async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<ReturnType<typeof getShop>> }) {
   const status: OrderStatus = isOrderStatus(bill.orderStatus) ? bill.orderStatus : "ORDER_RECEIVED";
   const firstName = bill.customerName?.trim().split(/\s+/)[0];
   const activeRequest = bill.deliveryRequests.find((r) => r.status === "PENDING" || r.status === "CONFIRMED");
@@ -76,6 +99,13 @@ function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<ReturnType<
   const current = steps.indexOf(status);
 
   const belowMin = shop.deliveryMinOrder != null && bill.total < shop.deliveryMinOrder;
+
+  // Pay Now: UPI QR for exactly the balance that is still due (free, no gateway)
+  let payNow: { qr: string; link: string } | null = null;
+  if (bill.amountDue > 0 && upiConfigured(shop) && shop.upiId) {
+    const link = upiLink({ upiId: shop.upiId, upiName: shop.upiName, amount: bill.amountDue, billNo: bill.billNo });
+    payNow = { link, qr: await QRCode.toDataURL(link, { margin: 1, width: 416 }) };
+  }
 
   return (
     <div className="space-y-4">
@@ -137,8 +167,8 @@ function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<ReturnType<
         <ul className="divide-y divide-gray-100 text-sm">
           {bill.items.map((it) => (
             <li key={it.id} className="py-2">
-              <span className="font-medium text-gray-900">{it.categoryName || it.description}</span>
-              {it.categoryName && it.description && <span className="text-gray-600"> — {it.description}</span>}
+              {/* only what was typed on the bill: category / sub-category are internal */}
+              <span className="font-medium text-gray-900">{it.description}</span>
               {it.quantity > 1 && <span className="text-gray-500"> × {it.quantity}</span>}
             </li>
           ))}
@@ -187,6 +217,19 @@ function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<ReturnType<
               <span className="font-medium">Remarks:</span> {bill.prescriptions[0].remarks}
             </p>
           )}
+        </section>
+      )}
+
+      {payNow && (
+        <section className="card p-4 text-center">
+          <h2 className="mb-1 font-semibold text-gray-800">💳 Pay Now</h2>
+          <p className="text-sm text-gray-600">Balance due</p>
+          <p className="text-3xl font-extrabold text-red-600">{formatMoney(bill.amountDue)}</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={payNow.qr} alt="UPI QR code" width={208} height={208} className="mx-auto my-3 rounded-lg border border-gray-200" />
+          <p className="text-sm font-medium text-gray-800">Scan to pay {formatMoney(bill.amountDue)}</p>
+          <a href={payNow.link} className="mt-2 inline-block text-sm font-medium text-indigo-600 underline">Or click here to pay on your phone</a>
+          <p className="mt-3 text-xs text-gray-500">Pay with any UPI app. The shop will mark your bill as paid once the payment reaches them.</p>
         </section>
       )}
 

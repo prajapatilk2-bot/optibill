@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
 import { HttpError, isDateStr } from "@/lib/http";
 import { isPaymentStatus } from "@/lib/payments";
+import { subStoreBrandingSelect } from "@/lib/branding";
 import { scopeFilter, type SessionUser } from "@/lib/session";
 
 /** Next bill number for today: YYYYMMDD-0001, 0002, ... (per-day counter). */
@@ -36,7 +37,7 @@ export const PAYMENT_MODE_LIST = ["Cash", "UPI", "Card", "Other"];
 /** What the bill detail endpoints return alongside the bill itself. */
 export const billInclude = {
   items: { orderBy: { id: "asc" as const } },
-  subStore: { select: { name: true } },
+  subStore: { select: subStoreBrandingSelect }, // branch branding (logo, GST…) for the bill / PDF
   deliveryRequests: { orderBy: { requestedAt: "desc" as const } },
   // Prescription(s) entered together with this bill
   prescriptions: {

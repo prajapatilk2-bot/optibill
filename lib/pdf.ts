@@ -3,6 +3,8 @@ import { formatDate, formatMoney as money, formatTime } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { PAYMENT_STATUS_LABELS, paidLabel, type PaymentStatus } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
+import { resolveBranding } from "@/lib/branding";
+import { upiConfigured, upiLink, upiQrAmount } from "@/lib/upi";
 
 /** What the PDF needs from a bill (the public tracking page supplies exactly this, without private fields). */
 export type PdfBill = Pick<
@@ -20,8 +22,10 @@ export type PdfBill = Pick<
   | "paymentStatus"
   | "dueDate"
   | "payments"
+  | "subStore"
 > & {
-  items?: (Pick<BillItem, "categoryName" | "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "itemDiscount" | "itemDiscountType">>)[];
+  // Customers only ever see the description. (categoryName is only a fallback for old bills that have no description.)
+  items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "categoryName" | "itemDiscount" | "itemDiscountType">>)[];
   prescriptions?: PrescriptionLite[];
 };
 
@@ -40,7 +44,9 @@ const GRAY: [number, number, number] = [100, 100, 100];
 const dash = (v: string | null | undefined) => (v && v.trim() ? v : "—");
 
 /** Build an A4 bill for a bill (client-side only). All amounts use the ₹ sign (an embedded font provides the glyph). */
-export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
+export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
+  // A bill from a branch carries that branch's own logo, name, address, phone and GST
+  const shop = resolveBranding(mainShop, bill.subStore);
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   const font = await import("@/lib/pdfFont"); // loaded only when a PDF is made
@@ -67,44 +73,44 @@ export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
     }
   };
 
-  // ---------- Header: logo left, shop details right
+  // ---------- Header: large logo on the left, FULL shop name + tagline / address / phone / GST on the right
   let logoBottom = y;
-  let hasLogo = false;
+  let logoW = 0;
   if (shop.logo) {
     try {
       const { w, h } = await imageSize(shop.logo);
-      const scale = Math.min(40 / w, 25 / h);
+      const scale = Math.min(55 / w, 32 / h);
       const fmt = shop.logo.startsWith("data:image/jpeg") ? "JPEG" : "PNG";
       doc.addImage(shop.logo, fmt, margin, y, w * scale, h * scale);
       logoBottom = y + h * scale;
-      hasLogo = true;
+      logoW = w * scale;
     } catch {
       /* unreadable logo: print the bill without it */
     }
   }
+  const hasLogo = logoW > 0;
   const tx = hasLogo ? right : pageW / 2;
   const align = hasLogo ? "right" : "center";
-  let ty = y + 6;
+  const textW = hasLogo ? pageW - 2 * margin - logoW - 8 : pageW - 2 * margin;
+  let ty = y + 7;
   doc.setFont(F, "bold");
-  doc.setFontSize(18);
-  doc.text(shop.shopName, tx, ty, { align, maxWidth: hasLogo ? 120 : pageW - 2 * margin });
-  ty += 6;
+  doc.setFontSize(20);
+  const nameLines: string[] = doc.splitTextToSize(shop.shopName, textW);
+  doc.text(nameLines, tx, ty, { align });
+  ty += nameLines.length * 8 - 1;
   doc.setFont(F, "normal");
   doc.setFontSize(8.5);
   doc.setTextColor(...GRAY);
-  if (shop.tagline) {
-    doc.text(shop.tagline, tx, ty, { align, maxWidth: 120 });
-    ty += 4.3;
-  }
-  if (shop.address) {
-    const lines: string[] = doc.splitTextToSize(shop.address, 90);
+  const small = (text: string) => {
+    const lines: string[] = doc.splitTextToSize(text, textW);
     doc.text(lines, tx, ty, { align });
     ty += lines.length * 4;
-  }
-  if (shop.phone) {
-    doc.text(`Phone: ${shop.phone}`, tx, ty, { align });
-    ty += 4;
-  }
+  };
+  if (shop.tagline) small(shop.tagline);
+  if (shop.address) small(shop.address);
+  if (shop.phone) small(`Phone: ${shop.phone}`);
+  if (shop.email) small(shop.email);
+  if (shop.gstNumber) small(`GSTIN: ${shop.gstNumber}`);
   doc.setTextColor(0);
   y = Math.max(logoBottom, ty) + 3;
   doc.setDrawColor(180);
@@ -127,19 +133,22 @@ export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
   // ---------- Items table: bold headers, zebra rows, Disc column, struck-through original for discounted lines
   const items = bill.items ?? [];
   const grossOf = (it: (typeof items)[number]) => Math.round(it.price * it.quantity * 100) / 100;
+  // Customer-facing: Description | Qty | Price | Total. (Category / sub-category are internal and never printed.)
+  // A Disc column appears only when at least one line has a discount.
+  const showDisc = items.some((it) => (it.itemDiscount ?? 0) > 0);
+  const COL = showDisc ? { qty: 1, price: 2, disc: 3, total: 4 } : { qty: 1, price: 2, disc: -1, total: 3 };
   autoTable(doc, {
     startY: y + 1,
     margin: { left: margin, right: margin },
-    head: [["Category", "Description", "Qty", "Price", "Disc", "Total"]],
+    head: [["Description", "Qty", "Price", ...(showDisc ? ["Disc"] : []), "Total"]],
     body: items.map((it) => {
       const d = it.itemDiscount ?? 0;
       const pct = grossOf(it) > 0 ? Math.round((d / grossOf(it)) * 1000) / 10 : 0;
       return [
-        it.categoryName ?? "—",
-        it.description || "—",
+        it.description || it.categoryName || "—",
         String(it.quantity),
         money(it.price),
-        d > 0 ? `- ${money(d)}\n(${pct}%)` : "—",
+        ...(showDisc ? [d > 0 ? `- ${money(d)}\n(${pct}%)` : "—"] : []),
         // discounted lines get extra height: the original amount is drawn struck-through above the new total
         { content: money(it.total), styles: d > 0 ? { valign: "bottom" as const, minCellHeight: 11 } : {} },
       ];
@@ -150,16 +159,16 @@ export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
     alternateRowStyles: { fillColor: [243, 244, 246] },
     styles: { font: F, fontSize: 8.5, cellPadding: 2.2, valign: "middle" },
     columnStyles: {
-      2: { halign: "center", cellWidth: 12 },
-      3: { halign: "right", cellWidth: 27 },
-      4: { halign: "right", cellWidth: 27 },
-      5: { halign: "right", cellWidth: 30, fontStyle: "bold" },
+      [COL.qty]: { halign: "center", cellWidth: 14 },
+      [COL.price]: { halign: "right", cellWidth: 30 },
+      ...(showDisc ? { [COL.disc]: { halign: "right", cellWidth: 28 } } : {}),
+      [COL.total]: { halign: "right", cellWidth: 32, fontStyle: "bold" },
     },
     didParseCell: (d) => {
-      if (d.section === "head" && [2, 3, 4, 5].includes(d.column.index)) d.cell.styles.halign = d.column.index === 2 ? "center" : "right";
+      if (d.section === "head" && d.column.index >= COL.qty) d.cell.styles.halign = d.column.index === COL.qty ? "center" : "right";
     },
     didDrawCell: (d) => {
-      if (d.section !== "body" || d.column.index !== 5) return;
+      if (d.section !== "body" || d.column.index !== COL.total) return;
       const it = items[d.row.index];
       if (!it || !((it.itemDiscount ?? 0) > 0)) return;
       const text = money(grossOf(it));
@@ -230,6 +239,34 @@ export async function buildBillPdf(bill: PdfBill, shop: ShopInfo) {
       columnStyles: { 1: { halign: "right", cellWidth: 32 } },
     });
     y = lastTableY();
+  }
+
+  // ---------- UPI QR: scan to pay the balance (or the UPI amount) — free, no gateway
+  const qrAmount = upiQrAmount({ amountDue: bill.amountDue, payments: bill.payments });
+  if (upiConfigured(shop) && shop.upiId && qrAmount > 0) {
+    try {
+      const QR = await import("qrcode");
+      const dataUrl = await (QR.default ?? QR).toDataURL(upiLink({ upiId: shop.upiId, upiName: shop.upiName, amount: qrAmount, billNo: bill.billNo }), {
+        margin: 1,
+        width: 320,
+      });
+      y += 8;
+      ensureSpace(42);
+      doc.addImage(dataUrl, "PNG", margin, y, 34, 34);
+      doc.setFont(F, "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(30, 30, 30);
+      doc.text("Scan QR to pay", margin + 40, y + 10);
+      doc.setFontSize(14);
+      doc.text(money(qrAmount), margin + 40, y + 18);
+      doc.setFont(F, "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(...GRAY);
+      doc.text(`UPI: ${shop.upiId}`, margin + 40, y + 24);
+      y += 34;
+    } catch {
+      /* the bill still prints without the QR */
+    }
   }
 
   // ---------- Prescription (when the bill has one)

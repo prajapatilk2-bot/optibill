@@ -3,6 +3,7 @@ import { formatDate } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { paidLabel, type PaymentEntry } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
+import { resolveBranding } from "@/lib/branding";
 
 // Country code added to 10-digit local numbers (India by default).
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
@@ -37,10 +38,11 @@ function paymentLine(payments: PaymentEntry[]): string {
 }
 
 /** The bill as WhatsApp-formatted text (*bold* markers are rendered by WhatsApp). */
-export function buildWhatsAppMessage(bill: Bill, shop: ShopInfo): string {
+export function buildWhatsAppMessage(bill: Bill, mainShop: ShopInfo): string {
+  const shop = resolveBranding(mainShop, bill.subStore); // a branch bill is sent under the branch's name
   const items = (bill.items ?? []).map((it) => {
-    const name =
-      it.categoryName && it.description ? `${it.categoryName} (${it.description})` : it.categoryName || it.description || "Item";
+    // Customers see only what was typed (category / sub-category are internal)
+    const name = it.description || it.categoryName || "Item";
     const off = it.itemDiscount > 0 ? ` (${rupees(it.itemDiscount)} off)` : "";
     return `- ${name} × ${it.quantity} — ${rupees(it.total)}${off}`;
   });

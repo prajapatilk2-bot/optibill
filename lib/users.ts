@@ -27,6 +27,18 @@ export async function parseRoleAndStore(roleRaw: unknown, subStoreRaw: unknown):
   return { role: roleRaw, subStoreId: id };
 }
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Roles that sign in with an email-based password reset. Staff never need an email. */
+export const needsEmail = (role: string) => role === "SUPER_ADMIN" || role === "MANAGER";
+
+export function parseEmail(raw: unknown): string | null {
+  const e = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (!e) return null;
+  if (e.length > 120 || !EMAIL.test(e)) throw new HttpError(400, "Enter a valid email address");
+  return e;
+}
+
 export const optionalText = (v: unknown, max: number, label: string) => {
   const s = str(v);
   if (s && s.length > max) throw new HttpError(400, `${label} is too long`);

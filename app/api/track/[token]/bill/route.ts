@@ -3,6 +3,7 @@ import { handle, ok, HttpError } from "@/lib/http";
 import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { readPayments } from "@/lib/payments";
+import { subStoreBrandingSelect } from "@/lib/branding";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
     include: {
       items: { orderBy: { id: "asc" } },
       prescriptions: { orderBy: { id: "asc" }, take: 1 },
+      subStore: { select: subStoreBrandingSelect }, // the branch's own name / logo / GST, when the bill belongs to one
     },
   });
   if (!bill) throw new HttpError(404, "Order not found");
@@ -27,6 +29,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
       customerName: bill.customerName,
       customerMobile: null,
       trackingToken: bill.trackingToken,
+      subStore: bill.subStore,
       total: bill.total,
       discountAmount: bill.discountAmount,
       discountPercent: bill.discountPercent,
@@ -38,8 +41,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
       payments: readPayments(bill.payments).map(({ mode, amount }) => ({ mode, amount })),
       items: bill.items.map((it) => ({
         id: it.id,
-        categoryName: it.categoryName,
-        description: it.description,
+        description: it.description, // customers only ever see what was typed (no category / sub-category)
         quantity: it.quantity,
         price: it.price,
         itemDiscount: it.itemDiscount,

@@ -17,6 +17,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!payload || !Number.isInteger(id)) return null;
   const u = await prisma.user.findUnique({ where: { id }, include: { subStore: { select: { name: true } } } });
   if (!u || !u.isActive || !isRole(u.role)) return null;
+  // A password reset / change signs the user out of every older login
+  if (u.passwordChangedAt && (Number(payload.iat) || 0) < Math.floor(u.passwordChangedAt.getTime() / 1000)) return null;
   return {
     id: u.id,
     name: u.name,

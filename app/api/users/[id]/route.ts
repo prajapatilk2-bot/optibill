@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
-import { parsePassword, parseRoleAndStore } from "@/lib/users";
+import { needsEmail, parseEmail, parsePassword, parseRoleAndStore } from "@/lib/users";
 
 // Edit name / role / branch, reset password, or (de)activate. Users are never deleted, to keep history.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
@@ -26,13 +26,25 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
     if (others === 0) throw new HttpError(400, "At least one active Super Admin is required");
   }
 
-  const passwordHash =
-    typeof body.password === "string" && body.password !== "" ? await bcrypt.hash(parsePassword(body.password), 10) : undefined;
+  // Email: kept for Super Admin / Manager (needed for "Forgot password"), cleared for staff roles
+  let email = target.email;
+  if (!needsEmail(role)) email = null;
+  else if ("email" in body) email = parseEmail(body.email);
+  if (needsEmail(role) && !email && ("email" in body || "role" in body)) {
+    throw new HttpError(400, "Email is required for Super Admins and Managers");
+  }
+  if (email && email !== target.email && (await prisma.user.findFirst({ where: { email, NOT: { id } } }))) {
+    throw new HttpError(409, "That email is already used by another user");
+  }
+
+  const newPassword = typeof body.password === "string" && body.password !== "" ? parsePassword(body.password) : null;
+  const passwordHash = newPassword ? await bcrypt.hash(newPassword, 10) : undefined;
 
   const user = await prisma.user.update({
     where: { id },
-    data: { name, role, subStoreId, isActive, ...(passwordHash ? { passwordHash } : {}) },
-    select: { id: true, name: true, username: true, role: true, subStoreId: true, isActive: true },
+    // A new password signs the user out everywhere (older logins stop working)
+    data: { name, role, subStoreId, isActive, email, ...(passwordHash ? { passwordHash, passwordChangedAt: new Date() } : {}) },
+    select: { id: true, name: true, username: true, email: true, role: true, subStoreId: true, isActive: true },
   });
   return ok(user);
 });

@@ -15,6 +15,12 @@ model SubStore {
   name          String
   address       String?
   phone         String?
+  // Branding used on this branch's bills, receipts and tracking pages
+  tagline       String?
+  email         String?
+  gstNumber     String?
+  logoBase64    String? // base64 data URL
+  faviconBase64 String? // base64 data URL
   createdAt     DateTime       @default(now())
   users         User[]
   bills         Bill[]
@@ -23,15 +29,31 @@ model SubStore {
 }
 
 model User {
-  id           Int       @id @default(autoincrement())
-  name         String
-  username     String    @unique // stored lower-case
-  passwordHash String
-  role         String    @default("STAFF") // SUPER_ADMIN | MANAGER | STAFF | SUB_STORE_STAFF
-  subStoreId   Int?
-  subStore     SubStore? @relation(fields: [subStoreId], references: [id])
-  isActive     Boolean   @default(true)
-  createdAt    DateTime  @default(now())
+  id                Int                  @id @default(autoincrement())
+  name              String
+  username          String               @unique // stored lower-case
+  email             String?              @unique // required for SUPER_ADMIN / MANAGER (password reset by email); stored lower-case
+  passwordChangedAt DateTime? // logins issued before this moment are no longer valid
+  resetTokens       PasswordResetToken[]
+  passwordHash      String
+  role              String               @default("STAFF") // SUPER_ADMIN | MANAGER | STAFF | SUB_STORE_STAFF
+  subStoreId        Int?
+  subStore          SubStore?            @relation(fields: [subStoreId], references: [id])
+  isActive          Boolean              @default(true)
+  createdAt         DateTime             @default(now())
+}
+
+// Password-reset links for admins/managers. Only a SHA-256 hash of the token is stored.
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 // Single row (id = 1): shop profile + delivery options.
@@ -42,6 +64,12 @@ model ShopSettings {
   phone            String?
   address          String?
   logo             String? // image as a base64 data URL
+  gstNumber        String?
+  faviconBase64    String? // browser tab icon, base64 data URL
+  // Payments: free UPI QR codes on bills
+  upiId            String?
+  upiName          String?
+  upiQrEnabled     Boolean  @default(false)
   deliveryEnabled  Boolean  @default(false)
   deliveryPerKm    Float    @default(0)
   deliveryMinOrder Float?
@@ -50,29 +78,57 @@ model ShopSettings {
 }
 
 model Category {
-  id            Int               @id @default(autoincrement())
-  name          String            @unique
-  createdAt     DateTime          @default(now())
+  id            Int           @id @default(autoincrement())
+  name          String        @unique
+  createdAt     DateTime      @default(now())
   items         BillItem[]
-  // Simple per-category stock (off by default)
-  stockEnabled  Boolean           @default(false)
+  subCategories SubCategory[]
+  stockItems    StockItem[]
+}
+
+// e.g. Frame -> Rimless, Half Rim, Full Rim. Internal only: never printed on customer-facing bills.
+model SubCategory {
+  id         Int         @id @default(autoincrement())
+  name       String
+  categoryId Int
+  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt  DateTime    @default(now())
+  items      BillItem[]
+  stockItems StockItem[]
+
+  @@unique([categoryId, name])
+  @@index([categoryId])
+}
+
+// A tracked stock line: one per category, or one per sub-category (optional). Bills deduct from the most specific line.
+model StockItem {
+  id            Int               @id @default(autoincrement())
+  categoryId    Int
+  category      Category          @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  subCategoryId Int?
+  subCategory   SubCategory?      @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
+  productName   String
   currentStock  Int               @default(0)
   lowStockAlert Int               @default(5) // warn when currentStock <= this
+  createdAt     DateTime          @default(now())
   adjustments   StockAdjustment[]
+
+  @@index([categoryId])
+  @@index([subCategoryId])
 }
 
 // Log of manual stock corrections (sales deduct stock automatically and are not logged here).
 model StockAdjustment {
-  id            Int      @id @default(autoincrement())
-  categoryId    Int
-  category      Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  id            Int       @id @default(autoincrement())
+  stockItemId   Int
+  stockItem     StockItem @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
   previousStock Int
   newStock      Int
   reason        String? // Restock | Correction | Damaged | Other
   userName      String
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
 
-  @@index([categoryId])
+  @@index([stockItemId])
 }
 
 model Customer {
@@ -146,19 +202,22 @@ model DeliveryRequest {
 }
 
 model BillItem {
-  id               Int       @id @default(autoincrement())
+  id               Int          @id @default(autoincrement())
   billId           Int
-  bill             Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
+  bill             Bill         @relation(fields: [billId], references: [id], onDelete: Cascade)
   categoryId       Int?
-  category         Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  category         Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   categoryName     String? // snapshot so old bills survive category rename/delete
+  subCategoryId    Int?
+  subCategory      SubCategory? @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  subCategoryName  String? // snapshot, like categoryName
   description      String
   price            Float
   quantity         Int
   // Optional discount on this line. itemDiscount is the discount in rupees (authoritative);
   // itemDiscountType records which way it was entered: PERCENT or AMOUNT.
-  itemDiscount     Float     @default(0)
-  itemDiscountType String    @default("PERCENT")
+  itemDiscount     Float        @default(0)
+  itemDiscountType String       @default("PERCENT")
   total            Float // after the item discount: price x quantity - itemDiscount
 }
 

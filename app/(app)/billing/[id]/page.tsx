@@ -13,6 +13,8 @@ import { canSeeFinance } from "@/lib/roles";
 import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
+import { resolveBranding } from "@/lib/branding";
+import { upiConfigured, upiLink, upiQrAmount } from "@/lib/upi";
 import { EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop, useUser } from "@/components/SessionContext";
@@ -33,6 +35,7 @@ function BillView() {
   const [bill, setBill] = useState<Bill | null>(null);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [paying, setPaying] = useState(false); // "record additional payment" dialog
   const [payForm, setPayForm] = useState<{ mode: PaymentMode; amount: string; note: string }>({ mode: "Cash", amount: "", note: "" });
 
@@ -50,6 +53,23 @@ function BillView() {
       toast.error("Could not generate the PDF");
     }
   }
+
+  // UPI QR for the amount to collect (free: it just encodes a upi:// link)
+  const qrKey = bill && shop.upiId && shop.upiQrEnabled ? upiQrAmount({ amountDue: bill.amountDue, payments: readPayments(bill.payments) }) : 0;
+  useEffect(() => {
+    if (!bill || !qrKey || !shop.upiId) {
+      setQrDataUrl(null);
+      return;
+    }
+    let cancelled = false;
+    import("qrcode").then(async (QR) => {
+      const url = await (QR.default ?? QR).toDataURL(upiLink({ upiId: shop.upiId!, upiName: shop.upiName, amount: qrKey, billNo: bill.billNo }), { margin: 1, width: 352 });
+      if (!cancelled) setQrDataUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bill, qrKey, shop.upiId, shop.upiName]);
 
   async function setStatus(orderStatus: OrderStatus) {
     if (!bill || busy || bill.orderStatus === orderStatus) return;
@@ -124,6 +144,11 @@ function BillView() {
   if (!bill) return <Spinner />;
   const payments = readPayments(bill.payments);
   const amounts = billAmounts(bill);
+  // A branch bill is branded with that branch's logo, name, address, phone and GST
+  const brand = resolveBranding(shop, bill.subStore);
+  const qrAmount = upiQrAmount({ amountDue: bill.amountDue, payments });
+  const showQr = upiConfigured(shop) && !!shop.upiId && qrAmount > 0;
+  const upiUrl = showQr ? upiLink({ upiId: shop.upiId!, upiName: shop.upiName, amount: qrAmount, billNo: bill.billNo }) : null;
 
   return (
     <>
@@ -241,13 +266,14 @@ function BillView() {
 
       <div className="card print-area p-4 sm:p-6">
         <div className="mb-4 hidden text-center print:block">
-          {shop.logo && (
+          {brand.logo && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={shop.logo} alt="" className="mx-auto mb-1 max-h-16 object-contain" />
+            <img src={brand.logo} alt="" className="mx-auto mb-1 max-h-16 object-contain" />
           )}
-          <h2 className="text-2xl font-bold">{shop.shopName}</h2>
-          {shop.address && <p className="text-sm text-gray-600">{shop.address}</p>}
-          {shop.phone && <p className="text-sm text-gray-600">Phone: {shop.phone}</p>}
+          <h2 className="text-2xl font-bold">{brand.shopName}</h2>
+          {brand.address && <p className="text-sm text-gray-600">{brand.address}</p>}
+          {brand.phone && <p className="text-sm text-gray-600">Phone: {brand.phone}</p>}
+          {brand.gstNumber && <p className="text-sm text-gray-600">GSTIN: {brand.gstNumber}</p>}
         </div>
 
         <div className="mb-4 grid gap-3 text-sm sm:grid-cols-2">
@@ -287,13 +313,14 @@ function BillView() {
           {bill.items?.map((it) => (
             <li key={it.id} className="p-3 text-sm">
               <div className="flex justify-between gap-2">
-                <span className="font-medium">{it.categoryName || "—"}</span>
+                <span className="font-medium">{it.description || it.categoryName || "—"}</span>
                 <span className="text-right">
                   {it.itemDiscount > 0 && <span className="mr-1.5 text-xs text-gray-400 line-through">{formatMoney(it.price * it.quantity)}</span>}
                   <span className="font-semibold">{formatMoney(it.total)}</span>
                 </span>
               </div>
-              {it.description && <p className="text-gray-600">{it.description}</p>}
+              {/* internal reference: never shown to customers, hidden when printing */}
+              {it.categoryName && <p className="text-xs text-indigo-600 print:hidden">{it.categoryName}{it.subCategoryName ? ` › ${it.subCategoryName}` : ""}</p>}
               <p className="text-xs text-gray-500">
                 {it.quantity} × {formatMoney(it.price)}
                 {it.itemDiscount > 0 && <span className="ml-2 font-medium text-green-700">− {formatMoney(it.itemDiscount)} off</span>}
@@ -306,7 +333,8 @@ function BillView() {
         <table className="hidden w-full border border-gray-200 sm:table">
           <thead className="bg-gray-50">
             <tr>
-              <th className="th">Category</th>
+              <th className="th print:hidden">Category</th>
+              <th className="th print:hidden">SubCategory</th>
               <th className="th">Description</th>
               <th className="th text-center">Qty</th>
               <th className="th text-right">Price</th>
@@ -317,7 +345,8 @@ function BillView() {
           <tbody className="divide-y divide-gray-100">
             {bill.items?.map((it) => (
               <tr key={it.id}>
-                <td className="td">{it.categoryName || "—"}</td>
+                <td className="td text-indigo-700 print:hidden">{it.categoryName || "—"}</td>
+                <td className="td text-indigo-700 print:hidden">{it.subCategoryName || "—"}</td>
                 <td className="td">{it.description || "—"}</td>
                 <td className="td text-center">{it.quantity}</td>
                 <td className="td text-right">{formatMoney(it.price)}</td>
@@ -414,6 +443,16 @@ function BillView() {
             </table>
           ) : (
             <p className="mt-3 text-sm text-gray-500">No payment received yet.</p>
+          )}
+
+          {showQr && qrDataUrl && upiUrl && (
+            <div className="mt-4 flex flex-col items-center gap-1 rounded-lg border border-indigo-100 bg-indigo-50/50 p-4 text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qrDataUrl} alt="UPI QR code" width={176} height={176} className="rounded-md bg-white p-1" />
+              <p className="text-lg font-bold text-gray-900">Scan to pay {formatMoney(qrAmount)}</p>
+              <p className="text-xs text-gray-500">UPI: {shop.upiId}</p>
+              <a href={upiUrl} className="no-print text-sm font-medium text-indigo-600 underline">Or click here to pay on your phone</a>
+            </div>
           )}
 
           {bill.amountDue > 0 && (

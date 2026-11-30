@@ -15,7 +15,7 @@ interface Dashboard {
   today: { sales: number; bills: number };
   month: { sales: number; bills: number; expenses: number | null };
   outstanding: { amount: number; bills: number };
-  lowStock: { id: number; name: string; currentStock: number; lowStockAlert: number }[];
+  lowStock: { id: number; name: string; group: string; currentStock: number; lowStockAlert: number }[];
   paymentBreakdown: ModeStat[];
   recentBills: Bill[];
 }
@@ -73,7 +73,10 @@ export default function DashboardPage() {
           <ul className="divide-y divide-gray-100">
             {d.lowStock.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-2 py-2">
-                <span className="font-medium text-gray-800">{c.name}</span>
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-gray-800">{c.name}</span>
+                  <span className="block truncate text-xs text-gray-500">{c.group}</span>
+                </span>
                 <span className="flex items-center gap-2">
                   <span className="text-sm font-semibold text-gray-900">{c.currentStock} left</span>
                   {c.currentStock <= 0 ? (

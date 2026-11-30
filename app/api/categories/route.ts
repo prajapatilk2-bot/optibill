@@ -6,7 +6,10 @@ export const dynamic = "force-dynamic";
 
 export const GET = handle(async () => {
   await requireUser();
-  const categories = await prisma.category.findMany({ orderBy: { name: "asc" } });
+  const categories = await prisma.category.findMany({
+    orderBy: { name: "asc" },
+    include: { subCategories: { orderBy: { name: "asc" }, select: { id: true, name: true, categoryId: true } } },
+  });
   return ok(categories);
 });
 

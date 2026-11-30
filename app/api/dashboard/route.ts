@@ -18,10 +18,19 @@ export const GET = handle(async () => {
     canSeeFinance(user.role) ? expensesBetween(monthStartStr(), monthEndStr()) : Promise.resolve(null),
     prisma.bill.findMany({ where: scope, orderBy: { date: "desc" }, take: 10 }),
     outstandingDues(scope),
-    prisma.category.findMany({ where: { stockEnabled: true }, select: { id: true, name: true, currentStock: true, lowStockAlert: true } }),
+    prisma.stockItem.findMany({ include: { category: { select: { name: true } }, subCategory: { select: { name: true } } } }),
   ]);
   // Categories at or below their alert level (stock is shared, not per branch)
-  const lowStock = stockCategories.filter((c) => c.currentStock <= c.lowStockAlert).sort((a, b) => a.currentStock - b.currentStock);
+  const lowStock = stockCategories
+    .filter((c) => c.currentStock <= c.lowStockAlert)
+    .sort((a, b) => a.currentStock - b.currentStock)
+    .map((c) => ({
+      id: c.id,
+      name: c.productName,
+      group: c.subCategory ? `${c.category.name} · ${c.subCategory.name}` : c.category.name,
+      currentStock: c.currentStock,
+      lowStockAlert: c.lowStockAlert,
+    }));
   return ok({
     today: { sales: todaySales.total, bills: todaySales.count },
     month: { sales: monthSales.total, bills: monthSales.count, expenses: monthExpenses ? monthExpenses.total : null },

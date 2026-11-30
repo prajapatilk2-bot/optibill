@@ -8,7 +8,10 @@ import { ConfirmDialog, EmptyState, Modal, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
 
-const blank = { name: "", username: "", password: "", role: "STAFF" as Role, subStoreId: "" };
+const blank = { name: "", username: "", email: "", password: "", role: "STAFF" as Role, subStoreId: "" };
+
+/** Super Admins and Managers sign in with an email, so "Forgot password" can reach them. */
+const usesEmail = (r: Role) => r === "SUPER_ADMIN" || r === "MANAGER";
 
 export default function UsersPanel() {
   const toast = useToast();
@@ -20,6 +23,7 @@ export default function UsersPanel() {
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [resetPw, setResetPw] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -38,22 +42,46 @@ export default function UsersPanel() {
   function open(u: UserRow | "new") {
     setEditing(u);
     setError("");
-    setForm(u === "new" ? blank : { name: u.name, username: u.username, password: "", role: u.role, subStoreId: u.subStoreId ? String(u.subStoreId) : "" });
+    setResetPw("");
+    setForm(u === "new" ? blank : { name: u.name, username: u.username, email: u.email ?? "", password: "", role: u.role, subStoreId: u.subStoreId ? String(u.subStoreId) : "" });
   }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!form.name.trim()) return setError("Name is required");
     if (form.role === "SUB_STORE_STAFF" && !form.subStoreId) return setError("Choose a sub-store for Sub-Store Staff");
+    if (usesEmail(form.role) && !form.email.trim()) return setError("Email is required for Super Admins and Managers");
     setBusy(true);
     setError("");
     try {
-      const body = { name: form.name, role: form.role, subStoreId: form.role === "SUB_STORE_STAFF" ? Number(form.subStoreId) : null, password: form.password };
+      // On edit the password box is the separate "Reset Password" button below, so it is never sent from here
+      const body = {
+        name: form.name,
+        role: form.role,
+        subStoreId: form.role === "SUB_STORE_STAFF" ? Number(form.subStoreId) : null,
+        email: usesEmail(form.role) ? form.email : "",
+        ...(editing === "new" ? { password: form.password } : {}),
+      };
       if (editing === "new") await api("/api/users", { method: "POST", json: { ...body, username: form.username } });
       else if (editing) await api(`/api/users/${editing.id}`, { method: "PUT", json: body });
       toast.success("User saved");
       setEditing(null);
       await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resetPassword() {
+    if (editing === "new" || !editing) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/api/users/${editing.id}`, { method: "PUT", json: { password: resetPw } });
+      toast.success(`Password reset for ${editing.name}`);
+      setResetPw("");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -97,6 +125,7 @@ export default function UsersPanel() {
                 <p className="truncate text-xs text-gray-500">
                   @{u.username} · {ROLE_LABELS[u.role]}
                   {u.subStore ? ` · ${u.subStore.name}` : ""}
+                  {u.email ? ` · ${u.email}` : ""}
                 </p>
                 <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium ${u.isActive ? "bg-green-100 text-green-800" : "bg-gray-200 text-gray-700"}`}>
                   {u.isActive ? "Active" : "Deactivated"}
@@ -126,18 +155,12 @@ export default function UsersPanel() {
               <label className="label" htmlFor="u-user">Username *</label>
               <input id="u-user" className="input" autoCapitalize="none" value={form.username} disabled={editing !== "new"} onChange={(e) => setForm({ ...form, username: e.target.value })} />
             </div>
-            <div>
-              <label className="label" htmlFor="u-pass">{editing === "new" ? "Password *" : "Reset password"}</label>
-              <input
-                id="u-pass"
-                className="input"
-                type="text"
-                autoComplete="new-password"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder={editing === "new" ? "At least 6 characters" : "Leave empty to keep the current password"}
-              />
-            </div>
+            {editing === "new" && (
+              <div>
+                <label className="label" htmlFor="u-pass">Password *</label>
+                <input id="u-pass" className="input" type="text" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="At least 6 characters" />
+              </div>
+            )}
             <div>
               <label className="label" htmlFor="u-role">Role *</label>
               <select id="u-role" className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
@@ -162,6 +185,26 @@ export default function UsersPanel() {
                   ))}
                 </select>
                 {stores.length === 0 && <p className="mt-1 text-xs text-amber-700">Add a sub-store first (Sub-Stores tab).</p>}
+              </div>
+            )}
+            {usesEmail(form.role) && (
+              <div>
+                <label className="label" htmlFor="u-email">Email *</label>
+                <input id="u-email" className="input" type="email" autoCapitalize="none" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" maxLength={120} />
+                <p className="mt-1 text-xs text-gray-500">Used for &quot;Forgot password?&quot; on the login page.</p>
+              </div>
+            )}
+            {!usesEmail(form.role) && <p className="text-xs text-gray-500">Staff don&apos;t need an email. If they forget their password, reset it below (or ask a Super Admin).</p>}
+            {editing !== "new" && editing && (
+              <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
+                <label className="label" htmlFor="u-reset">Reset password</label>
+                <div className="flex gap-2">
+                  <input id="u-reset" className="input" type="text" autoComplete="new-password" value={resetPw} onChange={(e) => setResetPw(e.target.value)} placeholder="New password (at least 6 characters)" />
+                  <button type="button" className="btn-secondary shrink-0" disabled={busy || resetPw.length < 6} onClick={resetPassword}>
+                    Reset Password
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-gray-500">Sets the new password straight away and signs this person out everywhere.</p>
               </div>
             )}
             {error && <p className="text-sm text-red-600">{error}</p>}
