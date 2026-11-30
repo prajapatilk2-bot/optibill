@@ -50,7 +50,6 @@
 /* ---- Print: hide app chrome, show only the content marked .print-area (or the whole page body) ---- */
 @media print {
   @page {
-    size: A4;
     margin: 12mm;
   }
   body {

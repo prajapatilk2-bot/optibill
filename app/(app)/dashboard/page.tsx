@@ -6,12 +6,13 @@ import { api } from "@/lib/api";
 import { formatMoney, formatTime } from "@/lib/format";
 import type { Bill } from "@/lib/types";
 import PaymentBreakdown, { type ModeStat } from "@/components/PaymentBreakdown";
-import { EmptyState, ModeBadge, PageHeader, Spinner } from "@/components/ui";
+import { EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 
 interface Dashboard {
   today: { sales: number; bills: number };
   month: { sales: number; bills: number; expenses: number | null };
+  outstanding: { amount: number; bills: number };
   paymentBreakdown: ModeStat[];
   recentBills: Bill[];
 }
@@ -50,8 +51,21 @@ export default function DashboardPage() {
         ))}
       </div>
 
+      {/* Money still owed on partial + unpaid bills (all dates) */}
+      <div className={`card mb-4 flex items-center justify-between gap-3 p-4 ${d.outstanding.bills > 0 ? "border-red-200 bg-red-50" : ""}`}>
+        <div>
+          <p className="text-xs font-medium text-gray-500 sm:text-sm">⏳ Total Outstanding Due</p>
+          <p className={`mt-1 text-2xl font-bold ${d.outstanding.bills > 0 ? "text-red-600" : "text-gray-900"}`}>{formatMoney(d.outstanding.amount)}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-2xl font-bold text-gray-900">{d.outstanding.bills}</p>
+          <p className="text-xs text-gray-500">bill{d.outstanding.bills === 1 ? "" : "s"} with pending dues</p>
+        </div>
+      </div>
+
       <section className="card mb-4 p-4">
-        <h2 className="mb-3 font-semibold text-gray-800">Today&apos;s Payment Modes</h2>
+        <h2 className="mb-1 font-semibold text-gray-800">Today&apos;s Payment Modes</h2>
+        <p className="mb-3 text-xs text-gray-500">Money received today, by mode</p>
         <PaymentBreakdown stats={d.paymentBreakdown} />
       </section>
 
@@ -71,7 +85,8 @@ export default function DashboardPage() {
                   <div className="flex items-center gap-3">
                     <div className="text-right">
                       <p className="font-semibold">{formatMoney(b.total)}</p>
-                      <ModeBadge mode={b.paymentMode} />
+                      {b.amountDue > 0 && <p className="text-xs font-semibold text-red-600">Due {formatMoney(b.amountDue)}</p>}
+                      <PaymentStatusBadge status={b.paymentStatus} />
                     </div>
                     <Link href={`/billing/${b.id}`} className="text-sm font-medium text-indigo-600">View</Link>
                   </div>
@@ -94,8 +109,11 @@ export default function DashboardPage() {
                   <tr key={b.id} className="hover:bg-gray-50">
                     <td className="td font-medium text-gray-900">{b.billNo}</td>
                     <td className="td">{b.customerName || <span className="text-gray-400">Walk-in</span>}</td>
-                    <td className="td text-right font-medium">{formatMoney(b.total)}</td>
-                    <td className="td"><ModeBadge mode={b.paymentMode} /></td>
+                    <td className="td whitespace-nowrap text-right font-medium">
+                      {formatMoney(b.total)}
+                      {b.amountDue > 0 && <span className="block text-xs font-semibold text-red-600">Due {formatMoney(b.amountDue)}</span>}
+                    </td>
+                    <td className="td"><PaymentStatusBadge status={b.paymentStatus} /></td>
                     <td className="td">{formatTime(b.date)}</td>
                     <td className="td text-right"><Link href={`/billing/${b.id}`} className="font-medium text-indigo-600 hover:underline">View</Link></td>
                   </tr>

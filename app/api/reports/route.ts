@@ -17,7 +17,7 @@ export const GET = handle(async (req: NextRequest) => {
   return ok({
     from,
     to,
-    sales: { total: sales.total, bills: sales.count },
+    sales: { total: sales.total, bills: sales.count, collected: sales.collected, due: sales.due },
     paymentBreakdown: sales.byMode,
     expenses,
     net: round2(sales.total - expenses.total),

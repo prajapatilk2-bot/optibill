@@ -2,19 +2,14 @@ import { prisma } from "@/lib/db";
 import { handle, ok, parseId, readJson, HttpError } from "@/lib/http";
 import { requireUser, scopeFilter } from "@/lib/session";
 import { isOrderStatus } from "@/lib/orderStatus";
+import { billInclude } from "@/lib/bills";
 
 export const dynamic = "force-dynamic";
-
-const include = {
-  items: { orderBy: { id: "asc" as const } },
-  subStore: { select: { name: true } },
-  deliveryRequests: { orderBy: { requestedAt: "desc" as const } },
-};
 
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   const user = await requireUser();
   const id = parseId(params.id);
-  const bill = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, include });
+  const bill = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, include: billInclude });
   if (!bill) throw new HttpError(404, "Bill not found");
   return ok(bill);
 });
@@ -30,7 +25,7 @@ export const PATCH = handle(async (req: Request, { params }: { params: { id: str
   const bill = await prisma.bill.update({
     where: { id },
     data: existing.orderStatus === orderStatus ? {} : { orderStatus, statusUpdatedAt: new Date() },
-    include,
+    include: billInclude,
   });
   return ok(bill);
 });

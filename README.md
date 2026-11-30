@@ -46,6 +46,14 @@ npm run dev              # http://localhost:3000
   (distance × per-km rate, calculated on the server). The request stays *pending* until staff confirm it on the bill page,
   which moves the order to *Out for Delivery*.
 
+- **Payments** (partial / split / due): a bill can have several payments (Cash + UPI …), a due amount and an optional
+  due date. Status is automatic (PAID / PARTIAL / UNPAID). Later payments are added from the bill page
+  ("Record Additional Payment"). The dashboard shows the total outstanding due; Reports break payments down by mode
+  from the money actually received.
+- **Printing**: *Print PDF* = A4 receipt (any printer). *Print Receipt* = compact 80 mm thermal receipt (`/receipt/<id>`,
+  uses the normal browser print dialog; pick your thermal printer there). The page is sized to the receipt length at
+  print time because `size: 80mm auto` is ignored by Chrome/Edge.
+
 ## Notes
 
 - No inventory, stock, suppliers or GST — item names/prices are typed per bill.

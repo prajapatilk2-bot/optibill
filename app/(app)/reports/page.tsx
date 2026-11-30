@@ -11,7 +11,7 @@ import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 
 interface Report {
-  sales: { total: number; bills: number };
+  sales: { total: number; bills: number; collected: number; due: number };
   paymentBreakdown: ModeStat[];
   expenses: { total: number; count: number };
   net: number;
@@ -78,10 +78,13 @@ export default function ReportsPage() {
             <Stat label="🧾 Number of Bills" value={String(report.sales.bills)} />
             <Stat label="💸 Total Expenses" value={formatMoney(report.expenses.total)} tone="text-red-600" hint={`${report.expenses.count} entries`} />
             <Stat label="📊 Sales − Expenses" value={formatMoney(report.net)} tone={report.net < 0 ? "text-red-600" : "text-green-700"} />
+            <Stat label="✅ Amount Collected" value={formatMoney(report.sales.collected)} tone="text-green-700" hint="paid on these bills" />
+            <Stat label="⏳ Still Due" value={formatMoney(report.sales.due)} tone={report.sales.due > 0 ? "text-red-600" : "text-gray-900"} hint="on these bills" />
           </div>
 
           <section className="card mb-4 p-4">
-            <h2 className="mb-3 font-semibold text-gray-800">Payment Mode Breakdown</h2>
+            <h2 className="mb-1 font-semibold text-gray-800">Payment Mode Breakdown</h2>
+            <p className="mb-3 text-xs text-gray-500">Money actually received, by mode (a split bill counts under each mode used). Unpaid amounts are not included.</p>
             <PaymentBreakdown stats={report.paymentBreakdown} />
             <table className="mt-4 w-full">
               <thead className="border-b border-gray-200">
@@ -101,8 +104,8 @@ export default function ReportsPage() {
                 ))}
                 <tr className="font-semibold">
                   <td className="td px-2">Total</td>
-                  <td className="td px-2 text-right">{report.sales.bills}</td>
-                  <td className="td px-2 text-right">{formatMoney(report.sales.total)}</td>
+                  <td className="td px-2 text-right text-gray-400">—</td>
+                  <td className="td px-2 text-right">{formatMoney(report.paymentBreakdown.reduce((s, m) => s + m.total, 0))}</td>
                 </tr>
               </tbody>
             </table>

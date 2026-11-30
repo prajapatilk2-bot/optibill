@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import type { Bill } from "@/lib/types";
-import { ModeBadge } from "@/components/ui";
+import { ModeBadge, PaymentStatusBadge } from "@/components/ui";
+import { modesLabel, readPayments } from "@/lib/payments";
 import { useUser } from "@/components/SessionContext";
 import { canSeeFinance } from "@/lib/roles";
 import { STATUS_LABELS, STATUS_STYLES, isOrderStatus } from "@/lib/orderStatus";
@@ -35,7 +36,8 @@ export default function BillList({ bills }: { bills: Bill[] }) {
                 </div>
                 <div className="text-right">
                   <p className="font-semibold">{formatMoney(b.total)}</p>
-                  <ModeBadge mode={b.paymentMode} />
+                  {b.amountDue > 0 && <p className="text-xs font-semibold text-red-600">Due {formatMoney(b.amountDue)}</p>}
+                  <div className="mt-0.5"><PaymentStatusBadge status={b.paymentStatus} /></div>
                 </div>
               </div>
             </Link>
@@ -43,7 +45,7 @@ export default function BillList({ bills }: { bills: Bill[] }) {
         ))}
       </ul>
 
-      <div className="card hidden overflow-hidden md:block">
+      <div className="card hidden overflow-x-auto md:block">
         <table className="w-full">
           <thead className="border-b border-gray-200 bg-gray-50">
             <tr>
@@ -52,8 +54,9 @@ export default function BillList({ bills }: { bills: Bill[] }) {
               <th className="th">Customer</th>
               {showBranch && <th className="th">Branch</th>}
               <th className="th text-right">Amount</th>
+              <th className="th">Mode</th>
               <th className="th">Payment</th>
-              <th className="th">Status</th>
+              <th className="th">Order</th>
               <th className="th" />
             </tr>
           </thead>
@@ -67,8 +70,12 @@ export default function BillList({ bills }: { bills: Bill[] }) {
                   {b.customerMobile && <span className="ml-1 text-xs text-gray-500">{b.customerMobile}</span>}
                 </td>
                 {showBranch && <td className="td">{b.subStore?.name ?? <span className="text-gray-400">Main</span>}</td>}
-                <td className="td text-right font-medium">{formatMoney(b.total)}</td>
-                <td className="td"><ModeBadge mode={b.paymentMode} /></td>
+                <td className="td whitespace-nowrap text-right font-medium">
+                  {formatMoney(b.total)}
+                  {b.amountDue > 0 && <span className="block text-xs font-semibold text-red-600">Due {formatMoney(b.amountDue)}</span>}
+                </td>
+                <td className="td">{b.primaryPaymentMode ? <ModeBadge mode={b.primaryPaymentMode} /> : <span className="text-gray-400">—</span>}{readPayments(b.payments).length > 1 && <span className="ml-1 text-xs text-gray-500">{modesLabel(readPayments(b.payments)).replace(/^[A-Za-z]+/, "")}</span>}</td>
+                <td className="td"><PaymentStatusBadge status={b.paymentStatus} /></td>
                 <td className="td"><StatusBadge status={b.orderStatus} /></td>
                 <td className="td text-right">
                   <Link href={`/billing/${b.id}`} className="font-medium text-indigo-600 hover:underline">View</Link>

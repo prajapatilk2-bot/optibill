@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { eyeSummary, formatDate, formatMoney } from "@/lib/format";
 import type { Bill, Customer, Prescription } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
-import { EmptyState, ModeBadge, PageHeader, Spinner } from "@/components/ui";
+import { EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 
 type Detail = Customer & { bills: Bill[]; prescriptions: Prescription[] };
 
@@ -39,6 +39,7 @@ export default function CustomerDetailPage() {
   if (!customer) return <Spinner />;
 
   const totalSpent = customer.bills.reduce((s, b) => s + b.total, 0);
+  const totalDue = customer.bills.reduce((s, b) => s + b.amountDue, 0);
 
   return (
     <>
@@ -56,6 +57,7 @@ export default function CustomerDetailPage() {
         <Info label="Address" value={customer.address || "—"} />
         <Info label="Notes" value={customer.notes || "—"} />
         <Info label="Total purchases" value={`${customer.bills.length} bills · ${formatMoney(totalSpent)}`} />
+        {totalDue > 0 && <Info label="Outstanding due" value={<b className="text-red-600">{formatMoney(totalDue)}</b>} />}
       </div>
 
       <div className="mb-3 flex gap-1 rounded-lg bg-gray-200 p-1">
@@ -89,7 +91,8 @@ export default function CustomerDetailPage() {
                   </div>
                   <div className="text-right">
                     <p className="font-semibold">{formatMoney(b.total)}</p>
-                    <ModeBadge mode={b.paymentMode} />
+                    {b.amountDue > 0 && <p className="text-xs font-semibold text-red-600">Due {formatMoney(b.amountDue)}</p>}
+                    <PaymentStatusBadge status={b.paymentStatus} />
                   </div>
                 </Link>
               </li>

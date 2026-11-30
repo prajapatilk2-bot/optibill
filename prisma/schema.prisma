@@ -74,18 +74,24 @@ model Customer {
 }
 
 model Bill {
-  id             Int        @id @default(autoincrement())
-  billNo         String     @unique // YYYYMMDD-XXXX
-  date           DateTime   @default(now())
-  customerId     Int?
-  customer       Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  id                 Int        @id @default(autoincrement())
+  billNo             String     @unique // YYYYMMDD-XXXX
+  date               DateTime   @default(now())
+  customerId         Int?
+  customer           Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
   // Snapshot of the customer details at billing time (also used for walk-in / manual entry)
-  customerName   String?
-  customerMobile String?
-  total          Float
-  paymentMode    String // Cash | UPI | Card | Other
-  items          BillItem[]
-  createdAt      DateTime   @default(now())
+  customerName       String?
+  customerMobile     String?
+  total              Float
+  // Payment: `payments` is a JSON array of { mode, amount, note?, paidAt } entries (Cash | UPI | Card | Other).
+  primaryPaymentMode String? // mode of the largest payment (null while nothing is paid)
+  amountPaid         Float      @default(0)
+  amountDue          Float      @default(0) // total - amountPaid
+  paymentStatus      String     @default("PAID") // PAID | PARTIAL | UNPAID
+  payments           Json       @default("[]")
+  dueDate            DateTime? // when the remaining amount is expected
+  items              BillItem[]
+  createdAt          DateTime   @default(now())
 
   subStoreId       Int?
   subStore         SubStore?         @relation(fields: [subStoreId], references: [id])
@@ -97,6 +103,7 @@ model Bill {
   @@index([date])
   @@index([customerId])
   @@index([subStoreId])
+  @@index([paymentStatus])
 }
 
 model DeliveryRequest {

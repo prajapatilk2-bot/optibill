@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { PAYMENT_STATUS_LABELS, PAYMENT_STATUS_STYLES, isPaymentStatus } from "@/lib/payments";
 
 export function Spinner({ className = "" }: { className?: string }) {
   return (
@@ -131,6 +132,15 @@ export function SearchInput({
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
+  );
+}
+
+export function PaymentStatusBadge({ status }: { status: string }) {
+  const known = isPaymentStatus(status);
+  return (
+    <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${known ? PAYMENT_STATUS_STYLES[status] : "bg-gray-100 text-gray-800"}`}>
+      {known ? PAYMENT_STATUS_LABELS[status] : status}
+    </span>
   );
 }
 

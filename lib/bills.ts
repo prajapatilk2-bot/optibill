@@ -29,3 +29,10 @@ export function dateRangeFilter(from: string | null, to: string | null): Prisma.
 }
 
 export const PAYMENT_MODE_LIST = ["Cash", "UPI", "Card", "Other"];
+
+/** What the bill detail endpoints return alongside the bill itself. */
+export const billInclude = {
+  items: { orderBy: { id: "asc" as const } },
+  subStore: { select: { name: true } },
+  deliveryRequests: { orderBy: { requestedAt: "desc" as const } },
+};

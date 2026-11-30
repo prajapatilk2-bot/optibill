@@ -1,6 +1,7 @@
 import type { Bill, ShopInfo } from "@/lib/types";
 import { formatDate, formatTime } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
+import { PAYMENT_STATUS_LABELS, type PaymentStatus } from "@/lib/payments";
 
 function imageSize(src: string): Promise<{ w: number; h: number }> {
   return new Promise((resolve, reject) => {
@@ -107,17 +108,63 @@ export async function buildBillPdf(bill: Bill, shop: ShopInfo) {
   // jspdf-autotable stores where the table ended on the doc instance
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
 
+  // Start a new page if the payment block would run into the footer.
+  const ensureSpace = (h: number) => {
+    if (y + h > 262) {
+      doc.addPage();
+      y = 20;
+    }
+  };
+
+  // Totals + payment summary
+  ensureSpace(40);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(14);
   doc.text(`Grand Total: ${money(bill.total)}`, pageW - margin, y, { align: "right" });
   y += 7;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(11);
-  doc.text(`Payment Mode: ${bill.paymentMode}`, pageW - margin, y, { align: "right" });
+  doc.text(`Amount Paid: ${money(bill.amountPaid)}`, pageW - margin, y, { align: "right" });
+  if (bill.amountDue > 0) {
+    y += 6;
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(185, 28, 28);
+    doc.text(`Amount Due: ${money(bill.amountDue)}`, pageW - margin, y, { align: "right" });
+    doc.setTextColor(0);
+    doc.setFont("helvetica", "normal");
+    if (bill.dueDate) {
+      y += 5.5;
+      doc.setFontSize(10);
+      doc.text(`Due by: ${formatDate(bill.dueDate)}`, pageW - margin, y, { align: "right" });
+    }
+  }
+  y += 6;
+  doc.setFontSize(10);
+  doc.setTextColor(90);
+  doc.text(`Payment status: ${PAYMENT_STATUS_LABELS[bill.paymentStatus as PaymentStatus] ?? bill.paymentStatus}`, pageW - margin, y, { align: "right" });
+  doc.setTextColor(0);
+
+  // Payment breakdown (each mode + amount)
+  if (bill.payments.length > 0) {
+    y += 6;
+    ensureSpace(14 + bill.payments.length * 7);
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin },
+      tableWidth: 110,
+      head: [["Payment", "Amount", "Note"]],
+      body: bill.payments.map((p) => [p.mode, money(p.amount), p.note ?? ""]),
+      headStyles: { fillColor: [107, 114, 128], textColor: 255 },
+      styles: { fontSize: 9, cellPadding: 1.8 },
+      columnStyles: { 1: { halign: "right", cellWidth: 30 } },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+  }
 
   // Public order-tracking link
   const link = trackingUrl(bill.trackingToken);
-  y += 12;
+  y += 10;
+  ensureSpace(14);
   doc.setFontSize(10);
   doc.setTextColor(90);
   doc.text("Track your order status online:", margin, y);
@@ -126,12 +173,15 @@ export async function buildBillPdf(bill: Bill, shop: ShopInfo) {
   doc.textWithLink(link, margin, y, { url: link });
   doc.setTextColor(0);
 
-  // Footer
-  doc.setDrawColor(180);
-  doc.line(margin, 270, pageW - margin, 270);
-  doc.setFontSize(11);
-  doc.setTextColor(110);
-  doc.text("Thank you for your visit", pageW / 2, 277, { align: "center" });
+  // Footer on every page
+  for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+    doc.setPage(i);
+    doc.setDrawColor(180);
+    doc.line(margin, 270, pageW - margin, 270);
+    doc.setFontSize(11);
+    doc.setTextColor(110);
+    doc.text("Thank you for your visit", pageW / 2, 277, { align: "center" });
+  }
 
   return doc;
 }

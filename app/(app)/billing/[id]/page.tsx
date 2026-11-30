@@ -10,8 +10,9 @@ import { whatsappShareUrl } from "@/lib/whatsapp";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
 import { canSeeFinance } from "@/lib/roles";
-import type { Bill, DeliveryRequest } from "@/lib/types";
-import { EmptyState, ModeBadge, PageHeader, Spinner } from "@/components/ui";
+import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
+import { readPayments, round2 } from "@/lib/payments";
+import { EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop, useUser } from "@/components/SessionContext";
 
@@ -31,6 +32,8 @@ function BillView() {
   const [bill, setBill] = useState<Bill | null>(null);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [paying, setPaying] = useState(false); // "record additional payment" dialog
+  const [payForm, setPayForm] = useState<{ mode: PaymentMode; amount: string; note: string }>({ mode: "Cash", amount: "", note: "" });
 
   useEffect(() => {
     api<Bill>(`/api/bills/${id}`).then(setBill).catch(() => setMissing(true));
@@ -73,6 +76,34 @@ function BillView() {
     }
   }
 
+  function openPayDialog() {
+    if (!bill) return;
+    setPayForm({ mode: "Cash", amount: String(round2(bill.amountDue)), note: "" });
+    setPaying(true);
+  }
+
+  async function recordPayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!bill) return;
+    const amount = Number(payForm.amount);
+    if (!(amount > 0)) return toast.error("Enter an amount greater than 0");
+    if (amount > bill.amountDue + 0.004) return toast.error(`Amount is more than the due amount (${formatMoney(bill.amountDue)})`);
+    setBusy(true);
+    try {
+      const updated = await api<Bill>(`/api/bills/${bill.id}/payments`, {
+        method: "POST",
+        json: { mode: payForm.mode, amount, note: payForm.note },
+      });
+      setBill(updated);
+      setPaying(false);
+      toast.success(updated.amountDue > 0 ? "Payment recorded" : "Payment recorded — bill is fully paid");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function copyLink() {
     if (!bill) return;
     try {
@@ -90,12 +121,16 @@ function BillView() {
       </div>
     );
   if (!bill) return <Spinner />;
+  const payments = readPayments(bill.payments);
 
   return (
     <>
       <PageHeader title={`Bill ${bill.billNo}`}>
         <Link href="/billing" className="btn-secondary">← Back</Link>
         <button className="btn-primary" onClick={pdf}>🖨️ Print PDF</button>
+        <a href={`/receipt/${bill.id}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+          🧾 Print Receipt
+        </a>
         <a
           href={whatsappShareUrl(bill, shop)}
           target="_blank"
@@ -185,6 +220,10 @@ function BillView() {
 
       <div className="card print-area p-4 sm:p-6">
         <div className="mb-4 hidden text-center print:block">
+          {shop.logo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={shop.logo} alt="" className="mx-auto mb-1 max-h-16 object-contain" />
+          )}
           <h2 className="text-2xl font-bold">{shop.shopName}</h2>
           {shop.address && <p className="text-sm text-gray-600">{shop.address}</p>}
           {shop.phone && <p className="text-sm text-gray-600">Phone: {shop.phone}</p>}
@@ -260,18 +299,125 @@ function BillView() {
           </tbody>
         </table>
 
+        {/* Totals + payment summary (also part of the printed page) */}
         <div className="mt-4 flex flex-col items-end gap-1">
           <p className="text-2xl font-bold text-indigo-700">
             <span className="mr-2 text-sm font-medium text-gray-500">Grand Total</span>
             {formatMoney(bill.total)}
           </p>
-          <p className="text-sm text-gray-600">
-            Payment: <ModeBadge mode={bill.paymentMode} />
-          </p>
         </div>
+
+        <section className="mt-5 rounded-lg border border-gray-200 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-gray-800">Payment</h2>
+            <PaymentStatusBadge status={bill.paymentStatus} />
+          </div>
+          <dl className="grid grid-cols-3 gap-2 text-center sm:text-left">
+            <div>
+              <dt className="text-xs text-gray-500">Bill Total</dt>
+              <dd className="font-semibold text-gray-900">{formatMoney(bill.total)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-gray-500">Amount Paid</dt>
+              <dd className="font-semibold text-green-700">{formatMoney(bill.amountPaid)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-gray-500">Amount Due</dt>
+              <dd className={`font-semibold ${bill.amountDue > 0 ? "text-red-600" : "text-gray-900"}`}>{formatMoney(bill.amountDue)}</dd>
+            </div>
+          </dl>
+          {bill.amountDue > 0 && bill.dueDate && (
+            <p className="mt-2 text-sm text-gray-700">
+              Due date: <b>{formatDate(bill.dueDate)}</b>
+            </p>
+          )}
+
+          {payments.length > 0 ? (
+            <table className="mt-3 w-full text-sm">
+              <thead>
+                <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
+                  <th className="py-1.5 pr-2 font-semibold">Mode</th>
+                  <th className="py-1.5 pr-2 text-right font-semibold">Amount</th>
+                  <th className="py-1.5 font-semibold">Note</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {payments.map((p, i) => (
+                  <tr key={i}>
+                    <td className="py-1.5 pr-2">{p.mode}</td>
+                    <td className="py-1.5 pr-2 text-right font-medium">{formatMoney(p.amount)}</td>
+                    <td className="py-1.5 text-gray-600">
+                      {p.note || <span className="text-gray-300">—</span>}
+                      {p.paidAt && <span className="block text-xs text-gray-400">{formatDateTime(p.paidAt)}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="mt-3 text-sm text-gray-500">No payment received yet.</p>
+          )}
+
+          {bill.amountDue > 0 && (
+            <button type="button" className="btn-primary no-print mt-4 w-full sm:w-auto" onClick={openPayDialog}>
+              + Record Additional Payment
+            </button>
+          )}
+        </section>
 
         <p className="mt-6 hidden text-center text-sm text-gray-500 print:block">Thank you for your visit</p>
       </div>
+
+      {paying && (
+        <Modal title="Record Additional Payment" onClose={() => setPaying(false)}>
+          <form onSubmit={recordPayment} className="space-y-3">
+            <p className="text-sm text-gray-600">
+              Amount due: <b className="text-red-600">{formatMoney(bill.amountDue)}</b>
+            </p>
+            <div>
+              <p className="label">Payment mode</p>
+              <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Payment mode">
+                {PAYMENT_MODES.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={payForm.mode === m}
+                    onClick={() => setPayForm({ ...payForm, mode: m })}
+                    className={`min-h-[44px] rounded-lg border text-sm font-medium ${
+                      payForm.mode === m ? "border-indigo-600 bg-indigo-600 text-white" : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="label" htmlFor="pay-amount">Amount</label>
+              <input
+                id="pay-amount"
+                className="input"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                value={payForm.amount}
+                onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="pay-note">Note <span className="font-normal text-gray-500">(optional)</span></label>
+              <input id="pay-note" className="input" value={payForm.note} maxLength={200} onChange={(e) => setPayForm({ ...payForm, note: e.target.value })} placeholder="e.g. UPI ref: 123456" />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" className="btn-secondary" onClick={() => setPaying(false)}>Cancel</button>
+              <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving…" : "Save payment"}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

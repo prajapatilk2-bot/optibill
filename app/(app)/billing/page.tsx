@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api, qs } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { PAYMENT_MODES, type Bill } from "@/lib/types";
+import { PAYMENT_STATUSES, PAYMENT_STATUS_LABELS } from "@/lib/payments";
 import BillList from "@/components/BillList";
 import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -16,12 +17,13 @@ export default function BillingListPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [paymentMode, setPaymentMode] = useState("");
+  const [paymentStatus, setPaymentStatus] = useState("");
 
   useEffect(() => {
     let cancelled = false;
     const t = setTimeout(async () => {
       try {
-        const data = await api<Bill[]>(`/api/bills${qs({ search, from, to, paymentMode })}`);
+        const data = await api<Bill[]>(`/api/bills${qs({ search, from, to, paymentMode, paymentStatus })}`);
         if (!cancelled) setBills(data);
       } catch (e) {
         if (!cancelled) {
@@ -34,10 +36,11 @@ export default function BillingListPage() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [search, from, to, paymentMode, toast]);
+  }, [search, from, to, paymentMode, paymentStatus, toast]);
 
-  const filtered = !!(search || from || to || paymentMode);
+  const filtered = !!(search || from || to || paymentMode || paymentStatus);
   const sum = (bills ?? []).reduce((s, b) => s + b.total, 0);
+  const due = (bills ?? []).reduce((s, b) => s + b.amountDue, 0);
 
   return (
     <>
@@ -48,6 +51,22 @@ export default function BillingListPage() {
       <div className="card mb-4 grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="sm:col-span-2 lg:col-span-4">
           <SearchInput value={search} onChange={setSearch} placeholder="Bill no, customer name or mobile" />
+        </div>
+        <div className="sm:col-span-2 lg:col-span-4">
+          <div className="grid grid-cols-4 gap-1 rounded-lg bg-gray-200 p-1" role="radiogroup" aria-label="Payment status">
+            {[["", "All"], ...PAYMENT_STATUSES.map((st) => [st, PAYMENT_STATUS_LABELS[st]])].map(([value, label]) => (
+              <button
+                key={value || "all"}
+                type="button"
+                role="radio"
+                aria-checked={paymentStatus === value}
+                onClick={() => setPaymentStatus(value)}
+                className={`min-h-[40px] rounded-md text-sm font-medium ${paymentStatus === value ? "bg-white text-indigo-700 shadow" : "text-gray-600"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
         <div>
           <label className="label" htmlFor="f-from">From</label>
@@ -75,6 +94,7 @@ export default function BillingListPage() {
                 setFrom("");
                 setTo("");
                 setPaymentMode("");
+                setPaymentStatus("");
               }}
             >
               Clear filters
@@ -98,6 +118,7 @@ export default function BillingListPage() {
         <>
           <p className="mb-2 text-sm text-gray-600">
             {bills.length} bill{bills.length === 1 ? "" : "s"} · {formatMoney(sum)}
+            {due > 0 && <span className="font-semibold text-red-600"> · {formatMoney(due)} due</span>}
           </p>
           <BillList bills={bills} />
         </>

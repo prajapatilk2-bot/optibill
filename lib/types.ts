@@ -37,7 +37,12 @@ export interface Bill {
   customerName: string | null;
   customerMobile: string | null;
   total: number;
-  paymentMode: string;
+  primaryPaymentMode: string | null;
+  amountPaid: number;
+  amountDue: number;
+  paymentStatus: string;
+  payments: import("@/lib/payments").PaymentEntry[];
+  dueDate: string | null;
   items?: BillItem[];
   trackingToken: string;
   orderStatus: string;

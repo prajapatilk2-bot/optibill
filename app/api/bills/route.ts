@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, str, round2, HttpError } from "@/lib/http";
 import { dateRangeFilter, nextBillNo, PAYMENT_MODE_LIST } from "@/lib/bills";
+import { parseDueDate, parseNewBillPayments } from "@/lib/billPayments";
+import { isPaymentStatus, summarizePayments } from "@/lib/payments";
 import { normalizeMobile } from "@/lib/customers";
 import { isScoped, requireUser, scopeFilter } from "@/lib/session";
 import { newTrackingToken } from "@/lib/tracking";
@@ -14,11 +16,14 @@ export const GET = handle(async (req: NextRequest) => {
   const sp = req.nextUrl.searchParams;
   const search = sp.get("search")?.trim();
   const paymentMode = sp.get("paymentMode")?.trim();
+  const paymentStatus = sp.get("paymentStatus")?.trim();
 
   const where: Prisma.BillWhereInput = { ...scopeFilter(user) };
   const date = dateRangeFilter(sp.get("from"), sp.get("to"));
   if (date) where.date = date;
-  if (paymentMode && PAYMENT_MODE_LIST.includes(paymentMode)) where.paymentMode = paymentMode;
+  // Any bill that received a payment in this mode (split payments count under each mode used)
+  if (paymentMode && PAYMENT_MODE_LIST.includes(paymentMode)) where.payments = { array_contains: [{ mode: paymentMode }] };
+  if (isPaymentStatus(paymentStatus)) where.paymentStatus = paymentStatus;
   if (search) {
     where.OR = [
       { billNo: { contains: search, mode: "insensitive" } },
@@ -39,9 +44,6 @@ export const GET = handle(async (req: NextRequest) => {
 export const POST = handle(async (req: Request) => {
   const user = await requireUser();
   const body = await readJson(req);
-
-  const paymentMode = typeof body.paymentMode === "string" ? body.paymentMode : "";
-  if (!PAYMENT_MODE_LIST.includes(paymentMode)) throw new HttpError(400, "Select a payment mode");
 
   const rawItems = Array.isArray(body.items) ? body.items : [];
   if (rawItems.length === 0) throw new HttpError(400, "Add at least one item");
@@ -73,6 +75,11 @@ export const POST = handle(async (req: Request) => {
   });
   const total = round2(items.reduce((s, it) => s + it.total, 0));
 
+  // Payments: zero or more entries (cash + UPI …). Anything not paid is "due".
+  const payments = parseNewBillPayments(body, total);
+  const paySummary = summarizePayments(total, payments);
+  const dueDate = paySummary.amountDue > 0 ? parseDueDate(body.dueDate) : null;
+
   // Customer: linked saved customer, or manually typed name / mobile.
   let customerId: number | null = null;
   let customerName = str(body.customerName);
@@ -103,7 +110,12 @@ export const POST = handle(async (req: Request) => {
             customerName,
             customerMobile,
             total,
-            paymentMode,
+            primaryPaymentMode: paySummary.primaryPaymentMode,
+            amountPaid: paySummary.amountPaid,
+            amountDue: paySummary.amountDue,
+            paymentStatus: paySummary.paymentStatus,
+            payments: payments as unknown as Prisma.InputJsonValue,
+            dueDate,
             subStoreId,
             trackingToken: newTrackingToken(),
             items: { create: items },

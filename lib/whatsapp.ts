@@ -1,6 +1,7 @@
 import type { Bill, ShopInfo } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
+import type { PaymentEntry } from "@/lib/payments";
 
 // Country code added to 10-digit local numbers (India by default).
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
@@ -25,6 +26,15 @@ export function whatsappNumber(mobile: string | null | undefined): string | null
   return digits;
 }
 
+/** "UPI", "Cash ₹2,000, UPI ₹1,500" or "Not paid yet" */
+function paymentLine(payments: PaymentEntry[]): string {
+  const byMode = new Map<string, number>();
+  for (const p of payments) byMode.set(p.mode, (byMode.get(p.mode) ?? 0) + p.amount);
+  if (byMode.size === 0) return "Not paid yet";
+  if (byMode.size === 1) return [...byMode.keys()][0];
+  return [...byMode].map(([mode, amount]) => `${mode} ${rupees(amount)}`).join(", ");
+}
+
 /** The bill as WhatsApp-formatted text (*bold* markers are rendered by WhatsApp). */
 export function buildWhatsAppMessage(bill: Bill, shop: ShopInfo): string {
   const items = (bill.items ?? []).map((it) => {
@@ -42,7 +52,10 @@ export function buildWhatsAppMessage(bill: Bill, shop: ShopInfo): string {
     ...items,
     "",
     `*Total: ${rupees(bill.total)}*`,
-    `Payment: ${bill.paymentMode}`,
+    `Amount Paid: ${rupees(bill.amountPaid)}`,
+    ...(bill.amountDue > 0 ? [`*Amount Due: ${rupees(bill.amountDue)}*`] : []),
+    ...(bill.amountDue > 0 && bill.dueDate ? [`Due by: ${formatDate(bill.dueDate)}`] : []),
+    `Payment: ${paymentLine(bill.payments)}`,
     "",
     "Thank you for your visit! 🙏",
     "",
