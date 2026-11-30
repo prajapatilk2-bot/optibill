@@ -74,6 +74,11 @@ model ShopSettings {
   upiId                  String?
   upiName                String?
   upiQrEnabled           Boolean  @default(false)
+  // Second UPI slot + the shop's own QR images (data URLs, JPG/PNG up to 300 KB). Slot 1 = upiId / upiName / upiQr1Base64.
+  upiId2                 String?
+  upiName2               String?
+  upiQr1Base64           String?  @db.Text
+  upiQr2Base64           String?  @db.Text
   // WhatsApp (optional): the cloud server (see /whatsapp-bridge) that sends messages from the shop's own number
   whatsappServerUrl      String? // e.g. https://optibill-whatsapp.onrender.com
   whatsappApiKey         String? // the server's MASTER_API_KEY, stored ENCRYPTED, never sent back to the browser

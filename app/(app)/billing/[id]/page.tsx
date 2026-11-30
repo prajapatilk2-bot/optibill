@@ -15,7 +15,7 @@ import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
 import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
 import { resolveBranding } from "@/lib/branding";
-import { upiConfigured, upiLink, upiQrAmount } from "@/lib/upi";
+import CollectPayment from "@/components/CollectPayment";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import SendWhatsAppModal from "@/components/SendWhatsAppModal";
@@ -40,7 +40,6 @@ function BillView() {
   const [bill, setBill] = useState<Bill | null>(null);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [sendingWa, setSendingWa] = useState(false); // "📱 Send WhatsApp" dialog
   const [paying, setPaying] = useState(false); // "record additional payment" dialog
   const [payForm, setPayForm] = useState<{ mode: PaymentMode; amount: string; note: string }>({ mode: "Cash", amount: "", note: "" });
@@ -59,23 +58,6 @@ function BillView() {
       toast.error("Could not generate the PDF");
     }
   }
-
-  // UPI QR for the amount to collect (free: it just encodes a upi:// link)
-  const qrKey = bill && shop.upiId && shop.upiQrEnabled ? upiQrAmount({ amountDue: bill.amountDue, payments: readPayments(bill.payments) }) : 0;
-  useEffect(() => {
-    if (!bill || !qrKey || !shop.upiId) {
-      setQrDataUrl(null);
-      return;
-    }
-    let cancelled = false;
-    import("qrcode").then(async (QR) => {
-      const url = await (QR.default ?? QR).toDataURL(upiLink({ upiId: shop.upiId!, upiName: shop.upiName, amount: qrKey, billNo: bill.billNo }), { margin: 1, width: 352 });
-      if (!cancelled) setQrDataUrl(url);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [bill, qrKey, shop.upiId, shop.upiName]);
 
   async function deleteBill() {
     if (!bill) return;
@@ -168,9 +150,6 @@ function BillView() {
   const gst = gstBreakdown(bill.items ?? [], bill.total); // GST is inclusive: already inside the prices
   // A branch bill is branded with that branch's logo, name, address, phone and GST
   const brand = resolveBranding(shop, bill.subStore);
-  const qrAmount = upiQrAmount({ amountDue: bill.amountDue, payments });
-  const showQr = upiConfigured(shop) && !!shop.upiId && qrAmount > 0;
-  const upiUrl = showQr ? upiLink({ upiId: shop.upiId!, upiName: shop.upiName, amount: qrAmount, billNo: bill.billNo }) : null;
 
   return (
     <>
@@ -531,15 +510,10 @@ function BillView() {
             <p className="mt-3 text-sm text-gray-500">No payment received yet.</p>
           )}
 
-          {showQr && qrDataUrl && upiUrl && (
-            <div className="mt-4 flex flex-col items-center gap-1 rounded-lg border border-indigo-100 bg-indigo-50/50 p-4 text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrDataUrl} alt="UPI QR code" width={176} height={176} className="rounded-md bg-white p-1" />
-              <p className="text-lg font-bold text-gray-900">Scan to pay {formatMoney(qrAmount)}</p>
-              <p className="text-xs text-gray-500">UPI: {shop.upiId}</p>
-              <a href={upiUrl} className="no-print text-sm font-medium text-indigo-600 underline">Or click here to pay on your phone</a>
-            </div>
-          )}
+          {/* "Scan to Pay": the shop's QR image(s) / UPI ID(s), when "Show UPI on bills" is on */}
+          <div className="mt-4">
+            <CollectPayment shop={shop} amountDue={bill.amountDue} billNo={bill.billNo} />
+          </div>
 
           {bill.amountDue > 0 && (
             <button type="button" className="btn-primary no-print mt-4 w-full sm:w-auto" onClick={openPayDialog}>

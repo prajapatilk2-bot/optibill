@@ -4,7 +4,7 @@ import { trackingUrl } from "@/lib/trackingUrl";
 import { PAYMENT_STATUS_LABELS, paidLabel, type PaymentStatus } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
 import { resolveBranding } from "@/lib/branding";
-import { upiConfigured, upiLink, upiQrAmount } from "@/lib/upi";
+import { imageFormat, upiConfigured, upiLink, upiQrAmount, upiShown, upiSlots } from "@/lib/upi";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
 
 /** What the PDF needs from a bill (the public tracking page supplies exactly this, without private fields). */
@@ -296,9 +296,51 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
     y = lastTableY();
   }
 
-  // ---------- UPI QR: scan to pay the balance (or the UPI amount) — free, no gateway
+  // ---------- UPI: the shop's own QR image(s) — "Scan to Pay", 35 × 35 mm each, side by side
+  const uploaded = upiShown(shop) ? upiSlots(shop).filter((s) => s.qr) : [];
+  if (uploaded.length > 0) {
+    try {
+      const SIZE = 35;
+      const GAP = 24;
+      const pageW = doc.internal.pageSize.getWidth();
+      const rowW = uploaded.length * SIZE + (uploaded.length - 1) * GAP;
+      y += 8;
+      ensureSpace(SIZE + 26);
+      const headingY = y;
+      y += 3;
+      let drawn = 0;
+      for (const [i, s] of uploaded.entries()) {
+        const x = (pageW - rowW) / 2 + i * (SIZE + GAP);
+        try {
+          doc.addImage(s.qr!, imageFormat(s.qr!), x, y, SIZE, SIZE);
+        } catch {
+          continue; // this image can't be embedded: skip it, the bill still prints
+        }
+        drawn++;
+        doc.setFont(F, "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(30, 30, 30);
+        if (s.name) doc.text(s.name, x + SIZE / 2, y + SIZE + 5, { align: "center", maxWidth: SIZE + GAP - 2 });
+        doc.setFont(F, "normal");
+        doc.setFontSize(8);
+        doc.setTextColor(...GRAY);
+        if (s.id) doc.text(s.id, x + SIZE / 2, y + SIZE + (s.name ? 9.5 : 5), { align: "center", maxWidth: SIZE + GAP - 2 });
+      }
+      if (drawn > 0) {
+        doc.setFont(F, "bold");
+        doc.setFontSize(11);
+        doc.setTextColor(30, 30, 30);
+        doc.text("Scan to Pay", pageW / 2, headingY, { align: "center" }); // only when at least one image made it in
+        y += SIZE + 11;
+      }
+    } catch {
+      /* the bill still prints without the QR */
+    }
+  }
+
+  // ---------- UPI QR generated for the amount: scan to pay the balance (or the UPI amount) — only when no QR image was uploaded
   const qrAmount = upiQrAmount({ amountDue: bill.amountDue, payments: bill.payments });
-  if (upiConfigured(shop) && shop.upiId && qrAmount > 0) {
+  if (uploaded.length === 0 && upiConfigured(shop) && shop.upiId && qrAmount > 0) {
     try {
       const QR = await import("qrcode");
       const dataUrl = await (QR.default ?? QR).toDataURL(upiLink({ upiId: shop.upiId, upiName: shop.upiName, amount: qrAmount, billNo: bill.billNo }), {

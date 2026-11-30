@@ -1,11 +1,11 @@
 /** UPI deep link used for the QR code: upi://pay?pa=…&pn=…&am=…&tn=Bill%20… (free, no payment gateway needed). */
-export function upiLink(o: { upiId: string; upiName?: string | null; amount: number; billNo: string }): string {
+export function upiLink(o: { upiId: string; upiName?: string | null; amount: number; billNo?: string }): string {
   const params = [
     `pa=${encodeURIComponent(o.upiId)}`,
     `pn=${encodeURIComponent(o.upiName || o.upiId)}`,
     `am=${o.amount.toFixed(2)}`,
     "cu=INR",
-    `tn=${encodeURIComponent(`Bill ${o.billNo}`)}`,
+    ...(o.billNo ? [`tn=${encodeURIComponent(`Bill ${o.billNo}`)}`] : []),
   ];
   return `upi://pay?${params.join("&")}`;
 }
@@ -19,3 +19,27 @@ export function upiQrAmount(bill: { amountDue: number; payments: { mode: string;
 }
 
 export const upiConfigured = (shop: { upiId: string | null; upiQrEnabled: boolean }) => !!shop.upiId && shop.upiQrEnabled;
+
+export interface UpiSlot {
+  slot: 1 | 2;
+  id: string | null;
+  name: string | null;
+  qr: string | null; // the shop's own QR image (data URL)
+}
+
+type UpiShop = { upiId: string | null; upiName: string | null; upiId2?: string | null; upiName2?: string | null; upiQr1?: string | null; upiQr2?: string | null; upiQrEnabled: boolean };
+
+/** The UPI slots that have something in them (a UPI ID and/or an uploaded QR image). */
+export function upiSlots(shop: UpiShop): UpiSlot[] {
+  const all: UpiSlot[] = [
+    { slot: 1, id: shop.upiId, name: shop.upiName, qr: shop.upiQr1 ?? null },
+    { slot: 2, id: shop.upiId2 ?? null, name: shop.upiName2 ?? null, qr: shop.upiQr2 ?? null },
+  ];
+  return all.filter((s) => s.id || s.qr);
+}
+
+/** "Show UPI on bills" is on and at least one UPI slot is filled in. */
+export const upiShown = (shop: UpiShop) => shop.upiQrEnabled && upiSlots(shop).length > 0;
+
+/** "data:image/png;base64,…" -> the format jsPDF's addImage wants */
+export const imageFormat = (dataUrl: string): "PNG" | "JPEG" => (/^data:image\/png/i.test(dataUrl) ? "PNG" : "JPEG");

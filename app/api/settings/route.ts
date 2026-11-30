@@ -3,7 +3,7 @@ import { handle, ok, readJson, requiredStr, round2, HttpError } from "@/lib/http
 import { requireUser } from "@/lib/session";
 import { getShop } from "@/lib/shop";
 import { optionalText } from "@/lib/users";
-import { MAX_FAVICON_CHARS, MAX_LOGO_CHARS, parseImageDataUrl } from "@/lib/imageInput";
+import { MAX_FAVICON_CHARS, MAX_LOGO_CHARS, MAX_UPI_QR_CHARS, parseImageDataUrl } from "@/lib/imageInput";
 import { isValidUpiId } from "@/lib/upi";
 import { readSlabs, type GstSlab } from "@/lib/gst";
 
@@ -19,6 +19,12 @@ const num = (v: unknown, label: string) => {
   if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new HttpError(400, `${label} must be a number, 0 or more`);
   return round2(n);
 };
+
+/** A QR image the shop uploaded: JPG or PNG, up to 300 KB (null = remove it). */
+function parseUpiQr(v: unknown, label: string) {
+  if (typeof v === "string" && v !== "" && !/^data:image\/(png|jpeg);base64,/.test(v)) throw new HttpError(400, `${label} must be a JPG or PNG image`);
+  return parseImageDataUrl(v, label, MAX_UPI_QR_CHARS);
+}
 
 const GST_KEYS = ["gstEnabled", "gstSlabs", "defaultGstRate"];
 
@@ -67,6 +73,14 @@ export const PUT = handle(async (req: Request) => {
     data.upiId = id;
   }
   if ("upiName" in body) data.upiName = optionalText(body.upiName, 60, "UPI name");
+  if ("upiId2" in body) {
+    const id = optionalText(body.upiId2, 80, "Second UPI ID");
+    if (id && !isValidUpiId(id)) throw new HttpError(400, "Enter a valid second UPI ID, like shopname@upi");
+    data.upiId2 = id;
+  }
+  if ("upiName2" in body) data.upiName2 = optionalText(body.upiName2, 60, "Second UPI name");
+  if ("upiQr1Base64" in body) data.upiQr1Base64 = parseUpiQr(body.upiQr1Base64, "QR image 1");
+  if ("upiQr2Base64" in body) data.upiQr2Base64 = parseUpiQr(body.upiQr2Base64, "QR image 2");
   if ("upiQrEnabled" in body) data.upiQrEnabled = body.upiQrEnabled === true;
   if ("deliveryEnabled" in body) data.deliveryEnabled = body.deliveryEnabled === true;
   if ("deliveryPerKm" in body) data.deliveryPerKm = num(body.deliveryPerKm, "Per-km charge");
@@ -89,10 +103,13 @@ export const PUT = handle(async (req: Request) => {
     data.defaultGstRate = def;
   }
 
-  // A QR code needs somewhere to send the money.
+  // Showing UPI on bills needs at least one UPI ID or QR image to show.
   if (data.upiQrEnabled === true) {
-    const current = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiId: true } });
-    if (!("upiId" in data ? data.upiId : current?.upiId)) throw new HttpError(400, "Enter your UPI ID before turning the QR code on");
+    const c = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiId: true, upiId2: true, upiQr1Base64: true, upiQr2Base64: true } });
+    const has = (k: "upiId" | "upiId2" | "upiQr1Base64" | "upiQr2Base64") => !!(k in data ? data[k] : c?.[k]);
+    if (!has("upiId") && !has("upiId2") && !has("upiQr1Base64") && !has("upiQr2Base64")) {
+      throw new HttpError(400, "Enter a UPI ID or upload a QR image before showing UPI on bills");
+    }
   }
   await prisma.shopSettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
   return ok(await getShop());

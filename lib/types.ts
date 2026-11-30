@@ -152,7 +152,11 @@ export interface ShopInfo {
   favicon: string | null; // base64 data URL (browser tab icon)
   upiId: string | null;
   upiName: string | null;
-  upiQrEnabled: boolean;
+  upiQrEnabled: boolean; // "Show UPI on bills"
+  upiId2: string | null; // second UPI slot (optional)
+  upiName2: string | null;
+  upiQr1: string | null; // the shop's own QR image for slot 1 (data URL)
+  upiQr2: string | null;
   gstEnabled: boolean;
   gstSlabs: import("@/lib/gst").GstSlab[];
   defaultGstRate: number | null;

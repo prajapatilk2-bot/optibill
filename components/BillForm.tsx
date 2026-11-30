@@ -14,6 +14,7 @@ import { amountFromPercent, percentFromAmount } from "@/lib/discount";
 import { categoryOptionLabel, stockFor, stockState, subCategoryOptionLabel } from "@/lib/stock";
 import { gstBreakdown, halfRate } from "@/lib/gst";
 import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/components/BillCustomer";
+import CollectPayment from "@/components/CollectPayment";
 import { Modal, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop } from "@/components/SessionContext";
@@ -766,6 +767,13 @@ export default function BillForm({ bill }: { bill?: Bill }) {
           </div>
         )}
       </section>
+
+      {/* ---------------- Collect payment: the shop's UPI QR(s) to show the customer ---------------- */}
+      {total > 0 && (
+        <div className="mb-3">
+          <CollectPayment shop={shop} amountDue={pay.amountDue} billNo={bill?.billNo} note="Show this to customer to collect payment" />
+        </div>
+      )}
 
       {/* ---------------- Save buttons: sticky above the tab bar on phones ---------------- */}
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-gray-200 bg-white/95 p-2 backdrop-blur md:static md:z-auto md:border-0 md:bg-transparent md:p-0">

@@ -75,9 +75,11 @@ npm run dev              # http://localhost:3000
 - **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
   Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
   branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
-- **UPI QR** (Settings → Payments): enter your UPI ID and switch it on. Bills with a balance due (or a UPI payment) show a QR
-  for the amount on the bill page, in the PDF and on the customer's tracking page ("Pay Now"). Free — no gateway; mark the bill
-  as paid when the money arrives.
+- **UPI QR** (Settings → Payments): up to two UPI slots, each with a UPI ID, a name and your own QR image (JPG/PNG, max 300 KB).
+  Switch on *Show UPI on bills* and a **Scan to Pay** card (QR images side by side, name and ID under each, "Amount Due" when
+  there is a balance) appears on the bill page and the new-bill page ("Show this to customer to collect payment"), and in the
+  PDF (35 mm QRs). A slot with a UPI ID but no image gets a QR generated for the amount due instead. The customer's tracking
+  page still shows its "Pay Now" QR for slot 1. Free — no gateway; mark the bill as paid when the money arrives.
 - **Password reset**: Super Admins and Managers have an email; *Forgot Password?* on the login page emails a single-use link
   (valid 1 hour; only a hash of the token is stored). Staff accounts have no email: a Super Admin resets their password in
   Settings → Users → Edit → *Reset Password*. A new password signs that user out everywhere.
