@@ -22,6 +22,7 @@ Environment variables to set in Vercel:
 | `SMTP_FROM` | sender shown on the email, e.g. `Vision Eye Plus <yourshop@gmail.com>` |
 | `ADMIN_EMAIL` | *(optional)* email for the first login, so "Forgot password?" works for it from day one |
 | `NEXT_PUBLIC_APP_URL` | the app's public address, e.g. `https://your-app.vercel.app` (no trailing slash) — used in tracking links. Set it **before** deploying (it is baked in at build time); if it's missing the current site address is used |
+| `WHATSAPP_SERVER_URL`, `WHATSAPP_API_KEY` | *(optional)* your WhatsApp server (see `whatsapp-bridge/`) and its `MASTER_API_KEY`. Easier: leave them out and fill them in under **Settings → WhatsApp** (the saved values win) |
 
 Every deploy runs `prisma generate`, `prisma migrate deploy`, `next build` and then the (safe to repeat)
 seed, which creates the 6 default categories and the login if they don't exist yet (`vercel.json`).
@@ -100,5 +101,16 @@ npm run dev              # http://localhost:3000
 - Bills keep a snapshot of customer name/mobile and category names, so history survives later edits/deletes.
 - The seed never overwrites an existing login. Passwords can be reset by a Super Admin in Settings → Users.
 - The bill page has a **Share on WhatsApp** button (free `wa.me` link, no API). It pre-fills the customer's number when the bill has one; 10-digit numbers get the `91` country code (change with optional `NEXT_PUBLIC_DEFAULT_COUNTRY_CODE`).
+- **WhatsApp from your own number** (optional): deploy `whatsapp-bridge/` on Render, then open **Settings → WhatsApp**
+  (Super Admin and Manager): enter the server URL + API key + a session ID, press **Save**, then **Start WhatsApp** and scan
+  the QR code (WhatsApp → ⋮ → Linked Devices → Link a Device). You can then
+  - turn on **auto-send** of a message when a bill is created and/or when its order status changes (customers with a mobile
+    number only; sending happens after the bill is saved, so a slow or offline server never blocks billing),
+  - press **📱 Send WhatsApp** on any bill to send an editable message to the customer,
+  - press **Send Test Message** to try it on the shop's own number.
+
+  The API key is stored encrypted and is never sent back to the browser. For safety the server address must be a public
+  `https://` address (local addresses are refused in production). Redeploy the Render server once so it can show the
+  connected phone number.
 - Extra API beyond the spec: `GET /api/reports?from=&to=`.
 - PDFs are generated in the browser (`lib/pdf.ts`). jsPDF's built-in fonts have no ₹ glyph, so a small subset of DejaVu Sans is embedded (`lib/pdfFont.ts`) and the PDF shows ₹ like the rest of the app.

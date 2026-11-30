@@ -10,7 +10,7 @@ import { billHasGst, gstBreakdown } from "@/lib/gst";
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
 
 /** Whole rupees without decimals (₹2,500), with paise only when needed (₹2,500.50). */
-function rupees(n: number): string {
+export function rupees(n: number): string {
   const whole = Number.isInteger(n);
   return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
 }

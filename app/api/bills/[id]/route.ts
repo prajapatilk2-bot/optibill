@@ -3,6 +3,8 @@ import { handle, ok, parseId, readJson, HttpError } from "@/lib/http";
 import { requireUser, scopeFilter } from "@/lib/session";
 import { isOrderStatus } from "@/lib/orderStatus";
 import { billInclude } from "@/lib/bills";
+import { waitUntil } from "@vercel/functions";
+import { appBaseUrl, notifyStatusChange } from "@/lib/whatsappNotify";
 
 export const dynamic = "force-dynamic";
 
@@ -27,5 +29,6 @@ export const PATCH = handle(async (req: Request, { params }: { params: { id: str
     data: existing.orderStatus === orderStatus ? {} : { orderStatus, statusUpdatedAt: new Date() },
     include: billInclude,
   });
+  if (existing.orderStatus !== orderStatus) waitUntil(notifyStatusChange(id, appBaseUrl(req)));
   return ok(bill);
 });

@@ -131,7 +131,12 @@ app.get("/sessions/:sessionId/status", async (req, res) => {
   if (!isValidSessionId(sessionId)) return res.status(400).json({ error: "Invalid sessionId" });
   try {
     const session = await whatsapp.getSessionById(sessionId);
-    if (session && session.status === "connected") return res.json({ connected: true, sessionId });
+    if (session && session.status === "connected") {
+      // The number that is logged in ("919876543210:12@s.whatsapp.net" -> "919876543210"), so the shop can see which one.
+      const jid = session.sock && session.sock.user && session.sock.user.id;
+      const phone = typeof jid === "string" ? jid.split("@")[0].split(":")[0].replace(/\D/g, "") : "";
+      return res.json({ connected: true, sessionId, phone: phone || null });
+    }
 
     const qr = qrCodes.get(sessionId);
     if (qr) return res.json({ connected: false, qr: await qrcode.toDataURL(qr) });

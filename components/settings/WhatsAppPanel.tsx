@@ -1,0 +1,283 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/api";
+import { Spinner } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+
+type Settings = {
+  serverUrl: string;
+  hasApiKey: boolean;
+  sessionId: string;
+  sessionIdSaved: boolean;
+  suggestedSessionId: string;
+  autoSend: boolean;
+  autoSendStatus: boolean;
+  configured: boolean;
+  fromEnv: { serverUrl: boolean; apiKey: boolean };
+  shopPhone: string | null;
+};
+type Status = {
+  connected: boolean;
+  qr: string | null;
+  loading: boolean;
+  noSession: boolean;
+  phone?: string | null;
+  offline?: boolean;
+  notConfigured?: boolean;
+  error?: string;
+};
+
+const randomSuffix = () => Math.random().toString(36).slice(2, 8);
+const POLL_MS = 3000;
+
+function Switch({ checked, onChange, title, hint }: { checked: boolean; onChange: (v: boolean) => void; title: string; hint?: string }) {
+  return (
+    <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3">
+      <span>
+        <span className="block font-medium text-gray-900">{title}</span>
+        {hint && <span className="block text-xs text-gray-500">{hint}</span>}
+      </span>
+      <input type="checkbox" role="switch" className="h-6 w-11 shrink-0 cursor-pointer accent-indigo-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
+
+/** Settings → WhatsApp: connect the shop's own WhatsApp (through the cloud server), automatic messages, and a test. */
+export default function WhatsAppPanel() {
+  const toast = useToast();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [serverUrl, setServerUrl] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  const [autoSend, setAutoSend] = useState(false);
+  const [autoSendStatus, setAutoSendStatus] = useState(false);
+  const [saving, setSaving] = useState<"" | "server" | "auto">("");
+  const [busy, setBusy] = useState<"" | "start" | "disconnect" | "test">("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const fill = useCallback((s: Settings) => {
+    setSettings(s);
+    setServerUrl(s.serverUrl);
+    // New shops get a name-based id plus a short random tail: the server is shared, so an id nobody else can guess is safer.
+    setSessionId(s.sessionIdSaved ? s.sessionId : `${s.suggestedSessionId}-${randomSuffix()}`);
+    setAutoSend(s.autoSend);
+    setAutoSendStatus(s.autoSendStatus);
+  }, []);
+
+  useEffect(() => {
+    api<Settings>("/api/whatsapp")
+      .then(fill)
+      .catch((e) => toast.error((e as Error).message));
+  }, [fill, toast]);
+
+  const refreshStatus = useCallback(async () => {
+    try {
+      setStatus(await api<Status>("/api/whatsapp/status"));
+    } catch {
+      setStatus({ connected: false, qr: null, loading: false, noSession: false, offline: true });
+    }
+  }, []);
+
+  // Look at the connection when the page opens (and after the server details are saved) ...
+  const configured = settings?.configured ?? false;
+  useEffect(() => {
+    if (configured) refreshStatus();
+    else setStatus(null);
+  }, [configured, refreshStatus]);
+
+  // ... and keep checking every few seconds while waiting for the QR scan / the connection.
+  const waiting = !!status && !status.connected && !status.offline && !status.notConfigured && !status.noSession;
+  useEffect(() => {
+    if (!waiting) return;
+    timer.current = setTimeout(refreshStatus, POLL_MS);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [waiting, status, refreshStatus]);
+
+  async function saveServer(e: React.FormEvent) {
+    e.preventDefault();
+    if (!serverUrl.trim()) return toast.error("Enter your WhatsApp server address");
+    if (!apiKey.trim() && !settings?.hasApiKey) return toast.error("Enter the API key");
+    setSaving("server");
+    try {
+      const s = await api<Settings>("/api/whatsapp", { method: "PUT", json: { serverUrl, apiKey, sessionId } });
+      fill(s);
+      setApiKey("");
+      toast.success("WhatsApp server saved");
+      await refreshStatus();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving("");
+    }
+  }
+
+  async function saveAuto(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving("auto");
+    try {
+      fill(await api<Settings>("/api/whatsapp", { method: "PUT", json: { autoSend, autoSendStatus } }));
+      toast.success("Auto-send settings saved");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setSaving("");
+    }
+  }
+
+  async function start() {
+    setBusy("start");
+    try {
+      setStatus(await api<Status>("/api/whatsapp/start", { method: "POST" }));
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function disconnect() {
+    if (!window.confirm("Disconnect WhatsApp? Customers will stop getting messages until you scan the QR code again.")) return;
+    setBusy("disconnect");
+    try {
+      await api("/api/whatsapp/session", { method: "DELETE" });
+      toast.success("WhatsApp disconnected");
+      await refreshStatus();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function sendTest() {
+    setBusy("test");
+    try {
+      await api("/api/whatsapp/test", { method: "POST" });
+      toast.success("Test message sent to your shop's WhatsApp number ✅");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  if (!settings) return <Spinner />;
+
+  return (
+    <div className="space-y-4">
+      {/* 1 — server connection */}
+      <form onSubmit={saveServer} className="card space-y-4 p-4 sm:p-5">
+        <div>
+          <h2 className="font-semibold text-gray-900">1. Server connection</h2>
+          <p className="text-xs text-gray-500">
+            Messages are sent from your shop's own WhatsApp number through your OptiBill WhatsApp server (the <code>whatsapp-bridge</code> app on Render).
+          </p>
+        </div>
+        <div>
+          <label className="label" htmlFor="wa-url">WhatsApp server URL</label>
+          <input id="wa-url" className="input" type="url" inputMode="url" autoCapitalize="none" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder="https://optibill-whatsapp.onrender.com" maxLength={200} />
+          {settings.fromEnv.serverUrl && <p className="mt-1 text-xs text-gray-500">Using the address set on the server (WHATSAPP_SERVER_URL). Type one here to override it.</p>}
+        </div>
+        <div>
+          <label className="label" htmlFor="wa-key">API key</label>
+          <input
+            id="wa-key"
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            placeholder={settings.hasApiKey ? "•••••••• saved — type to replace" : "The MASTER_API_KEY you set on Render"}
+            maxLength={200}
+          />
+          {settings.fromEnv.apiKey && <p className="mt-1 text-xs text-gray-500">Using the key set on the server (WHATSAPP_API_KEY). Type one here to override it.</p>}
+          {settings.hasApiKey && !settings.fromEnv.apiKey && <p className="mt-1 text-xs text-gray-500">The saved key is stored encrypted and is never shown again.</p>}
+        </div>
+        <div>
+          <label className="label" htmlFor="wa-session">Session ID</label>
+          <input id="wa-session" className="input" autoCapitalize="none" value={sessionId} onChange={(e) => setSessionId(e.target.value)} maxLength={64} />
+          <p className="mt-1 text-xs text-gray-500">Names your shop on the server. Letters, numbers, - and _ only. Keep it hard to guess, and don't change it after scanning the QR code.</p>
+        </div>
+        <div className="flex justify-end">
+          <button type="submit" className="btn-primary" disabled={saving === "server"}>{saving === "server" ? "Saving…" : "Save"}</button>
+        </div>
+
+        {/* connection status */}
+        {settings.configured && (
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4" aria-live="polite">
+            {!status ? (
+              <Spinner className="py-2" />
+            ) : status.offline ? (
+              <div>
+                <p className="font-medium text-red-700">🔴 Server offline. Check your Render URL.</p>
+                {status.error && <p className="mt-1 text-sm text-red-600">{status.error}</p>}
+                <p className="mt-1 text-xs text-gray-500">Free Render servers sleep when unused and can take up to a minute to wake up.</p>
+                <button type="button" className="btn-secondary mt-3" onClick={refreshStatus}>Try again</button>
+              </div>
+            ) : status.connected ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-green-700">✓ WhatsApp Connected</p>
+                  {status.phone && <p className="text-sm text-gray-600">+{status.phone}</p>}
+                </div>
+                <button type="button" className="btn-danger" onClick={disconnect} disabled={busy === "disconnect"}>
+                  {busy === "disconnect" ? "Please wait…" : "Disconnect"}
+                </button>
+              </div>
+            ) : status.qr ? (
+              <div className="text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={status.qr} alt="WhatsApp QR code to scan" className="mx-auto h-56 w-56 rounded bg-white p-2" />
+                <p className="mt-3 text-sm text-gray-700">Open WhatsApp → tap ⋮ Menu → Linked Devices → Link a Device → scan this QR code</p>
+                <button type="button" className="btn-secondary mt-3" onClick={refreshStatus}>Refresh QR</button>
+              </div>
+            ) : status.loading ? (
+              <div className="flex items-center justify-center gap-3 py-2 text-gray-600" role="status">
+                <div className="h-6 w-6 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
+                Connecting…
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-gray-700">WhatsApp isn't linked yet.</p>
+                <button type="button" className="btn-primary" onClick={start} disabled={busy === "start"}>
+                  {busy === "start" ? "Starting…" : "Start WhatsApp"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </form>
+
+      {/* 2 — automatic messages */}
+      <form onSubmit={saveAuto} className="card space-y-3 p-4 sm:p-5">
+        <div>
+          <h2 className="font-semibold text-gray-900">2. Auto-send</h2>
+          <p className="text-xs text-gray-500">Only customers with a mobile number on the bill get a message. WhatsApp being offline never stops a bill from being saved.</p>
+        </div>
+        <Switch checked={autoSend} onChange={setAutoSend} title="Auto-send WhatsApp when new bill is created" />
+        <Switch checked={autoSendStatus} onChange={setAutoSendStatus} title="Auto-send WhatsApp when order status changes" />
+        <div className="flex justify-end">
+          <button type="submit" className="btn-primary" disabled={saving === "auto"}>{saving === "auto" ? "Saving…" : "Save"}</button>
+        </div>
+      </form>
+
+      {/* 3 — test */}
+      <div className="card space-y-3 p-4 sm:p-5">
+        <div>
+          <h2 className="font-semibold text-gray-900">3. Test</h2>
+          <p className="text-xs text-gray-500">
+            Sends a message to your shop's own phone number{settings.shopPhone ? ` (${settings.shopPhone})` : " — add it in Settings → Shop first"}.
+          </p>
+        </div>
+        <button type="button" className="btn-secondary" onClick={sendTest} disabled={busy === "test" || !settings.configured}>
+          {busy === "test" ? "Sending…" : "Send Test Message"}
+        </button>
+        {!settings.configured && <p className="text-xs text-gray-500">Save the server URL and API key above first.</p>}
+      </div>
+    </div>
+  );
+}

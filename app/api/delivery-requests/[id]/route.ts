@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
 import { requireUser, scopeFilter } from "@/lib/session";
+import { waitUntil } from "@vercel/functions";
+import { appBaseUrl, notifyStatusChange } from "@/lib/whatsappNotify";
 
 // Shop side: confirm or cancel a PENDING delivery request. Confirming moves the order to OUT_FOR_DELIVERY.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
@@ -20,5 +22,6 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
     }
     return tx.deliveryRequest.update({ where: { id }, data: { status, decidedAt: now } });
   });
+  if (status === "CONFIRMED") waitUntil(notifyStatusChange(request.billId, appBaseUrl(req))); // order is now Out for Delivery
   return ok(updated);
 });

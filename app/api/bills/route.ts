@@ -11,6 +11,8 @@ import { toDateStr } from "@/lib/dates";
 import { isScoped, requireUser, scopeFilter } from "@/lib/session";
 import { newTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
+import { waitUntil } from "@vercel/functions";
+import { appBaseUrl, notifyNewBill } from "@/lib/whatsappNotify";
 
 export const dynamic = "force-dynamic";
 
@@ -144,6 +146,8 @@ export const POST = handle(async (req: Request) => {
 
         return { bill, customerCreated, prescriptionId };
       });
+      // Auto-send WhatsApp (if switched on) AFTER the response, so a slow / offline WhatsApp server never delays billing.
+      waitUntil(notifyNewBill(result.bill.id, appBaseUrl(req)));
       return ok({ ...result.bill, customerCreated: result.customerCreated, prescriptionId: result.prescriptionId }, 201);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;

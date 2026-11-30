@@ -18,6 +18,7 @@ import { resolveBranding } from "@/lib/branding";
 import { upiConfigured, upiLink, upiQrAmount } from "@/lib/upi";
 import { EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import SendWhatsAppModal from "@/components/SendWhatsAppModal";
 import { useShop, useUser } from "@/components/SessionContext";
 
 export default function BillViewPage() {
@@ -37,6 +38,7 @@ function BillView() {
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [sendingWa, setSendingWa] = useState(false); // "📱 Send WhatsApp" dialog
   const [paying, setPaying] = useState(false); // "record additional payment" dialog
   const [payForm, setPayForm] = useState<{ mode: PaymentMode; amount: string; note: string }>({ mode: "Cash", amount: "", note: "" });
 
@@ -170,6 +172,9 @@ function BillView() {
           <WhatsAppIcon />
           Share on WhatsApp
         </a>
+        <button type="button" className="btn bg-green-700 text-white hover:bg-green-800 active:bg-green-900" onClick={() => setSendingWa(true)}>
+          📱 Send WhatsApp
+        </button>
       </PageHeader>
 
       {/* Order status (staff + admin) */}
@@ -518,6 +523,8 @@ function BillView() {
 
         <p className="mt-6 hidden text-center text-sm text-gray-500 print:block">Thank you for your visit</p>
       </div>
+
+      {sendingWa && <SendWhatsAppModal bill={bill} shop={shop} onClose={() => setSendingWa(false)} />}
 
       {paying && (
         <Modal title="Record Additional Payment" onClose={() => setPaying(false)}>

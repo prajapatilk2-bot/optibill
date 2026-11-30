@@ -8,6 +8,7 @@ import PaymentsForm from "@/components/settings/PaymentsForm";
 import TaxForm from "@/components/settings/TaxForm";
 import UsersPanel from "@/components/settings/UsersPanel";
 import SubStoresPanel from "@/components/settings/SubStoresPanel";
+import WhatsAppPanel from "@/components/settings/WhatsAppPanel";
 import { useUser } from "@/components/SessionContext";
 
 const TABS = [
@@ -15,6 +16,7 @@ const TABS = [
   { key: "tax", label: "🧾 Tax / GST", adminOnly: false },
   { key: "delivery", label: "🚚 Delivery", adminOnly: true },
   { key: "payments", label: "💳 Payments", adminOnly: true },
+  { key: "whatsapp", label: "💬 WhatsApp", adminOnly: false },
   { key: "users", label: "👥 Users", adminOnly: true },
   { key: "stores", label: "🏬 Sub-Stores", adminOnly: true },
 ] as const;
@@ -28,7 +30,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className={`mb-4 grid gap-1 rounded-lg bg-gray-200 p-1 ${tabs.length > 1 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" : "max-w-xs grid-cols-1"}`} role="tablist">
+      <div className={`mb-4 grid gap-1 rounded-lg bg-gray-200 p-1 ${tabs.length > 1 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-7" : "max-w-xs grid-cols-1"}`} role="tablist">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -46,6 +48,7 @@ export default function SettingsPage() {
         {tab === "tax" && <TaxForm />}
         {tab === "delivery" && <DeliveryForm />}
         {tab === "payments" && <PaymentsForm />}
+        {tab === "whatsapp" && <WhatsAppPanel />}
         {tab === "users" && <UsersPanel />}
         {tab === "stores" && <SubStoresPanel />}
       </div>

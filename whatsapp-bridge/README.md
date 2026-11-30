@@ -49,7 +49,7 @@ Use something hard to guess (for example the shop's UUID): the master key works 
 | --- | --- |
 | `GET /health` | `{ ok: true }` — no key needed |
 | `POST /sessions/:sessionId/start` | starts the shop's session → `{ started: true, sessionId }`, or `{ started: false, message: "already running" }` |
-| `GET /sessions/:sessionId/status` | `{ connected: true, sessionId }`, or `{ connected: false, qr: "<PNG data URL>" }` while waiting for the scan, or `{ connected: false, qr: null, loading: true }`, or `{ connected: false, noSession: true }` |
+| `GET /sessions/:sessionId/status` | `{ connected: true, sessionId, phone }` (`phone` = the linked WhatsApp number, digits only), or `{ connected: false, qr: "<PNG data URL>" }` while waiting for the scan, or `{ connected: false, qr: null, loading: true }`, or `{ connected: false, noSession: true }` |
 | `DELETE /sessions/:sessionId` | logs the shop's WhatsApp out and deletes the session → `{ deleted: true }` |
 | `POST /messages/send` | body `{ "sessionId": "…", "phone": "9876543210", "message": "Hello" }` → `{ success: true }`. A 10-digit number gets `91` (India) added; otherwise include the country code. Errors: 400 bad input, 404 no session, 503 not connected, 500 other |
 | `GET /sessions` | `{ sessions: [ids of running sessions] }` |
