@@ -1,0 +1,100 @@
+import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { handle, ok, readJson, str, round2, HttpError } from "@/lib/http";
+import { dateRangeFilter, nextBillNo, PAYMENT_MODE_LIST } from "@/lib/bills";
+import { normalizeMobile } from "@/lib/customers";
+
+export const dynamic = "force-dynamic";
+
+export const GET = handle(async (req: NextRequest) => {
+  const sp = req.nextUrl.searchParams;
+  const search = sp.get("search")?.trim();
+  const paymentMode = sp.get("paymentMode")?.trim();
+
+  const where: Prisma.BillWhereInput = {};
+  const date = dateRangeFilter(sp.get("from"), sp.get("to"));
+  if (date) where.date = date;
+  if (paymentMode && PAYMENT_MODE_LIST.includes(paymentMode)) where.paymentMode = paymentMode;
+  if (search) {
+    where.OR = [
+      { billNo: { contains: search } },
+      { customerName: { contains: search } },
+      { customerMobile: { contains: search } },
+    ];
+  }
+
+  const bills = await prisma.bill.findMany({
+    where,
+    orderBy: { date: "desc" },
+    take: 500,
+  });
+  return ok(bills);
+});
+
+export const POST = handle(async (req: Request) => {
+  const body = await readJson(req);
+
+  const paymentMode = typeof body.paymentMode === "string" ? body.paymentMode : "";
+  if (!PAYMENT_MODE_LIST.includes(paymentMode)) throw new HttpError(400, "Select a payment mode");
+
+  const rawItems = Array.isArray(body.items) ? body.items : [];
+  if (rawItems.length === 0) throw new HttpError(400, "Add at least one item");
+  if (rawItems.length > 100) throw new HttpError(400, "Too many items");
+
+  // Category names are snapshotted onto each line.
+  const categories = await prisma.category.findMany();
+  const catName = new Map(categories.map((c) => [c.id, c.name]));
+
+  const items = rawItems.map((raw, i) => {
+    const r = (raw ?? {}) as Record<string, unknown>;
+    const price = Number(r.price);
+    const quantity = Number(r.quantity);
+    const categoryId = r.categoryId == null || r.categoryId === "" ? null : Number(r.categoryId);
+    const description = str(r.description) ?? "";
+    const categoryName = categoryId != null ? catName.get(categoryId) ?? null : null;
+    const row = i + 1;
+    if (!Number.isFinite(price) || price < 0) throw new HttpError(400, `Item ${row}: enter a valid price`);
+    if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, `Item ${row}: quantity must be 1 or more`);
+    if (!description && !categoryName) throw new HttpError(400, `Item ${row}: choose a category or enter a description`);
+    return {
+      categoryId: categoryName ? categoryId : null,
+      categoryName,
+      description,
+      price: round2(price),
+      quantity,
+      total: round2(price * quantity),
+    };
+  });
+  const total = round2(items.reduce((s, it) => s + it.total, 0));
+
+  // Customer: linked saved customer, or manually typed name / mobile.
+  let customerId: number | null = null;
+  let customerName = str(body.customerName);
+  let customerMobile = str(body.customerMobile);
+  if (customerMobile) customerMobile = normalizeMobile(customerMobile);
+  if (body.customerId != null && body.customerId !== "") {
+    const c = await prisma.customer.findUnique({ where: { id: Number(body.customerId) } });
+    if (!c) throw new HttpError(400, "Selected customer no longer exists");
+    customerId = c.id;
+    customerName = c.name;
+    customerMobile = c.mobile;
+  }
+
+  // Bill numbers are per-day counters; retry if two bills are saved at the same instant.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const bill = await prisma.$transaction(async (tx) => {
+        const billNo = await nextBillNo(tx);
+        return tx.bill.create({
+          data: { billNo, customerId, customerName, customerMobile, total, paymentMode, items: { create: items } },
+        });
+      });
+      return ok(bill, 201);
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;
+      throw e;
+    }
+  }
+  throw new HttpError(500, "Could not generate a bill number, please try again");
+});

@@ -1,0 +1,100 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Single shop owner login (no roles / multi-user support by design).
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Category {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  createdAt DateTime   @default(now())
+  items     BillItem[]
+}
+
+model Customer {
+  id            Int            @id @default(autoincrement())
+  name          String
+  mobile        String         @unique
+  dob           String? // YYYY-MM-DD
+  gender        String? // Male | Female | Other
+  address       String?
+  notes         String?
+  createdAt     DateTime       @default(now())
+  bills         Bill[]
+  prescriptions Prescription[]
+}
+
+model Bill {
+  id             Int        @id @default(autoincrement())
+  billNo         String     @unique // YYYYMMDD-XXXX
+  date           DateTime   @default(now())
+  customerId     Int?
+  customer       Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  // Snapshot of the customer details at billing time (also used for walk-in / manual entry)
+  customerName   String?
+  customerMobile String?
+  total          Float
+  paymentMode    String // Cash | UPI | Card | Other
+  items          BillItem[]
+  createdAt      DateTime   @default(now())
+
+  @@index([date])
+  @@index([customerId])
+}
+
+model BillItem {
+  id           Int       @id @default(autoincrement())
+  billId       Int
+  bill         Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
+  categoryId   Int?
+  category     Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryName String? // snapshot so old bills survive category rename/delete
+  description  String
+  price        Float
+  quantity     Int
+  total        Float
+}
+
+model Prescription {
+  id         Int       @id @default(autoincrement())
+  customerId Int?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  name       String
+  mobile     String?
+  date       String // YYYY-MM-DD
+  odSph      String?
+  odCyl      String?
+  odAxis     String?
+  osSph      String?
+  osCyl      String?
+  osAxis     String?
+  add        String?
+  pd         String?
+  remarks    String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([customerId])
+}
+
+model Expense {
+  id        Int      @id @default(autoincrement())
+  name      String
+  amount    Float
+  date      String // YYYY-MM-DD
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([date])
+}

@@ -1,0 +1,65 @@
+export const PAYMENT_MODES = ["Cash", "UPI", "Card", "Other"] as const;
+export type PaymentMode = (typeof PAYMENT_MODES)[number];
+
+export interface Category {
+  id: number;
+  name: string;
+}
+
+export interface Customer {
+  id: number;
+  name: string;
+  mobile: string;
+  dob: string | null;
+  gender: string | null;
+  address: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface BillItem {
+  id: number;
+  categoryId: number | null;
+  categoryName: string | null;
+  description: string;
+  price: number;
+  quantity: number;
+  total: number;
+}
+
+export interface Bill {
+  id: number;
+  billNo: string;
+  date: string;
+  customerId: number | null;
+  customerName: string | null;
+  customerMobile: string | null;
+  total: number;
+  paymentMode: string;
+  items?: BillItem[];
+}
+
+export interface Prescription {
+  id: number;
+  customerId: number | null;
+  name: string;
+  mobile: string | null;
+  date: string;
+  odSph: string | null;
+  odCyl: string | null;
+  odAxis: string | null;
+  osSph: string | null;
+  osCyl: string | null;
+  osAxis: string | null;
+  add: string | null;
+  pd: string | null;
+  remarks: string | null;
+}
+
+export interface Expense {
+  id: number;
+  name: string;
+  amount: number;
+  date: string;
+  note: string | null;
+}
