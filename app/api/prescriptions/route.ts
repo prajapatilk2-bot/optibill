@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async (req: NextRequest) => {
   const search = req.nextUrl.searchParams.get("search")?.trim();
   const list = await prisma.prescription.findMany({
-    where: search ? { OR: [{ name: { contains: search } }, { mobile: { contains: search } }] } : undefined,
+    where: search ? { OR: [{ name: { contains: search, mode: "insensitive" } }, { mobile: { contains: search, mode: "insensitive" } }] } : undefined,
     orderBy: [{ date: "desc" }, { id: "desc" }],
     take: 500,
   });

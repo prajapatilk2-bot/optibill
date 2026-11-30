@@ -9,7 +9,7 @@ export const GET = handle(async (req: NextRequest) => {
   const search = req.nextUrl.searchParams.get("search")?.trim();
   const limit = Number(req.nextUrl.searchParams.get("limit")) || undefined;
   const customers = await prisma.customer.findMany({
-    where: search ? { OR: [{ name: { contains: search } }, { mobile: { contains: search } }] } : undefined,
+    where: search ? { OR: [{ name: { contains: search, mode: "insensitive" } }, { mobile: { contains: search, mode: "insensitive" } }] } : undefined,
     orderBy: { createdAt: "desc" },
     take: limit ? Math.min(limit, 100) : 500,
   });

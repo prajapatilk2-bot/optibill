@@ -11,7 +11,7 @@ export const GET = handle(async () => {
 export const POST = handle(async (req: Request) => {
   const body = await readJson(req);
   const name = requiredStr(body.name, "Name");
-  const exists = await prisma.category.findFirst({ where: { name: { equals: name } } });
+  const exists = await prisma.category.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
   if (exists) throw new HttpError(409, "Category already exists");
   const category = await prisma.category.create({ data: { name } });
   return ok(category, 201);

@@ -4,6 +4,9 @@ import { HttpError, isDateStr } from "@/lib/http";
 
 /** Next bill number for today: YYYYMMDD-0001, 0002, ... (per-day counter). */
 export async function nextBillNo(tx: Prisma.TransactionClient, now = new Date()): Promise<string> {
+  // Serialise bill creation: concurrent saves wait here (lock is released when the transaction ends),
+  // so two bills can never be given the same number.
+  await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(481516)) AS l`;
   const prefix = toDateStr(now).replace(/-/g, "");
   const last = await tx.bill.findFirst({
     where: { billNo: { startsWith: `${prefix}-` } },

@@ -18,9 +18,9 @@ export const GET = handle(async (req: NextRequest) => {
   if (paymentMode && PAYMENT_MODE_LIST.includes(paymentMode)) where.paymentMode = paymentMode;
   if (search) {
     where.OR = [
-      { billNo: { contains: search } },
-      { customerName: { contains: search } },
-      { customerMobile: { contains: search } },
+      { billNo: { contains: search, mode: "insensitive" } },
+      { customerName: { contains: search, mode: "insensitive" } },
+      { customerMobile: { contains: search, mode: "insensitive" } },
     ];
   }
 

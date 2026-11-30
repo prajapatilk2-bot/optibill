@@ -2,15 +2,20 @@ const money = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximum
 
 export const formatMoney = (n: number) => `₹${money.format(n || 0)}`;
 
-/** Accepts ISO datetime or YYYY-MM-DD */
+import { APP_TIMEZONE } from "./dates";
+
+const isDateOnly = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/** Accepts an ISO datetime (shown in the shop timezone) or a plain YYYY-MM-DD date. */
 export function formatDate(v: string | Date | null | undefined): string {
   if (!v) return "—";
-  const d = typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00`) : new Date(v);
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  const opts: Intl.DateTimeFormatOptions = { day: "2-digit", month: "short", year: "numeric" };
+  if (isDateOnly(v)) return new Date(`${v}T00:00:00`).toLocaleDateString("en-IN", opts);
+  return new Date(v).toLocaleDateString("en-IN", { ...opts, timeZone: APP_TIMEZONE });
 }
 
 export function formatTime(v: string | Date): string {
-  return new Date(v).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+  return new Date(v).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: APP_TIMEZONE });
 }
 
 export const formatDateTime = (v: string | Date) => `${formatDate(v)}, ${formatTime(v)}`;

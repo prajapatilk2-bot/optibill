@@ -4,7 +4,7 @@ import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/htt
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const id = parseId(params.id);
   const name = requiredStr((await readJson(req)).name, "Name");
-  const dup = await prisma.category.findFirst({ where: { name, NOT: { id } } });
+  const dup = await prisma.category.findFirst({ where: { name: { equals: name, mode: "insensitive" }, NOT: { id } } });
   if (dup) throw new HttpError(409, "Category already exists");
   const existing = await prisma.category.findUnique({ where: { id } });
   if (!existing) throw new HttpError(404, "Category not found");

@@ -1,10 +1,12 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"] // rhel = Vercel's runtime
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // Neon *pooled* connection (used by the running app)
+  directUrl = env("DIRECT_URL") // Neon *direct* connection (used by migrations)
 }
 
 // Single shop owner login (no roles / multi-user support by design).
