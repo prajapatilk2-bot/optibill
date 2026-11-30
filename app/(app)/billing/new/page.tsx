@@ -9,6 +9,7 @@ import { PAYMENT_MODES, type Bill, type Category, type Customer, type PaymentMod
 import { PAYMENT_STATUS_LABELS, PAYMENT_STATUS_STYLES, round2, summarizePayments } from "@/lib/payments";
 import { amountFromPercent, percentFromAmount } from "@/lib/discount";
 import { categoryOptionLabel, stockFor, stockState, subCategoryOptionLabel } from "@/lib/stock";
+import { gstBreakdown, halfRate } from "@/lib/gst";
 import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/components/BillCustomer";
 import { Modal, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -25,10 +26,11 @@ interface Row {
   discPercent: string; // the two inline discount boxes: whichever was typed last drives the other
   discAmount: string;
   discSource: "percent" | "amount";
+  gstRate: string; // GST % included in the price ("" = No GST); only used while GST is switched on
 }
 
 let rowKey = 1;
-const newRow = (): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent" });
+const newRow = (gstRate = ""): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent", gstRate });
 
 const grossOf = (r: Row) => round2((Number(r.price) || 0) * (Number(r.quantity) || 0));
 const discOf = (r: Row) => {
@@ -43,6 +45,8 @@ const shownAmt = (r: Row) => (r.discSource === "amount" ? r.discAmount : discOf(
 
 /** Same grid for the header and every row on wide screens: # | Category | Description | Qty | Price | Disc | Total | ✕ */
 const COLS = "xl:grid-cols-[1.25rem_9.5rem_minmax(0,1fr)_3.5rem_5.25rem_10rem_6rem_1.5rem]";
+/** …with a GST column between Disc and Total when GST is on */
+const COLS_GST = "xl:grid-cols-[1.25rem_9.5rem_minmax(0,1fr)_3.5rem_5.25rem_10rem_6.75rem_6rem_1.5rem]";
 
 // ---------------------------------------------------------------- payments
 interface PayRow {
@@ -80,7 +84,9 @@ function NewBill() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [stock, setStock] = useState<StockItem[]>([]);
   const [cust, setCust] = useState<BillCustomerState>(EMPTY_BILL_CUSTOMER);
-  const [rows, setRows] = useState<Row[]>(() => [newRow()]);
+  const gstOn = shop.gstEnabled;
+  const defaultGst = shop.defaultGstRate != null ? String(shop.defaultGstRate) : "";
+  const [rows, setRows] = useState<Row[]>(() => [newRow(defaultGst)]);
   const [discountPercent, setDiscountPercent] = useState("");
   const [discountAmount, setDiscountAmount] = useState("");
   const [discountSource, setDiscountSource] = useState<"percent" | "amount">("percent"); // which box was typed in last
@@ -131,6 +137,12 @@ function NewBill() {
   const shownPercent = discountSource === "percent" ? discountPercent : discPercent > 0 ? String(discPercent) : "";
   const shownAmount = discountSource === "amount" ? discountAmount : discAmount > 0 ? String(discAmount) : "";
   const total = round2(subtotal - discAmount);
+  // GST is inclusive: taken out of the prices, so the total does not change
+  const gst = useMemo(
+    () => gstBreakdown(rows.map((r) => ({ total: grossOf(r) - discOf(r), gstRate: gstOn && r.gstRate ? Number(r.gstRate) : null })), total),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, total, gstOn]
+  );
   const savings = round2(itemDiscounts + discAmount);
   const savingsPct = gross > 0 ? round2((savings / gross) * 100) : 0;
 
@@ -154,7 +166,7 @@ function NewBill() {
   }, [rows, stock]);
 
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const remove = (key: number) => setRows((rs) => (rs.length === 1 ? [newRow()] : rs.filter((r) => r.key !== key)));
+  const remove = (key: number) => setRows((rs) => (rs.length === 1 ? [newRow(defaultGst)] : rs.filter((r) => r.key !== key)));
 
   const rxFilled = showRx && Object.values(rx).some((v) => v.trim());
   const hasName = !!cust.linked || !!cust.name.trim();
@@ -222,6 +234,7 @@ function NewBill() {
               description: r.description,
               price: Number(r.price),
               quantity: Number(r.quantity),
+              gstRate: gstOn && r.gstRate !== "" ? Number(r.gstRate) : null,
               itemDiscountType: r.discSource === "percent" ? "PERCENT" : "AMOUNT",
               itemDiscountValue: Number(r.discSource === "percent" ? r.discPercent : r.discAmount) || 0,
             })),
@@ -266,7 +279,7 @@ function NewBill() {
             type="button"
             className="btn-secondary min-h-[36px] px-3 text-sm"
             onClick={() => {
-              setRows((r) => [...r, newRow()]);
+              setRows((r) => [...r, newRow(defaultGst)]);
               setTimeout(() => lastRowRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
             }}
           >
@@ -275,13 +288,14 @@ function NewBill() {
         </div>
 
         <div role="table" aria-label="Bill items">
-          <div role="row" className={`hidden gap-x-2 border-b-2 border-gray-300 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-700 xl:grid ${COLS}`}>
+          <div role="row" className={`hidden gap-x-2 border-b-2 border-gray-300 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-700 xl:grid ${gstOn ? COLS_GST : COLS}`}>
             <span role="columnheader">#</span>
             <span role="columnheader">Category</span>
             <span role="columnheader">Description</span>
             <span role="columnheader" className="text-center">Qty</span>
             <span role="columnheader" className="text-right">Price</span>
             <span role="columnheader" className="text-center">Disc (% / ₹)</span>
+            {gstOn && <span role="columnheader" className="text-center">GST</span>}
             <span role="columnheader" className="text-right">Total</span>
             <span role="columnheader" />
           </div>
@@ -301,7 +315,7 @@ function NewBill() {
                 key={r.key}
                 role="row"
                 ref={i === rows.length - 1 ? lastRowRef : undefined}
-                className={`grid grid-cols-4 items-end gap-x-1.5 gap-y-1 border-b border-gray-200 py-2 xl:items-center xl:gap-x-2 ${COLS} ${i % 2 ? "bg-gray-50/60" : ""}`}
+                className={`grid grid-cols-4 items-end gap-x-1.5 gap-y-1 border-b border-gray-200 py-2 xl:items-center xl:gap-x-2 ${gstOn ? COLS_GST : COLS} ${i % 2 ? "bg-gray-50/60" : ""}`}
               >
                 <span role="cell" className="hidden text-center text-xs font-semibold text-gray-500 xl:block">{i + 1}</span>
 
@@ -410,6 +424,20 @@ function NewBill() {
                   {err && <p className="mt-0.5 text-[11px] font-medium text-red-600 xl:hidden">{err.replace(/^Item \d+: /, "")}</p>}
                 </div>
 
+                {gstOn && (
+                  <div role="cell" className="order-8 col-span-4 xl:order-none xl:col-span-1">
+                    <span className={MOBILE_ONLY}>GST (included in the price)</span>
+                    <select className="input-sm" value={r.gstRate} onChange={(e) => update(r.key, { gstRate: e.target.value })} aria-label={`Item ${i + 1} GST`}>
+                      <option value="">No GST</option>
+                      {shop.gstSlabs.map((sl) => (
+                        <option key={sl.rate} value={sl.rate}>
+                          {sl.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div role="cell" className="order-6 col-span-2 text-right xl:order-none xl:col-span-1">
                   <span className={MOBILE_ONLY}>Total</span>
                   {d > 0 && <p className="text-[10px] leading-none text-gray-400 line-through">{formatMoney(g)}</p>}
@@ -488,8 +516,32 @@ function NewBill() {
             </span>
           </div>
           {discountError && <p role="alert" className="text-right text-xs text-red-600">{discountError}</p>}
+          {gst.hasGst && (
+            <div className="space-y-0.5 rounded-md bg-indigo-50/60 px-2 py-1.5" aria-label="GST breakdown">
+              <div className="flex items-center justify-between">
+                <span className="text-gray-600">Taxable Amount</span>
+                <span className="font-medium tabular-nums">{formatMoney(gst.taxable)}</span>
+              </div>
+              {gst.rows.map((g) => (
+                <div key={g.rate} className="flex items-center justify-between text-xs">
+                  <span className="text-gray-600">CGST ({halfRate(g.rate)}%) + SGST ({halfRate(g.rate)}%)</span>
+                  <span className="font-medium tabular-nums">{formatMoney(g.gst)}</span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between">
+                <span className="text-gray-600">Total GST</span>
+                <span className="font-medium tabular-nums">{formatMoney(gst.totalGst)}</span>
+              </div>
+              {gst.nonGst > 0 && (
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-500">Items without GST</span>
+                  <span className="tabular-nums text-gray-600">{formatMoney(gst.nonGst)}</span>
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex items-center justify-between border-t-2 border-gray-300 pt-1.5">
-            <span className="text-base font-bold text-gray-900">Grand Total</span>
+            <span className="text-base font-bold text-gray-900">{gst.hasGst ? "Total (incl. GST)" : "Grand Total"}</span>
             <span className="text-2xl font-bold tabular-nums text-indigo-700">{formatMoney(total)}</span>
           </div>
           {savings > 0 && (

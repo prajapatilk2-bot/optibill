@@ -53,6 +53,7 @@ export interface BillItem {
   quantity: number;
   itemDiscount: number; // rupees off this line
   itemDiscountType: string; // PERCENT | AMOUNT (how it was entered)
+  gstRate: number | null; // GST % included in the price (null = no GST)
   total: number; // after the item discount
 }
 
@@ -151,6 +152,9 @@ export interface ShopInfo {
   upiId: string | null;
   upiName: string | null;
   upiQrEnabled: boolean;
+  gstEnabled: boolean;
+  gstSlabs: import("@/lib/gst").GstSlab[];
+  defaultGstRate: number | null;
   deliveryEnabled: boolean;
   deliveryPerKm: number;
   deliveryMinOrder: number | null;

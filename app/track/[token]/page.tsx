@@ -6,6 +6,7 @@ import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { resolveBranding } from "@/lib/branding";
 import { iconMetadata } from "@/lib/favicon";
 import { upiConfigured, upiLink } from "@/lib/upi";
+import { billHasGst, gstBreakdown } from "@/lib/gst";
 import QRCode from "qrcode";
 import { STATUS_LABELS, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
 import DeliveryRequestForm from "./DeliveryRequestForm";
@@ -33,7 +34,8 @@ function loadBill(token: string) {
     where: { trackingToken: token.toLowerCase() },
     include: {
       // Items: only what the customer may see (no prices)
-      items: { select: { id: true, description: true, quantity: true }, orderBy: { id: "asc" } },
+      // prices are never shown here; total + gstRate are only used to work out the GST included in the bill
+      items: { select: { id: true, description: true, quantity: true, total: true, gstRate: true }, orderBy: { id: "asc" } },
       // the branch's own name / logo / address / GST when the bill belongs to one
       subStore: { select: { name: true, tagline: true, phone: true, address: true, email: true, gstNumber: true, logoBase64: true } },
       deliveryRequests: { orderBy: { requestedAt: "desc" } },
@@ -235,6 +237,13 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
 
       <section className="card p-4">
         <h2 className="mb-2 font-semibold text-gray-800">Your bill</h2>
+        <div className="mb-3 flex items-baseline justify-between">
+          <span className="text-sm text-gray-600">Bill total</span>
+          <span className="text-xl font-bold text-gray-900">{formatMoney(bill.total)}</span>
+        </div>
+        {billHasGst(bill.items) && (
+          <p className="mb-3 -mt-2 text-right text-xs text-gray-500">Amount includes GST of {formatMoney(gstBreakdown(bill.items, bill.total).totalGst)}</p>
+        )}
         <DownloadBillButton token={bill.trackingToken} />
       </section>
 

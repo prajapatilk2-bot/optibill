@@ -5,24 +5,31 @@ import { PageHeader } from "@/components/ui";
 import ShopProfileForm from "@/components/settings/ShopProfileForm";
 import DeliveryForm from "@/components/settings/DeliveryForm";
 import PaymentsForm from "@/components/settings/PaymentsForm";
+import TaxForm from "@/components/settings/TaxForm";
 import UsersPanel from "@/components/settings/UsersPanel";
 import SubStoresPanel from "@/components/settings/SubStoresPanel";
+import { useUser } from "@/components/SessionContext";
 
 const TABS = [
-  { key: "shop", label: "🏪 Shop" },
-  { key: "delivery", label: "🚚 Delivery" },
-  { key: "payments", label: "💳 Payments" },
-  { key: "users", label: "👥 Users" },
-  { key: "stores", label: "🏬 Sub-Stores" },
+  { key: "shop", label: "🏪 Shop", adminOnly: true },
+  { key: "tax", label: "🧾 Tax / GST", adminOnly: false },
+  { key: "delivery", label: "🚚 Delivery", adminOnly: true },
+  { key: "payments", label: "💳 Payments", adminOnly: true },
+  { key: "users", label: "👥 Users", adminOnly: true },
+  { key: "stores", label: "🏬 Sub-Stores", adminOnly: true },
 ] as const;
+type TabKey = (typeof TABS)[number]["key"];
 
 export default function SettingsPage() {
-  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("shop");
+  const user = useUser();
+  // Super Admin sees every tab. A Manager only gets Tax / GST (the server enforces this too).
+  const tabs = TABS.filter((t) => !t.adminOnly || user.role === "SUPER_ADMIN");
+  const [tab, setTab] = useState<TabKey>(tabs[0].key);
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-gray-200 p-1 sm:grid-cols-5" role="tablist">
-        {TABS.map((t) => (
+      <div className={`mb-4 grid gap-1 rounded-lg bg-gray-200 p-1 ${tabs.length > 1 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" : "max-w-xs grid-cols-1"}`} role="tablist">
+        {tabs.map((t) => (
           <button
             key={t.key}
             role="tab"
@@ -36,6 +43,7 @@ export default function SettingsPage() {
       </div>
       <div className="max-w-2xl">
         {tab === "shop" && <ShopProfileForm />}
+        {tab === "tax" && <TaxForm />}
         {tab === "delivery" && <DeliveryForm />}
         {tab === "payments" && <PaymentsForm />}
         {tab === "users" && <UsersPanel />}

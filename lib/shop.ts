@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import type { ShopInfo } from "@/lib/types";
+import { DEFAULT_GST_SLABS, readSlabs } from "@/lib/gst";
 
 export const DEFAULT_SHOP: ShopInfo = {
   shopName: "Optical Shop",
@@ -13,6 +14,9 @@ export const DEFAULT_SHOP: ShopInfo = {
   upiId: null,
   upiName: null,
   upiQrEnabled: false,
+  gstEnabled: false,
+  gstSlabs: DEFAULT_GST_SLABS,
+  defaultGstRate: null,
   deliveryEnabled: false,
   deliveryPerKm: 0,
   deliveryMinOrder: null,
@@ -35,6 +39,9 @@ export async function getShop(): Promise<ShopInfo> {
     upiId: r.upiId,
     upiName: r.upiName,
     upiQrEnabled: r.upiQrEnabled,
+    gstEnabled: r.gstEnabled,
+    gstSlabs: readSlabs(r.gstSlabs),
+    defaultGstRate: r.defaultGstRate,
     deliveryEnabled: r.deliveryEnabled,
     deliveryPerKm: r.deliveryPerKm,
     deliveryMinOrder: r.deliveryMinOrder,

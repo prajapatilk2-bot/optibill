@@ -5,6 +5,7 @@ import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { PAYMENT_STATUS_LABELS, paidLabel, readPayments, type PaymentStatus } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
+import { billHasGst, gstBreakdown } from "@/lib/gst";
 import type { Bill, ShopInfo } from "@/lib/types";
 
 // 80mm roll paper: page is 80mm wide with 4mm margins -> 72mm printable.
@@ -67,6 +68,7 @@ export default function ReceiptView({ bill, shop }: { bill: Bill; shop: ShopInfo
   const payments = readPayments(bill.payments);
   const link = trackingUrl(bill.trackingToken);
   const a = billAmounts(bill);
+  const gst = gstBreakdown(bill.items ?? [], bill.total);
 
   // Open the print dialog once the logo (if any) has loaded.
   useEffect(() => {
@@ -143,6 +145,14 @@ export default function ReceiptView({ bill, shop }: { bill: Bill; shop: ShopInfo
         {a.itemDiscounts > 0 && <div className="row"><span>Item discounts</span><span>-{formatMoney(a.itemDiscounts)}</span></div>}
         {a.billDiscount > 0 && <div className="row"><span>Bill discount ({bill.discountPercent}%)</span><span>-{formatMoney(a.billDiscount)}</span></div>}
         <div className="row total"><span>TOTAL</span><span>{formatMoney(bill.total)}</span></div>
+        {billHasGst(bill.items) && gst.hasGst && (
+          <>
+            {gst.rows.map((g) => (
+              <div key={g.rate} className="row small"><span>GST {g.rate}% on {formatMoney(g.taxable)}</span><span>{formatMoney(g.gst)}</span></div>
+            ))}
+            <div className="row small"><span>Total incl. GST of</span><span>{formatMoney(gst.totalGst)}</span></div>
+          </>
+        )}
         {a.savings > 0 && (
           <div className="row"><span><b>You saved</b></span><span><b>{formatMoney(a.savings)} ({a.savingsPercent}%)</b></span></div>
         )}

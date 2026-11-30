@@ -13,6 +13,7 @@ import { canSeeFinance } from "@/lib/roles";
 import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
+import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
 import { resolveBranding } from "@/lib/branding";
 import { upiConfigured, upiLink, upiQrAmount } from "@/lib/upi";
 import { EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
@@ -144,6 +145,8 @@ function BillView() {
   if (!bill) return <Spinner />;
   const payments = readPayments(bill.payments);
   const amounts = billAmounts(bill);
+  const hasGst = billHasGst(bill.items);
+  const gst = gstBreakdown(bill.items ?? [], bill.total); // GST is inclusive: already inside the prices
   // A branch bill is branded with that branch's logo, name, address, phone and GST
   const brand = resolveBranding(shop, bill.subStore);
   const qrAmount = upiQrAmount({ amountDue: bill.amountDue, payments });
@@ -324,6 +327,7 @@ function BillView() {
               <p className="text-xs text-gray-500">
                 {it.quantity} × {formatMoney(it.price)}
                 {it.itemDiscount > 0 && <span className="ml-2 font-medium text-green-700">− {formatMoney(it.itemDiscount)} off</span>}
+                {it.gstRate ? <span className="ml-2 text-gray-500">GST {it.gstRate}% incl.</span> : null}
               </p>
             </li>
           ))}
@@ -339,6 +343,7 @@ function BillView() {
               <th className="th text-center">Qty</th>
               <th className="th text-right">Price</th>
               <th className="th text-right">Disc</th>
+              {hasGst && <th className="th text-right">GST</th>}
               <th className="th text-right">Total</th>
             </tr>
           </thead>
@@ -351,6 +356,7 @@ function BillView() {
                 <td className="td text-center">{it.quantity}</td>
                 <td className="td text-right">{formatMoney(it.price)}</td>
                 <td className="td text-right text-green-700">{it.itemDiscount > 0 ? `− ${formatMoney(it.itemDiscount)}` : <span className="text-gray-300">—</span>}</td>
+                {hasGst && <td className="td text-right">{it.gstRate ? `${it.gstRate}%` : <span className="text-gray-300">—</span>}</td>}
                 <td className="td text-right font-medium">
                   {it.itemDiscount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">{formatMoney(it.price * it.quantity)}</span>}
                   {formatMoney(it.total)}
@@ -380,7 +386,7 @@ function BillView() {
             </>
           )}
           <p className="text-2xl font-bold text-indigo-700">
-            <span className="mr-2 text-sm font-medium text-gray-500">{amounts.savings > 0 ? "Total" : "Grand Total"}</span>
+            <span className="mr-2 text-sm font-medium text-gray-500">{hasGst ? "Total (incl. GST)" : amounts.savings > 0 ? "Total" : "Grand Total"}</span>
             {formatMoney(bill.total)}
           </p>
           {amounts.savings > 0 && (
@@ -393,6 +399,54 @@ function BillView() {
             </p>
           )}
         </div>
+
+        {/* GST breakdown: the tax is already inside the prices above (GST-inclusive), nothing is added on top */}
+        {hasGst && gst.hasGst && (
+          <section className="mt-4 rounded-lg border border-gray-200 p-3" aria-label="GST breakdown">
+            <h2 className="mb-2 text-sm font-semibold text-gray-800">Tax Breakdown</h2>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500">
+                    <th className="py-1.5 pr-2 text-left font-semibold">GST Rate</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">Taxable Value</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">CGST</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">SGST</th>
+                    <th className="py-1.5 pl-2 text-right font-semibold">Total GST</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {gst.rows.map((g) => (
+                    <tr key={g.rate}>
+                      <td className="py-1.5 pr-2">{g.rate}%</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(g.taxable)}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">
+                        <span className="block text-[10px] text-gray-400">{halfRate(g.rate)}%</span>
+                        {formatMoney(g.cgst)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right tabular-nums">
+                        <span className="block text-[10px] text-gray-400">{halfRate(g.rate)}%</span>
+                        {formatMoney(g.sgst)}
+                      </td>
+                      <td className="py-1.5 pl-2 text-right tabular-nums">{formatMoney(g.gst)}</td>
+                    </tr>
+                  ))}
+                  <tr className="font-semibold">
+                    <td className="py-1.5 pr-2">Total</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(gst.taxable)}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(gst.cgst)}</td>
+                    <td className="px-2 py-1.5 text-right tabular-nums">{formatMoney(gst.sgst)}</td>
+                    <td className="py-1.5 pl-2 text-right tabular-nums">{formatMoney(gst.totalGst)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-xs text-gray-500">
+              Amount includes GST of <b>{formatMoney(gst.totalGst)}</b>
+              {gst.nonGst > 0 ? ` · ${formatMoney(gst.nonGst)} is for items without GST` : ""}. {brand.gstNumber ? `GSTIN: ${brand.gstNumber}` : ""}
+            </p>
+          </section>
+        )}
 
         <section className="mt-5 rounded-lg border border-gray-200 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

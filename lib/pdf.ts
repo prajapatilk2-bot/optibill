@@ -5,6 +5,7 @@ import { PAYMENT_STATUS_LABELS, paidLabel, type PaymentStatus } from "@/lib/paym
 import { billAmounts } from "@/lib/discount";
 import { resolveBranding } from "@/lib/branding";
 import { upiConfigured, upiLink, upiQrAmount } from "@/lib/upi";
+import { billHasGst, gstBreakdown } from "@/lib/gst";
 
 /** What the PDF needs from a bill (the public tracking page supplies exactly this, without private fields). */
 export type PdfBill = Pick<
@@ -25,7 +26,7 @@ export type PdfBill = Pick<
   | "subStore"
 > & {
   // Customers only ever see the description. (categoryName is only a fallback for old bills that have no description.)
-  items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "categoryName" | "itemDiscount" | "itemDiscountType">>)[];
+  items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "categoryName" | "itemDiscount" | "itemDiscountType" | "gstRate">>)[];
   prescriptions?: PrescriptionLite[];
 };
 
@@ -115,7 +116,22 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
   y = Math.max(logoBottom, ty) + 3;
   doc.setDrawColor(180);
   doc.line(margin, y, right, y);
+
+  // ---------- "TAX INVOICE" (GST on) or "INVOICE", centred between two lines
+  const items = bill.items ?? [];
+  const taxed = billHasGst(items);
+  const gst = gstBreakdown(items.map((it) => ({ total: it.total, gstRate: it.gstRate })), bill.total);
   y += 7;
+  doc.setFont(F, "bold");
+  doc.setFontSize(13);
+  doc.setTextColor(30, 30, 30);
+  doc.text(shop.gstEnabled || taxed ? "TAX INVOICE" : "INVOICE", pageW / 2, y, { align: "center" });
+  y += 3.5;
+  doc.setDrawColor(180);
+  doc.line(margin, y, right, y);
+  y += 7;
+  doc.setFont(F, "normal");
+  doc.setTextColor(0);
 
   // ---------- Bill info
   doc.setFontSize(10);
@@ -131,7 +147,6 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
   }
 
   // ---------- Items table: bold headers, zebra rows, Disc column, struck-through original for discounted lines
-  const items = bill.items ?? [];
   const grossOf = (it: (typeof items)[number]) => Math.round(it.price * it.quantity * 100) / 100;
   // Customer-facing: Description | Qty | Price | Total. (Category / sub-category are internal and never printed.)
   // A Disc column appears only when at least one line has a discount.
@@ -187,6 +202,46 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
   });
   y = lastTableY() + 6;
 
+  // ---------- Tax Breakdown (GST is inclusive: already inside the prices above)
+  if (taxed && gst.hasGst) {
+    ensureSpace(20 + gst.rows.length * 7);
+    doc.setFont(F, "bold");
+    doc.setFontSize(10);
+    doc.setTextColor(30, 30, 30);
+    doc.text("Tax Breakdown", margin, y);
+    autoTable(doc, {
+      startY: y + 2,
+      margin: { left: margin, right: margin },
+      head: [["GST Rate", "Taxable Value", "CGST", "SGST", "Total GST"]],
+      body: gst.rows.map((g) => [`${g.rate}%`, money(g.taxable), money(g.cgst), money(g.sgst), money(g.gst)]),
+      foot: [["Total", money(gst.taxable), money(gst.cgst), money(gst.sgst), money(gst.totalGst)]],
+      showFoot: "lastPage",
+      theme: "grid",
+      headStyles: { fillColor: [107, 114, 128], textColor: 255, fontStyle: "bold", font: F, halign: "right" },
+      footStyles: { fillColor: [243, 244, 246], textColor: 30, fontStyle: "bold", font: F, halign: "right" },
+      bodyStyles: { textColor: 30, halign: "right" },
+      styles: { font: F, fontSize: 8.5, cellPadding: 2, lineColor: [209, 213, 219], lineWidth: 0.2 },
+      columnStyles: { 0: { halign: "left", cellWidth: 26 } },
+      didParseCell: (d) => {
+        if (d.column.index === 0) d.cell.styles.halign = "left";
+      },
+    });
+    y = lastTableY() + 5;
+    if (shop.gstNumber) {
+      doc.setFont(F, "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(30, 30, 30);
+      doc.text(`GSTIN: ${shop.gstNumber}`, margin, y);
+      y += 5;
+    }
+    doc.setFont(F, "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...GRAY);
+    doc.text(`Amount includes GST of ${money(gst.totalGst)}${gst.nonGst > 0 ? `  ·  ${money(gst.nonGst)} is for items without GST` : ""}`, margin, y);
+    doc.setTextColor(0);
+    y += 7;
+  }
+
   // ---------- Totals (right-aligned label + amount columns)
   const a = billAmounts({ total: bill.total, discountAmount: bill.discountAmount, items });
   const labelX = right - 46; // label column right edge; amounts end at `right`
@@ -212,7 +267,7 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
   if (a.billDiscount > 0) row(`Bill Discount (${bill.discountPercent}%):`, `- ${money(a.billDiscount)}`);
   if (hasDiscount) rule();
   y += 1;
-  row("Grand Total:", money(a.grandTotal), { bold: true, size: 13, gap: 7 });
+  row(taxed ? "Total (incl. GST):" : "Grand Total:", money(a.grandTotal), { bold: true, size: 13, gap: 7 });
   if (hasDiscount) {
     row("You saved:", `${money(a.savings)} (${a.savingsPercent}%)`, { color: GREEN, gap: 6 });
     rule();

@@ -80,6 +80,13 @@ npm run dev              # http://localhost:3000
 - **Password reset**: Super Admins and Managers have an email; *Forgot Password?* on the login page emails a single-use link
   (valid 1 hour; only a hash of the token is stored). Staff accounts have no email: a Super Admin resets their password in
   Settings → Users → Edit → *Reset Password*. A new password signs that user out everywhere.
+- **GST** (Settings → *Tax / GST*, Super Admin and Manager): switch on, keep a list of slabs (5 / 12 / 18 % by default,
+  add or delete your own) and pick a default rate. Prices are **GST-inclusive**: the tax is taken out of the price, never added
+  on top — `GST = amount × rate ÷ (100 + rate)`, so ₹1,180 at 18 % is taxable ₹1,000 + GST ₹180 (CGST ₹90 + SGST ₹90) and the
+  customer still pays ₹1,180. Each bill item gets a GST dropdown (or "No GST"); the form, the bill page and the PDF show the
+  breakdown per rate. A bill-level discount reduces the tax too, because GST is worked out from what the customer actually
+  pays. The PDF says **TAX INVOICE** (with a Tax Breakdown table and the GSTIN) or just **INVOICE** when there is no GST.
+  A bill keeps the GST rates it was made with, even if GST is switched off later.
 - **Printing**: *Print PDF* = A4 receipt (any printer). *Print Receipt* = compact 80 mm thermal receipt (`/receipt/<id>`,
   uses the normal browser print dialog; pick your thermal printer there). The page is sized to the receipt length at
   print time because `size: 80mm auto` is ignored by Chrome/Edge.

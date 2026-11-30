@@ -46,6 +46,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
         price: it.price,
         itemDiscount: it.itemDiscount,
         itemDiscountType: it.itemDiscountType,
+        gstRate: it.gstRate, // the GST % included in the price (for the tax breakdown on the PDF)
         total: it.total,
       })),
       prescriptions: bill.prescriptions.map((p) => ({

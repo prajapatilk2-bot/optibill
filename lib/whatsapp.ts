@@ -4,6 +4,7 @@ import { trackingUrl } from "@/lib/trackingUrl";
 import { paidLabel, type PaymentEntry } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
 import { resolveBranding } from "@/lib/branding";
+import { billHasGst, gstBreakdown } from "@/lib/gst";
 
 // Country code added to 10-digit local numbers (India by default).
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
@@ -60,6 +61,7 @@ export function buildWhatsAppMessage(bill: Bill, mainShop: ShopInfo): string {
     ...(a.itemDiscounts > 0 ? [`Item discounts: -${rupees(a.itemDiscounts)}`] : []),
     ...(a.billDiscount > 0 ? [`Bill discount: -${rupees(a.billDiscount)} (${bill.discountPercent}%)`] : []),
     `*Total: ${rupees(bill.total)}*`,
+    ...(billHasGst(bill.items) ? [`Includes GST: ${rupees(gstBreakdown(bill.items ?? [], bill.total).totalGst)}`] : []),
     ...(a.savings > 0 ? [`You saved ${rupees(a.savings)} (${a.savingsPercent}%) 🎉`] : []),
     `${paidLabel(bill.amountDue)}: ${rupees(bill.amountPaid)}`,
     ...(bill.amountDue > 0 ? [`*Balance Due: ${rupees(bill.amountDue)}*`] : []),

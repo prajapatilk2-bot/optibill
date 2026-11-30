@@ -10,6 +10,7 @@ import { normalizeMobile, validMobile } from "@/lib/customers";
 import { toDateStr } from "@/lib/dates";
 import { isScoped, requireUser, scopeFilter } from "@/lib/session";
 import { newTrackingToken } from "@/lib/tracking";
+import { getShop } from "@/lib/shop";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,8 @@ export const POST = handle(async (req: Request) => {
 
   // ---- items, discount, total
   const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
-  const items = parseItems(body.items, categories, subCategories);
+  const shopSettings = await getShop();
+  const items = parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs });
   const subtotal = round2(items.reduce((s, it) => s + it.total, 0));
   const discount = parseDiscount(body, subtotal);
   const total = round2(subtotal - discount.discountAmount);

@@ -5,6 +5,7 @@ import { getShop } from "@/lib/shop";
 import { optionalText } from "@/lib/users";
 import { MAX_FAVICON_CHARS, MAX_LOGO_CHARS, parseImageDataUrl } from "@/lib/imageInput";
 import { isValidUpiId } from "@/lib/upi";
+import { readSlabs, type GstSlab } from "@/lib/gst";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +20,33 @@ const num = (v: unknown, label: string) => {
   return round2(n);
 };
 
-// Partial update: send only the fields you want to change. Super Admin only.
+const GST_KEYS = ["gstEnabled", "gstSlabs", "defaultGstRate"];
+
+/** Validates the GST slabs: 1–40 char name, rate above 0 up to 100, no repeated rate (items store the rate). */
+function parseSlabs(raw: unknown): GstSlab[] {
+  if (!Array.isArray(raw)) throw new HttpError(400, "GST slabs must be a list");
+  if (raw.length > 20) throw new HttpError(400, "Too many GST slabs (20 at most)");
+  const out: GstSlab[] = [];
+  for (const [i, r] of raw.entries()) {
+    const s = (r ?? {}) as { name?: unknown; rate?: unknown };
+    const name = typeof s.name === "string" ? s.name.trim() : "";
+    const rate = Number(s.rate);
+    if (!name || name.length > 40) throw new HttpError(400, `Slab ${i + 1}: enter a name (up to 40 characters)`);
+    if (!Number.isFinite(rate) || rate <= 0 || rate > 100) throw new HttpError(400, `Slab ${i + 1}: the rate must be above 0 and at most 100`);
+    if (out.some((o) => Math.abs(o.rate - rate) < 1e-9)) throw new HttpError(400, `The ${round2(rate)}% rate is listed twice`);
+    out.push({ name, rate: round2(rate) });
+  }
+  return out.sort((a, b) => a.rate - b.rate);
+}
+
+// Partial update: send only the fields you want to change.
+// Super Admin: everything. Manager: only the Tax / GST fields.
 export const PUT = handle(async (req: Request) => {
-  await requireUser("SUPER_ADMIN");
+  const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const body = await readJson(req);
+  if (user.role !== "SUPER_ADMIN" && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
+    throw new HttpError(403, "Managers can only change the Tax / GST settings");
+  }
   const data: Record<string, unknown> = {};
 
   if ("shopName" in body) {
@@ -50,6 +74,20 @@ export const PUT = handle(async (req: Request) => {
     data.deliveryMinOrder = body.deliveryMinOrder === null || body.deliveryMinOrder === "" ? null : num(body.deliveryMinOrder, "Minimum order amount");
   }
   if ("deliveryNote" in body) data.deliveryNote = optionalText(body.deliveryNote, 1000, "Delivery note");
+
+  // GST (prices are GST-inclusive: the tax is taken out of the price)
+  if ("gstEnabled" in body) data.gstEnabled = body.gstEnabled === true;
+  if ("gstSlabs" in body || "defaultGstRate" in body) {
+    const current = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { gstSlabs: true, defaultGstRate: true } });
+    const slabs = "gstSlabs" in body ? parseSlabs(body.gstSlabs) : readSlabs(current?.gstSlabs);
+    if ("gstSlabs" in body) data.gstSlabs = slabs;
+    let def: number | null = "defaultGstRate" in body ? (body.defaultGstRate === null || body.defaultGstRate === "" ? null : Number(body.defaultGstRate)) : current?.defaultGstRate ?? null;
+    if (def !== null && !slabs.some((s) => Math.abs(s.rate - (def as number)) < 1e-9)) {
+      if ("defaultGstRate" in body) throw new HttpError(400, "The default GST rate must be one of your slabs");
+      def = null; // the old default slab was deleted
+    }
+    data.defaultGstRate = def;
+  }
 
   // A QR code needs somewhere to send the money.
   if (data.upiQrEnabled === true) {

@@ -13,8 +13,9 @@ const isPublic = (p: string) =>
   p.startsWith("/track/") ||
   p.startsWith("/api/track/");
 
-const SUPER_ADMIN_ONLY = ["/settings", "/api/users", "/api/sub-stores"];
-const FINANCE_ONLY = ["/expenses", "/reports", "/stock", "/api/expenses", "/api/reports"]; // Super Admin + Manager
+const SUPER_ADMIN_ONLY = ["/api/users", "/api/sub-stores"];
+// Super Admin + Manager. (/settings: a Manager sees only the Tax / GST tab; the API enforces the rest)
+const FINANCE_ONLY = ["/expenses", "/reports", "/stock", "/settings", "/api/expenses", "/api/reports"];
 
 const matches = (p: string, prefixes: string[]) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
 

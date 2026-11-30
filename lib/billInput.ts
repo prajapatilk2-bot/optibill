@@ -1,9 +1,10 @@
 import type { Category, SubCategory } from "@prisma/client";
 import { HttpError, round2, str } from "@/lib/http";
 import { amountFromPercent, lineDiscountAmount, percentFromAmount } from "@/lib/discount";
+import type { GstSlab } from "@/lib/gst";
 
 /** Validate the bill lines. Category / sub-category names are snapshotted onto each line (internal reference only). */
-export function parseItems(raw: unknown, categories: Category[], subCategories: SubCategory[]) {
+export function parseItems(raw: unknown, categories: Category[], subCategories: SubCategory[], gst: { enabled: boolean; slabs: GstSlab[] }) {
   const rawItems = Array.isArray(raw) ? raw : [];
   if (rawItems.length === 0) throw new HttpError(400, "Add at least one item");
   if (rawItems.length > 100) throw new HttpError(400, "Too many items");
@@ -37,6 +38,16 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
     if (type === "AMOUNT" && value > gross) throw new HttpError(400, `Item ${row}: the discount can't be more than the item amount`);
     const itemDiscount = lineDiscountAmount(gross, type, value);
 
+    // GST % included in this line's price. Only meaningful while GST is switched on, and only the configured slab rates.
+    let gstRate: number | null = null;
+    const gstRaw = r.gstRate == null || r.gstRate === "" ? 0 : Number(r.gstRate);
+    if (gst.enabled && gstRaw !== 0) {
+      if (!Number.isFinite(gstRaw) || !gst.slabs.some((s) => Math.abs(s.rate - gstRaw) < 1e-9)) {
+        throw new HttpError(400, `Item ${row}: that GST rate is not in your GST slabs`);
+      }
+      gstRate = gstRaw;
+    }
+
     return {
       categoryId: categoryName ? categoryId : null,
       categoryName,
@@ -47,6 +58,7 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
       quantity,
       itemDiscount,
       itemDiscountType: type,
+      gstRate,
       total: round2(gross - itemDiscount),
     };
   });
