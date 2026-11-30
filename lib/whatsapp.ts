@@ -1,0 +1,54 @@
+import type { Bill } from "@/lib/types";
+import { formatDate } from "@/lib/format";
+
+// Country code added to 10-digit local numbers (India by default).
+const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
+
+/** Whole rupees without decimals (₹2,500), with paise only when needed (₹2,500.50). */
+function rupees(n: number): string {
+  const whole = Number.isInteger(n);
+  return `₹${n.toLocaleString("en-IN", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * Convert a saved mobile number to the digits-only international format wa.me needs.
+ * Returns null when there is no usable number (walk-in customer).
+ */
+export function whatsappNumber(mobile: string | null | undefined): string | null {
+  if (!mobile) return null;
+  let digits = mobile.replace(/\D/g, "");
+  if (!digits) return null;
+  if (mobile.trim().startsWith("+")) return digits; // already has a country code
+  digits = digits.replace(/^0+/, ""); // trunk prefix, e.g. 098765 43210
+  if (digits.length === 10) return DEFAULT_COUNTRY_CODE + digits;
+  return digits;
+}
+
+/** The bill as WhatsApp-formatted text (*bold* markers are rendered by WhatsApp). */
+export function buildWhatsAppMessage(bill: Bill): string {
+  const items = (bill.items ?? []).map((it) => {
+    const name =
+      it.categoryName && it.description ? `${it.categoryName} (${it.description})` : it.categoryName || it.description || "Item";
+    return `- ${name} × ${it.quantity} — ${rupees(it.total)}`;
+  });
+
+  return [
+    "*Optical Shop*",
+    `Bill No: ${bill.billNo}`,
+    `Date: ${formatDate(bill.date)}`,
+    "",
+    "*Items:*",
+    ...items,
+    "",
+    `*Total: ${rupees(bill.total)}*`,
+    `Payment: ${bill.paymentMode}`,
+    "",
+    "Thank you for your visit! 🙏",
+  ].join("\n");
+}
+
+/** wa.me link: pre-filled recipient when the bill has a mobile number, otherwise the user picks a chat. */
+export function whatsappShareUrl(bill: Bill): string {
+  const number = whatsappNumber(bill.customerMobile);
+  return `https://wa.me/${number ?? ""}?text=${encodeURIComponent(buildWhatsAppMessage(bill))}`;
+}

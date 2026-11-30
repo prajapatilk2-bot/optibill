@@ -37,5 +37,6 @@ npm run dev              # http://localhost:3000
   (optional `NEXT_PUBLIC_APP_TIMEZONE`), because Vercel servers run in UTC.
 - Bills keep a snapshot of customer name/mobile and category names, so history survives later edits/deletes.
 - The seed never overwrites an existing login. To change the password later, update the `User` row (or delete it and redeploy).
+- The bill page has a **Share on WhatsApp** button (free `wa.me` link, no API). It pre-fills the customer's number when the bill has one; 10-digit numbers get the `91` country code (change with optional `NEXT_PUBLIC_DEFAULT_COUNTRY_CODE`).
 - Extra API beyond the spec: `GET /api/reports?from=&to=`.
 - PDF receipts are generated in the browser (`lib/pdf.ts`); jsPDF's built-in font has no ₹ glyph, so the PDF prints `Rs.`.
