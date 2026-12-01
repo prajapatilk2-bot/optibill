@@ -14,6 +14,7 @@ import { amountFromPercent, percentFromAmount } from "@/lib/discount";
 import { categoryOptionLabel, stockFor, stockState, subCategoryOptionLabel } from "@/lib/stock";
 import { gstBreakdown, halfRate } from "@/lib/gst";
 import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/components/BillCustomer";
+import CategorySelect from "@/components/CategorySelect";
 import CollectPayment from "@/components/CollectPayment";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
@@ -422,29 +423,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 {/* Category, then (only if it has any) an optional SubCategory underneath */}
                 <div role="cell" className="order-1 col-span-3 space-y-1 xl:order-none xl:col-span-1">
                   <span className={MOBILE_ONLY}>Item {i + 1} · Category</span>
-                  <select
-                    className="input-sm"
-                    value={r.categoryId}
-                    onChange={(e) => update(r.key, { categoryId: e.target.value, subCategoryId: "" })}
-                    aria-label="Category"
-                  >
-                    <option value="">Category…</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {categoryOptionLabel(c, stock)}
-                      </option>
-                    ))}
-                  </select>
-                  {subs.length > 0 && (
-                    <select className="input-sm" value={r.subCategoryId} onChange={(e) => update(r.key, { subCategoryId: e.target.value })} aria-label="SubCategory">
-                      <option value="">SubCategory (optional)</option>
-                      {subs.map((sc) => (
-                        <option key={sc.id} value={sc.id}>
-                          {subCategoryOptionLabel(sc, stock)}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                  <CategorySelect categories={categories} stock={stock} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId }} onChange={(v) => update(r.key, v)} />
                 </div>
 
                 <div role="cell" className="order-3 col-span-4 xl:order-none xl:col-span-1">

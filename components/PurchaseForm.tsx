@@ -9,6 +9,7 @@ import { toDateStr } from "@/lib/dates";
 import { COUNT_UNITS, PURCHASE_STATUSES, PURCHASE_STATUS_LABELS, UNITS, purchaseLine, type PurchaseRow, type SupplierRow } from "@/lib/purchaseTypes";
 import type { Category, StockItem } from "@/lib/types";
 import { stockFor } from "@/lib/stock";
+import CategorySelect from "@/components/CategorySelect";
 import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop } from "@/components/SessionContext";
@@ -178,16 +179,7 @@ export default function PurchaseForm({ purchase }: { purchase?: PurchaseRow }) {
                   </div>
                   <div className="col-span-2 lg:col-span-3">
                     <span className={LABEL}>Category <span className="font-normal text-gray-500">(optional)</span></span>
-                    <select className="input-sm" value={r.categoryId} onChange={(e) => update(r.key, { categoryId: e.target.value, subCategoryId: "" })} aria-label={`Item ${i + 1} category`}>
-                      <option value="">None</option>
-                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                    {subs.length > 0 && (
-                      <select className="mt-1 input-sm" value={r.subCategoryId} onChange={(e) => update(r.key, { subCategoryId: e.target.value })} aria-label={`Item ${i + 1} subcategory`}>
-                        <option value="">SubCategory (optional)</option>
-                        {subs.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                      </select>
-                    )}
+                    <CategorySelect categories={categories} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId }} onChange={(v) => update(r.key, v)} placeholder="None" ariaLabel={`Item ${i + 1} category`} />
                   </div>
                   <div className="lg:col-span-2">
                     <span className={LABEL}>Qty</span>
