@@ -17,12 +17,15 @@ export const GET = handle(async () => {
 });
 
 export const POST = handle(async (req: Request) => {
-  await requireUser("SUPER_ADMIN");
+  const me = await requireUser("SUPER_ADMIN");
   const body = await readJson(req);
   const name = requiredStr(body.name, "Name");
   const username = parseUsername(body.username);
   const password = parsePassword(body.password);
   const { role, subStoreId } = await parseRoleAndStore(body.role, body.subStoreId);
+  // A shop owner (Super Admin) creates Managers and Staff only; another Super Admin can only come from the Master Admin.
+  if (role === "SUPER_ADMIN" && me.role !== "MASTER_ADMIN") throw new HttpError(403, "You can only create Manager or Staff accounts");
+  const isActive = typeof body.isActive === "boolean" ? body.isActive : true;
   // Super Admins and Managers must have an email (for "Forgot password"); staff don't use one
   const email = needsEmail(role) ? parseEmail(body.email) : null;
   if (needsEmail(role) && !email) throw new HttpError(400, "Email is required for Super Admins and Managers");
@@ -31,7 +34,7 @@ export const POST = handle(async (req: Request) => {
   }
   if (email && (await prisma.user.findUnique({ where: { email } }))) throw new HttpError(409, "That email is already used by another user");
   const user = await prisma.user.create({
-    data: { name, username, email, passwordHash: await bcrypt.hash(password, 10), role, subStoreId },
+    data: { name, username, email, passwordHash: await bcrypt.hash(password, 10), role, subStoreId, isActive },
     select: { id: true, name: true, username: true, email: true, role: true, subStoreId: true, isActive: true },
   });
   return ok(user, 201);

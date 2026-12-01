@@ -4,7 +4,8 @@ import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/htt
 import { requireUser } from "@/lib/session";
 import { needsEmail, parseEmail, parsePassword, parseRoleAndStore } from "@/lib/users";
 
-// Edit name / role / branch, reset password, or (de)activate. Users are never deleted, to keep history.
+// Edit name / role / branch, reset password, or (de)activate. (DELETE removes the account for good.)
+// A shop owner (Super Admin) manages Managers and Staff; other Super Admin accounts and the Master Admin are not theirs to change.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const me = await requireUser("SUPER_ADMIN");
   const id = parseId(params.id);
@@ -12,6 +13,11 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const target = await prisma.user.findUnique({ where: { id } });
   if (!target || (target.role === "MASTER_ADMIN" && me.role !== "MASTER_ADMIN")) throw new HttpError(404, "User not found");
   if (target.role === "MASTER_ADMIN") throw new HttpError(400, "The Master Admin login can't be changed here");
+  if (me.role !== "MASTER_ADMIN") {
+    if (target.role === "SUPER_ADMIN" && id !== me.id) throw new HttpError(403, "Super Admin accounts can't be changed here");
+    if (body.role === "SUPER_ADMIN" && target.role !== "SUPER_ADMIN") throw new HttpError(403, "You can only give the Manager or Staff role");
+  }
+  if (id === me.id && body.role !== undefined && body.role !== target.role) throw new HttpError(400, "You can't change your own role");
 
   const name = body.name !== undefined ? requiredStr(body.name, "Name") : target.name;
   const { role, subStoreId } =
@@ -48,4 +54,21 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
     select: { id: true, name: true, username: true, email: true, role: true, subStoreId: true, isActive: true },
   });
   return ok(user);
+});
+
+// Delete a Manager / Staff account: they lose all access straight away (every request re-checks the account).
+export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
+  const me = await requireUser("SUPER_ADMIN");
+  const id = parseId(params.id);
+  if (id === me.id) throw new HttpError(400, "You can't delete your own account");
+  const target = await prisma.user.findUnique({ where: { id } });
+  if (!target || (target.role === "MASTER_ADMIN" && me.role !== "MASTER_ADMIN")) throw new HttpError(404, "User not found");
+  if (target.role === "MASTER_ADMIN") throw new HttpError(400, "The Master Admin login can't be deleted here");
+  if (target.role === "SUPER_ADMIN") {
+    if (me.role !== "MASTER_ADMIN") throw new HttpError(403, "Super Admin accounts can't be deleted here");
+    const others = await prisma.user.count({ where: { role: "SUPER_ADMIN", isActive: true, NOT: { id } } });
+    if (others === 0) throw new HttpError(400, "At least one active Super Admin is required");
+  }
+  await prisma.user.delete({ where: { id } }); // password-reset links go with it
+  return ok({ deleted: true });
 });
