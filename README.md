@@ -134,7 +134,7 @@ npm run dev              # http://localhost:3000
     Postgres database and a Vercel project (from this GitHub repo, `main`) for the client, with its own `DATABASE_URL`,
     `DIRECT_URL`, `JWT_SECRET`, `CRON_SECRET`, `LICENSE_KEY` and `LICENSE_SERVER_URL`, then starts the first build (the repo's
     `vercel.json` runs the migrations and the seed, which creates the owner's first login). The page polls the status
-    (Not deployed → Deploying… → Live / Failed); the first login's password is shown **once**. **🗑 Teardown** (type the shop's name)
+    (Not deployed → Deploying… → Live / Failed); the first login's password is shown **once**. Prisma's reply is logged with every secret masked (`[prisma-db]` lines in the Vercel function logs). If it holds no direct `postgres://` address, `DIRECT_URL` is set to the `prisma+postgres://` URL and the client's build runs `prisma db push` (`PRISMA_DB_SYNC=push`, see `scripts/db-sync.mjs`) instead of `prisma migrate deploy`. **🗑 Teardown** (type the shop's name)
     deletes the Vercel project and the database. Needs these env vars on the vendor deployment: `PRISMA_SERVICE_TOKEN`,
     `VERCEL_API_TOKEN`, `GITHUB_REPO_OWNER`, `GITHUB_REPO_NAME` (optional: `VERCEL_TEAM_ID`, `GITHUB_REPO_BRANCH`, `PRISMA_DB_REGION`);
     SMTP / vendor-contact settings that exist here are copied to each client. The Vercel account needs the GitHub app installed

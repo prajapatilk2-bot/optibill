@@ -62,6 +62,9 @@ export function buildEnv(
     ADMIN_PASSWORD: adminPassword,
     ADMIN_EMAIL: client.ownerEmail,
   };
+  // Prisma gave no postgres:// address: DIRECT_URL is the Accelerate URL (set above) and the build creates the tables with
+  // `prisma db push` instead of `prisma migrate deploy` (scripts/db-sync.mjs reads this)
+  if (!db.hasDirect) env.PRISMA_DB_SYNC = "push";
   for (const k of COPIED) if (source[k]?.trim()) env[k] = source[k]!.trim();
   // WhatsApp: every shop uses the same server and key, which only ever live in environment variables
   const waKey = (source.WHATSAPP_API_KEY || source.MASTER_API_KEY)?.trim();
@@ -106,6 +109,7 @@ export async function startDeployment(clientId: string, masterUrl: string, admin
 
     const db = await s.createDb(slug);
     await prisma.client.update({ where: { id: clientId }, data: { dbProjectId: db.projectId, deploymentStatus: "CREATING_PROJECT" } });
+    if (!db.hasDirect) await logClient(clientId, "UPDATED", "Prisma returned no direct postgres:// address: using the Accelerate URL for both and `prisma db push` for the tables").catch(() => {});
 
     const project = await s.createProject(projectName, buildEnv(client, db, projectName, masterUrl, adminPassword));
     await prisma.client.update({
