@@ -78,7 +78,7 @@ npm run dev              # http://localhost:3000
 - **Install as an app (PWA)**: open the site in Chrome / Edge on a PC, tablet or phone and choose *Install OptiBill* (or, on iPhone,
   Share → Add to Home Screen). It then opens in its own window with shortcuts for New Bill, Customers and Dashboard. The service
   worker (`public/sw.js`) only keeps static files; pages and `/api/` data are never cached, so nothing private stays on a shared
-  computer. To redraw the icons run `node scripts/generate-icons.js` (uses the `canvas` dev dependency).
+  computer. The icons are the committed PNGs `public/icon-192.png` and `public/icon-512.png`.
 - **UPI QR** (Settings → Payments): up to two UPI slots, each with a UPI ID, a name and your own QR image (JPG/PNG, max 300 KB).
   Switch on *Show UPI on bills* and a **Scan to Pay** card (QR images side by side, name and ID under each, "Amount Due" when
   there is a balance) appears on the bill page and the new-bill page ("Show this to customer to collect payment"), and in the
