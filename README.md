@@ -75,6 +75,11 @@ npm run dev              # http://localhost:3000
 - **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
   Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
   branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
+- **Annual eye-checkup reminders**: about a year after a customer's last bill (default 365 days, 180–730 in **Settings → WhatsApp**), they
+  get a WhatsApp reminder from the shop's own number — once, never more than monthly. Sent by the daily cron (`/api/cron/check-subscriptions`,
+  so **`CRON_SECRET` must be set on every deployment** that should send them) for customers with a mobile number whose latest bill is in
+  a ±3-day window; up to 40 per run. The customer page shows *Last Visit* / *Next Reminder* (orange when overdue) and **Send Checkup
+  Reminder Now**; the Master Admin's *Test Annual Reminders* button runs the job immediately (it really sends).
 - **Legal pages**: public **/terms** (Terms of Service) and **/privacy** (Privacy Policy), also reachable as **/tos** and **/pp**, linked from the
   login page and the sidebar. The contact details and the owner / court named in them come from `NEXT_PUBLIC_VENDOR_EMAIL`,
   `NEXT_PUBLIC_VENDOR_WHATSAPP` (or `VENDOR_WHATSAPP`), `VENDOR_BUSINESS_NAME` and `NEXT_PUBLIC_VENDOR_STATE` (see `.env.example`).

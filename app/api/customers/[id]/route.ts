@@ -22,7 +22,15 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
     },
   });
   if (!customer) throw new HttpError(404, "Customer not found");
-  return ok(customer);
+  // Last visit = their latest bill; the next annual reminder is due `days` after it
+  const last = customer.bills.find((b) => b.type === "BILL")?.date ?? null; // bills are newest first
+  const settings = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { annualReminderEnabled: true, annualReminderDays: true } });
+  const days = settings?.annualReminderDays ?? 365;
+  return ok({
+    ...customer,
+    lastVisit: last,
+    reminder: { enabled: settings?.annualReminderEnabled ?? true, days, nextDate: last ? new Date(last.getTime() + days * 86_400_000) : null },
+  });
 });
 
 // Edit / delete: Super Admin and Manager only.

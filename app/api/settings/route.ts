@@ -28,7 +28,7 @@ function parseUpiQr(v: unknown, label: string) {
 }
 
 // Keys a Manager may change besides the Tax / GST ones: the low-stock WhatsApp alert switch (Managers run WhatsApp too)
-const GST_KEYS = ["gstEnabled", "gstSlabs", "defaultGstRate", "lowStockAlerts"];
+const GST_KEYS = ["gstEnabled", "gstSlabs", "defaultGstRate", "lowStockAlerts", "annualReminderEnabled", "annualReminderDays"];
 
 /** Validates the GST slabs: 1–40 char name, rate above 0 up to 100, no repeated rate (items store the rate). */
 function parseSlabs(raw: unknown): GstSlab[] {
@@ -48,12 +48,12 @@ function parseSlabs(raw: unknown): GstSlab[] {
 }
 
 // Partial update: send only the fields you want to change.
-// Super Admin: everything. Manager: only the Tax / GST fields and the low-stock alert switch.
+// Super Admin: everything. Manager: only the Tax / GST fields and the low-stock and annual-reminder settings.
 export const PUT = handle(async (req: Request) => {
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const body = await readJson(req);
   if (!isSuperAdmin(user.role) && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
-    throw new HttpError(403, "Managers can only change the Tax / GST settings and the low-stock alerts");
+    throw new HttpError(403, "Managers can only change the Tax / GST, low-stock alert and reminder settings");
   }
   const data: Record<string, unknown> = {};
 
@@ -92,6 +92,13 @@ export const PUT = handle(async (req: Request) => {
   if ("deliveryNote" in body) data.deliveryNote = optionalText(body.deliveryNote, 1000, "Delivery note");
 
   if ("lowStockAlerts" in body) data.lowStockAlerts = body.lowStockAlerts === true; // WhatsApp the owner when stock reaches its alert level
+
+  if ("annualReminderEnabled" in body) data.annualReminderEnabled = body.annualReminderEnabled === true;
+  if ("annualReminderDays" in body) {
+    const d = Number(body.annualReminderDays);
+    if (!Number.isInteger(d) || d < 180 || d > 730) throw new HttpError(400, "Send the reminder after a whole number of days between 180 and 730");
+    data.annualReminderDays = d;
+  }
 
   // GST (prices are GST-inclusive: the tax is taken out of the price)
   if ("gstEnabled" in body) data.gstEnabled = body.gstEnabled === true;

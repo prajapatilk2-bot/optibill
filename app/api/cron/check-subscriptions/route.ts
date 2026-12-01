@@ -4,8 +4,10 @@ import { handle, ok, HttpError } from "@/lib/http";
 import { logClient, sendRenewalReminder } from "@/lib/clients";
 import { WARN_DAYS, daysLeftUntil } from "@/lib/subscriptionDates";
 import { expireQuotations } from "@/lib/quotations";
+import { sendAnnualCheckupReminders } from "@/lib/annualReminders";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // the reminder step sends WhatsApp messages one by one
 
 /** Vercel Cron sends "Authorization: Bearer <CRON_SECRET>". Without CRON_SECRET set, the route stays closed. */
 function authorized(req: Request): boolean {
@@ -48,5 +50,14 @@ export const GET = handle(async (req: Request) => {
       summary.failed.push(c.shopName);
     }
   }
-  return ok(summary);
+  // Annual eye-checkup reminders to customers (one shop per deployment). Never lets a failure here hide the rest of the report.
+  let annualReminders: { sent: number; eligible: number; failed: number; skipped?: string } | { error: string };
+  try {
+    annualReminders = await sendAnnualCheckupReminders();
+    console.log(`[annual reminders] sent ${annualReminders.sent}, due ${annualReminders.eligible}, failed ${annualReminders.failed}${annualReminders.skipped ? ` (${annualReminders.skipped})` : ""}`);
+  } catch (err) {
+    console.error("Annual reminders cron error:", err);
+    annualReminders = { error: "failed" };
+  }
+  return ok({ ...summary, annualReminders });
 });

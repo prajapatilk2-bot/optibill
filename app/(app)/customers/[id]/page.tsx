@@ -14,7 +14,13 @@ import { useUser } from "@/components/SessionContext";
 import { canEditRecords } from "@/lib/roles";
 import { STATUS_STYLES, isOrderStatus, statusLabel } from "@/lib/orderStatus";
 
-type Detail = Customer & { bills: Bill[]; prescriptions: Prescription[] };
+type Detail = Customer & {
+  bills: Bill[];
+  prescriptions: Prescription[];
+  lastReminderSentAt?: string | null;
+  lastVisit?: string | null;
+  reminder?: { enabled: boolean; days: number; nextDate: string | null };
+};
 
 export default function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -22,6 +28,7 @@ export default function CustomerDetailPage() {
   const toast = useToast();
   const canEdit = canEditRecords(useUser().role); // Edit / Delete: Super Admin and Manager only
   const [deleting, setDeleting] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [customer, setCustomer] = useState<Detail | null>(null);
   const [missing, setMissing] = useState(false);
@@ -49,6 +56,19 @@ export default function CustomerDetailPage() {
     );
   if (!customer) return <Spinner />;
 
+  async function sendReminder() {
+    setReminding(true);
+    try {
+      await api(`/api/customers/${id}/send-reminder`, { method: "POST" });
+      toast.success("Checkup reminder sent on WhatsApp");
+      await load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setReminding(false);
+    }
+  }
+
   async function confirmDelete() {
     setBusy(true);
     try {
@@ -61,6 +81,7 @@ export default function CustomerDetailPage() {
     }
   }
 
+  const overdue = !!customer.reminder?.nextDate && new Date(customer.reminder.nextDate).getTime() < Date.now();
   const totalSpent = customer.bills.reduce((s, b) => s + b.total, 0);
   const totalDue = customer.bills.reduce((s, b) => s + b.amountDue, 0);
 
@@ -69,6 +90,11 @@ export default function CustomerDetailPage() {
       <PageHeader title={customer.name}>
         <Link href="/customers" className="btn-secondary">← Back</Link>
         {canEdit && <button className="btn-secondary" onClick={() => setEditing(true)}>✏️ Edit</button>}
+        {canEdit && customer.lastVisit && (
+          <button className="btn bg-green-600 text-white hover:bg-green-700" disabled={reminding} onClick={sendReminder}>
+            {reminding ? "Sending…" : "📩 Send Checkup Reminder Now"}
+          </button>
+        )}
         {canEdit && (
           <button className="btn-secondary border-red-300 text-red-600 hover:bg-red-50" onClick={() => setDeleting(true)}>🗑️ Delete</button>
         )}
@@ -83,6 +109,21 @@ export default function CustomerDetailPage() {
         <Info label="Address" value={customer.address || "—"} />
         <Info label="Notes" value={customer.notes || "—"} />
         <Info label="Total purchases" value={`${customer.bills.length} bills · ${formatMoney(totalSpent)}`} />
+        <Info label="Last Visit" value={customer.lastVisit ? formatDate(customer.lastVisit) : "—"} />
+        <Info
+          label="Next Reminder"
+          value={
+            customer.reminder?.nextDate ? (
+              <span className={overdue ? "font-semibold text-orange-600" : ""}>
+                {formatDate(customer.reminder.nextDate)}
+                {overdue && <span className="block text-xs">Overdue for annual checkup</span>}
+              </span>
+            ) : (
+              "—"
+            )
+          }
+        />
+        {customer.lastReminderSentAt && <Info label="Last reminder sent" value={formatDate(customer.lastReminderSentAt)} />}
         {totalDue > 0 && <Info label="Outstanding due" value={<b className="text-red-600">{formatMoney(totalDue)}</b>} />}
       </div>
 

@@ -16,6 +16,7 @@ export default function ClientsPage() {
   const [dateFor, setDateFor] = useState<{ client: ClientRow; activate: boolean } | null>(null);
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false); // "Test Annual Reminders" confirmation
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +38,19 @@ export default function ClientsPage() {
       setSuspending(null);
       setDateFor(null);
       await load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function testReminders() {
+    setBusy(true);
+    try {
+      const r = await api<{ message: string; sent: number; skipped?: string }>("/api/admin/test-annual-reminders", { method: "POST" });
+      (r.skipped ? toast.error : toast.success)(r.message);
+      setTesting(false);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -75,6 +89,7 @@ export default function ClientsPage() {
   return (
     <>
       <PageHeader title="Clients">
+        <button className="btn-secondary" onClick={() => setTesting(true)}>Test Annual Reminders</button>
         <Link href="/admin/clients/new" className="btn-primary">+ New Client</Link>
       </PageHeader>
 
@@ -137,6 +152,17 @@ export default function ClientsPage() {
             </table>
           </div>
         </>
+      )}
+
+      {testing && (
+        <ConfirmDialog
+          title="Run the annual reminders now?"
+          message="This really sends the annual eye-checkup WhatsApp message to every customer of this deployment who is due one today (the same job the daily cron runs)."
+          confirmLabel="Send now"
+          busy={busy}
+          onConfirm={testReminders}
+          onCancel={() => setTesting(false)}
+        />
       )}
 
       {suspending && (

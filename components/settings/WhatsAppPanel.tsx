@@ -18,6 +18,8 @@ type Settings = {
   shopPhone: string | null;
   lowStockAlerts: boolean;
   alertPhone: string | null;
+  annualReminderEnabled: boolean;
+  annualReminderDays: number;
 };
 type Status = {
   connected: boolean;
@@ -57,6 +59,9 @@ export default function WhatsAppPanel() {
   const [autoSendStatus, setAutoSendStatus] = useState(false);
   const [lowStock, setLowStock] = useState(true);
   const [savingAlerts, setSavingAlerts] = useState(false);
+  const [annual, setAnnual] = useState(true);
+  const [annualDays, setAnnualDays] = useState("365");
+  const [savingAnnual, setSavingAnnual] = useState(false);
   const [saving, setSaving] = useState<"" | "server" | "auto">("");
   const [busy, setBusy] = useState<"" | "start" | "disconnect" | "test">("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,6 +74,8 @@ export default function WhatsAppPanel() {
     setAutoSend(s.autoSend);
     setAutoSendStatus(s.autoSendStatus);
     setLowStock(s.lowStockAlerts);
+    setAnnual(s.annualReminderEnabled);
+    setAnnualDays(String(s.annualReminderDays));
   }, []);
 
   useEffect(() => {
@@ -146,6 +153,30 @@ export default function WhatsAppPanel() {
     } finally {
       setSavingAlerts(false);
     }
+  }
+
+  /** Annual checkup reminders: the switch saves straight away, the number of days with "Save" */
+  async function saveAnnual(json: { annualReminderEnabled?: boolean; annualReminderDays?: number }, done: string) {
+    setSavingAnnual(true);
+    try {
+      await api("/api/settings", { method: "PUT", json });
+      toast.success(done);
+    } catch (err) {
+      toast.error((err as Error).message);
+      return false;
+    } finally {
+      setSavingAnnual(false);
+    }
+    return true;
+  }
+  async function toggleAnnual(on: boolean) {
+    setAnnual(on);
+    if (!(await saveAnnual({ annualReminderEnabled: on }, on ? "Annual checkup reminders are on" : "Annual checkup reminders are off"))) setAnnual(!on);
+  }
+  async function saveAnnualDays() {
+    const d = Number(annualDays);
+    if (!Number.isInteger(d) || d < 180 || d > 730) return toast.error("Enter a whole number of days between 180 and 730");
+    await saveAnnual({ annualReminderDays: d }, "Reminder timing saved");
   }
 
   async function start() {
@@ -297,6 +328,29 @@ export default function WhatsAppPanel() {
           Set each product&apos;s <b>Low Stock Alert Level</b> in Stock (0 = no alerts for it). The message goes to {settings.alertPhone ? <b>{settings.alertPhone}</b> : "the owner's phone (add your shop phone in Settings → Shop)"}, once when stock reaches the level and once when it runs out.
           {savingAlerts ? " Saving…" : ""}
         </p>
+      </div>
+
+      {/* Annual eye checkup reminders */}
+      <div className="card space-y-3 p-4 sm:p-5" aria-label="Annual eye checkup reminders">
+        <h2 className="font-semibold text-gray-900">Annual Eye Checkup Reminders</h2>
+        <Switch
+          checked={annual}
+          onChange={toggleAnnual}
+          title="Send annual checkup reminder to customers"
+          hint="Automatically WhatsApp customers 1 year after their last visit, reminding them to book their annual eye exam."
+        />
+        {annual && (
+          <div className="rounded-lg bg-gray-50 p-3">
+            <label className="label" htmlFor="annual-days">Send reminder after</label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input id="annual-days" className="input w-28 text-right" type="number" inputMode="numeric" min={180} max={730} step={1} value={annualDays} onChange={(e) => setAnnualDays(e.target.value)} />
+              <span className="text-sm text-gray-700">days since last visit</span>
+              <button type="button" className="btn-secondary" disabled={savingAnnual} onClick={saveAnnualDays}>{savingAnnual ? "Saving…" : "Save"}</button>
+            </div>
+            <p className="mt-1 text-xs text-gray-500">Recommended: 365 days (1 year). Between 180 and 730. Sent once, around the day, and not more than once a month per customer.</p>
+          </div>
+        )}
+        {!settings.configured && <p className="text-xs text-amber-700">Reminders are only sent once WhatsApp is connected above.</p>}
       </div>
 
       {/* 3 — test */}

@@ -94,6 +94,8 @@ model ShopSettings {
   whatsappAutoSend       Boolean   @default(false) // message the customer when a bill is created
   whatsappAutoSendStatus Boolean   @default(false) // message the customer when the order status changes
   lowStockAlerts         Boolean   @default(true) // WhatsApp the owner when a stock line falls to its alert level
+  annualReminderEnabled  Boolean   @default(true) // WhatsApp customers a year after their last visit
+  annualReminderDays     Int       @default(365) // days after the last visit
   deliveryEnabled        Boolean   @default(false)
   deliveryPerKm          Float     @default(0)
   deliveryMinOrder       Float?
@@ -159,21 +161,22 @@ model StockAdjustment {
 }
 
 model Customer {
-  id            Int            @id @default(autoincrement())
-  name          String
-  mobile        String         @unique
-  dob           String? // YYYY-MM-DD
-  gender        String? // Male | Female | Other
-  address       String?
-  notes         String?
-  subStoreId    Int?
-  subStore      SubStore?      @relation(fields: [subStoreId], references: [id])
+  id                 Int            @id @default(autoincrement())
+  name               String
+  mobile             String         @unique
+  dob                String? // YYYY-MM-DD
+  gender             String? // Male | Female | Other
+  address            String?
+  notes              String?
+  subStoreId         Int?
+  subStore           SubStore?      @relation(fields: [subStoreId], references: [id])
   // Soft delete: set when a Super Admin / Manager deletes the customer (their bills stay). The mobile number is
   // rewritten to "<mobile>#deleted-<id>" at the same time, so the number can be registered again.
-  deletedAt     DateTime?
-  createdAt     DateTime       @default(now())
-  bills         Bill[]
-  prescriptions Prescription[]
+  deletedAt          DateTime?
+  lastReminderSentAt DateTime? // when the last annual checkup reminder was sent
+  createdAt          DateTime       @default(now())
+  bills              Bill[]
+  prescriptions      Prescription[]
 
   @@index([subStoreId])
 }
