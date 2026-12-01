@@ -190,7 +190,17 @@ export default function CategoriesPage() {
                       </span>
                     </span>
                   </button>
-                  <div className="flex shrink-0">
+                  <div className="flex shrink-0 items-center">
+                    <button
+                      className="btn-secondary mr-1 min-h-0 h-9 px-3 text-sm"
+                      onClick={() => {
+                        // open the row and put the cursor in its "new subcategory" box
+                        setExpanded((prev) => new Set(prev).add(c.id));
+                        setTimeout(() => (document.getElementById(`sub-name-${c.id}`) as HTMLInputElement | null)?.focus(), 50);
+                      }}
+                    >
+                      + Add Subcategory
+                    </button>
                     <button className="btn-icon" onClick={() => openForm(c)} aria-label={`Edit ${c.name}`}>
                       ✏️
                     </button>
@@ -237,6 +247,7 @@ export default function CategoriesPage() {
                       }}
                     >
                       <input
+                        id={`sub-name-${c.id}`}
                         className="input-sm"
                         placeholder={`Add subcategory under ${c.name}`}
                         aria-label={`New subcategory name for ${c.name}`}

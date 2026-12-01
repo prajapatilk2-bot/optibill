@@ -25,6 +25,9 @@ export default function CategorySelect({
   placeholder = "Category…",
   ariaLabel = "Category",
   className = "input-sm",
+  disabled = false,
+  id,
+  autoFocus,
 }: {
   categories: Category[];
   value: CategoryChoice;
@@ -33,6 +36,9 @@ export default function CategorySelect({
   placeholder?: string;
   ariaLabel?: string;
   className?: string;
+  disabled?: boolean;
+  id?: string;
+  autoFocus?: boolean;
 }) {
   const encode = (v: CategoryChoice) => (v.subCategoryId ? `s:${v.subCategoryId}` : v.categoryId ? `c:${v.categoryId}` : "");
   const decode = (raw: string): CategoryChoice => {
@@ -47,7 +53,7 @@ export default function CategorySelect({
   const cur = encode(value);
 
   return (
-    <select className={className} value={cur} onChange={(e) => onChange(decode(e.target.value))} aria-label={ariaLabel}>
+    <select id={id} autoFocus={autoFocus} disabled={disabled} className={className} value={cur} onChange={(e) => onChange(decode(e.target.value))} aria-label={ariaLabel}>
       <option value="">{placeholder}</option>
       {categories.map((c) => {
         const subs = c.subCategories ?? [];

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import CategorySelect from "@/components/CategorySelect";
 import { api } from "@/lib/api";
 import { STOCK_REASONS, stockState } from "@/lib/stock";
 import { formatDateTime } from "@/lib/format";
@@ -320,6 +321,7 @@ export default function StockManager() {
       )}
       {adjusting && (
         <AdjustStockModal
+          categories={categories}
           item={items.find((s) => s.id === adjusting.id) ?? adjusting}
           onClose={() => setAdjusting(null)}
           onSaved={(s) => {
@@ -354,8 +356,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
   const [error, setError] = useState("");
 
   const cat = categories.find((c) => String(c.id) === categoryId);
-  const subs = cat?.subCategories ?? [];
-  const sub = subs.find((s) => String(s.id) === subCategoryId);
+  const sub = (cat?.subCategories ?? []).find((s) => String(s.id) === subCategoryId);
   const duplicate = !!cat && existing.some((s) => s.categoryId === cat.id && (s.subCategoryId ?? null) === (sub ? sub.id : null));
 
   async function save(e: React.FormEvent) {
@@ -382,22 +383,20 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
       <form onSubmit={save} className="space-y-3">
         <div>
           <label className="label" htmlFor="st-cat">Category *</label>
-          <select id="st-cat" className="input" value={categoryId} onChange={(e) => { setCategoryId(e.target.value); setSubCategoryId(""); }} autoFocus>
-            <option value="">Choose…</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="st-sub">SubCategory <span className="font-normal text-gray-500">(optional)</span></label>
-          <select id="st-sub" className="input" value={subCategoryId} onChange={(e) => setSubCategoryId(e.target.value)} disabled={!cat || subs.length === 0}>
-            <option value="">{cat && subs.length === 0 ? "— this category has no subcategories —" : "— whole category —"}</option>
-            {subs.map((s) => (
-              <option key={s.id} value={s.id}>{s.name}</option>
-            ))}
-          </select>
-          <p className="mt-1 text-xs text-gray-500">Leave empty to track the whole category. A subcategory line is used first when a bill picks that subcategory.</p>
+          <CategorySelect
+            id="st-cat"
+            className="input"
+            categories={categories}
+            stock={existing}
+            placeholder="Choose…"
+            value={{ categoryId, subCategoryId }}
+            onChange={(v) => {
+              setCategoryId(v.categoryId);
+              setSubCategoryId(v.subCategoryId);
+            }}
+            autoFocus
+          />
+          <p className="mt-1 text-xs text-gray-500">Pick a subcategory, or a category that has none. The count shows what is already tracked. A bill that picks a subcategory without its own line uses its category&apos;s line.</p>
         </div>
         <div>
           <label className="label" htmlFor="st-name">Product Name *</label>
@@ -430,7 +429,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
   );
 }
 
-function AdjustStockModal({ item, onClose, onSaved }: { item: StockItem; onClose: () => void; onSaved: (s: StockItem) => void }) {
+function AdjustStockModal({ item, categories, onClose, onSaved }: { item: StockItem; categories: Category[]; onClose: () => void; onSaved: (s: StockItem) => void }) {
   const [quantity, setQuantity] = useState(String(item.currentStock));
   const [reason, setReason] = useState("");
   const [name, setName] = useState(item.productName);
@@ -470,6 +469,11 @@ function AdjustStockModal({ item, onClose, onSaved }: { item: StockItem; onClose
         <p className="text-sm text-gray-600">
           Current stock: <b className="text-gray-900">{item.currentStock}</b>
         </p>
+        <div>
+          <label className="label" htmlFor="adj-cat">Category</label>
+          <CategorySelect id="adj-cat" className="input" categories={categories} disabled value={{ categoryId: String(item.categoryId), subCategoryId: item.subCategoryId ? String(item.subCategoryId) : "" }} onChange={() => {}} ariaLabel="Category (fixed)" />
+          <p className="mt-1 text-xs text-gray-500">A stock line stays with its category. To track a different one, stop tracking this line and add a new one.</p>
+        </div>
         <div>
           <label className="label" htmlFor="adj-name">Product Name</label>
           <input id="adj-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />

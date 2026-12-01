@@ -33,6 +33,13 @@ export default function CategoriesPanel() {
     load();
   }, [load]);
 
+  /** The row's "+ Add Subcategory" button: jump to that category's name box */
+  function focusInput(id: number) {
+    const el = document.getElementById(`sub-name-${id}`) as HTMLInputElement | null;
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    el?.focus();
+  }
+
   async function add(c: Category) {
     const name = (names[c.id] ?? "").trim();
     if (!name) return toast.error("Enter a subcategory name");
@@ -85,7 +92,12 @@ export default function CategoriesPanel() {
           const mine = subs.filter((s) => s.categoryId === c.id);
           return (
             <section key={c.id} className="card p-4">
-              <h3 className="font-medium text-gray-900">{c.name}</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-medium text-gray-900">{c.name}</h3>
+                <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={() => focusInput(c.id)}>
+                  + Add Subcategory
+                </button>
+              </div>
               {mine.length === 0 ? (
                 <p className="mt-1 text-sm text-gray-500">No subcategories yet.</p>
               ) : (
@@ -108,15 +120,16 @@ export default function CategoriesPanel() {
                 }}
               >
                 <input
+                  id={`sub-name-${c.id}`}
                   className="input-sm"
-                  placeholder={`+ Add Subcategory under ${c.name}`}
+                  placeholder={`New subcategory name under ${c.name}`}
                   aria-label={`New subcategory name for ${c.name}`}
                   value={names[c.id] ?? ""}
                   maxLength={60}
                   onChange={(e) => setNames((n) => ({ ...n, [c.id]: e.target.value }))}
                 />
                 <button type="submit" className="btn-primary min-h-0 h-10 shrink-0 px-4 text-sm" disabled={busy}>
-                  Add
+                  + Add Subcategory
                 </button>
               </form>
             </section>
