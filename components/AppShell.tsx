@@ -136,6 +136,12 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
               Logout
             </button>
           </div>
+          <div className="border-t p-4 text-xs text-gray-400">
+            <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Terms</a>
+            {" · "}
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Privacy</a>
+            <div className="mt-1">OptiBill v1.0</div>
+          </div>
         </aside>
 
         <main className="min-w-0 flex-1 px-4 pb-24 pt-4 sm:px-6 md:ml-60 md:pb-8 md:pt-6">
@@ -192,6 +198,12 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
                   <span className="text-xl">🚪</span>
                   Logout
                 </button>
+                <p className="px-3 pt-2 text-xs text-gray-400">
+                  <a href="/terms" target="_blank" rel="noopener noreferrer">Terms</a>
+                  {" · "}
+                  <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+                  {" · OptiBill v1.0"}
+                </p>
               </div>
             </div>
           </div>

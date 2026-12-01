@@ -6,6 +6,10 @@ const isPublic = (p: string) =>
   p === "/login" ||
   p === "/api/auth/login" ||
   p === "/api/auth/logout" ||
+  p === "/terms" || // legal pages: readable by anyone
+  p === "/privacy" ||
+  p === "/tos" ||
+  p === "/pp" ||
   p === "/subscription-expired" || // shown to a locked-out shop (no navigation on it)
   p === "/api/license/check" || // called by client deployments with their licence key
   p === "/api/cron/check-subscriptions" || // protected by CRON_SECRET

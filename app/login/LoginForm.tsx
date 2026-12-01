@@ -40,7 +40,8 @@ export default function LoginForm({ shopName, tagline, logo }: { shopName: strin
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-50 to-white px-4">
-      <form onSubmit={submit} className="card w-full max-w-sm p-6 sm:p-8">
+      <div className="w-full max-w-sm">
+      <form onSubmit={submit} className="card w-full p-6 sm:p-8">
         <div className="mb-6 text-center">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -98,6 +99,12 @@ export default function LoginForm({ shopName, tagline, logo }: { shopName: strin
           </Link>
         </p>
       </form>
+      <div className="mt-6 text-center text-xs text-gray-400">
+        <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Terms of Service</a>
+        {" · "}
+        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Privacy Policy</a>
+      </div>
+      </div>
     </main>
   );
 }

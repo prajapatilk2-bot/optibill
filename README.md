@@ -75,6 +75,9 @@ npm run dev              # http://localhost:3000
 - **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
   Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
   branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
+- **Legal pages**: public **/terms** (Terms of Service) and **/privacy** (Privacy Policy), also reachable as **/tos** and **/pp**, linked from the
+  login page and the sidebar. The contact details and the owner / court named in them come from `NEXT_PUBLIC_VENDOR_EMAIL`,
+  `NEXT_PUBLIC_VENDOR_WHATSAPP` (or `VENDOR_WHATSAPP`), `VENDOR_BUSINESS_NAME` and `NEXT_PUBLIC_VENDOR_STATE` (see `.env.example`).
 - **Low stock alerts**: each Stock line has a *Low Stock Alert Level* (0 = no alerts for it). The Stock page colours the count (red out,
   orange at or below the level, green healthy) and `/stock?filter=low` lists only low / out lines; the dashboard card shows the first 5
   (or "✓ All stock levels are healthy"). With WhatsApp connected, the owner gets a WhatsApp message when a sale, a converted quotation
