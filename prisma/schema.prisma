@@ -79,6 +79,10 @@ model ShopSettings {
   upiName2       String?
   upiQr1Base64   String? @db.Text
   upiQr2Base64   String? @db.Text
+  // Which of the two QR images the bill form shows first when UPI is used (1 or 2), and the names shown under them
+  upiQrPrimary   Int     @default(1)
+  upiQr1Label    String?
+  upiQr2Label    String?
 
   // Subscription (managed by the vendor from the master admin's /admin panel; the deployment follows its LICENSE_KEY)
   subscriptionStatus     String    @default("TRIAL") // TRIAL | ACTIVE | EXPIRED | SUSPENDED

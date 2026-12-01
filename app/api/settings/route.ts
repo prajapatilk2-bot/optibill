@@ -83,6 +83,12 @@ export const PUT = handle(async (req: Request) => {
   if ("upiName2" in body) data.upiName2 = optionalText(body.upiName2, 60, "Second UPI name");
   if ("upiQr1Base64" in body) data.upiQr1Base64 = parseUpiQr(body.upiQr1Base64, "QR image 1");
   if ("upiQr2Base64" in body) data.upiQr2Base64 = parseUpiQr(body.upiQr2Base64, "QR image 2");
+  if ("upiQrPrimary" in body) {
+    if (body.upiQrPrimary !== 1 && body.upiQrPrimary !== 2) throw new HttpError(400, "The primary QR must be 1 or 2");
+    data.upiQrPrimary = body.upiQrPrimary;
+  }
+  if ("upiQr1Label" in body) data.upiQr1Label = optionalText(body.upiQr1Label, 40, "QR 1 label");
+  if ("upiQr2Label" in body) data.upiQr2Label = optionalText(body.upiQr2Label, 40, "QR 2 label");
   if ("upiQrEnabled" in body) data.upiQrEnabled = body.upiQrEnabled === true;
   if ("deliveryEnabled" in body) data.deliveryEnabled = body.deliveryEnabled === true;
   if ("deliveryPerKm" in body) data.deliveryPerKm = num(body.deliveryPerKm, "Per-km charge");

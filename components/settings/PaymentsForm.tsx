@@ -9,8 +9,11 @@ import { useToast } from "@/components/Toast";
 
 const MAX_QR_BYTES = 300 * 1024;
 
-/** Upload button + 80×80 preview + Remove for one QR image. The file is read in the browser (FileReader) into a data URL. */
-function QrUpload({ label, value, onChange }: { label: string; value: string | null; onChange: (v: string | null) => void }) {
+/**
+ * One QR slot: the image (or a dashed "upload" box), a label, "Set as Primary" and Remove.
+ * The file is read in the browser (FileReader) into a data URL and saved with the other payment settings.
+ */
+function QrCard({ n, value, onChange, label, onLabel, primary, onPrimary }: { n: 1 | 2; value: string | null; onChange: (v: string | null) => void; label: string; onLabel: (v: string) => void; primary: boolean; onPrimary: () => void }) {
   const toast = useToast();
   const ref = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
@@ -23,32 +26,38 @@ function QrUpload({ label, value, onChange }: { label: string; value: string | n
     if (!/^image\/(png|jpeg)$/.test(file.type)) return setError("Please choose a JPG or PNG image.");
     if (file.size > MAX_QR_BYTES) return setError(`That image is too large (${Math.round(file.size / 1024)} KB). The limit is 300 KB.`);
     const reader = new FileReader();
-    reader.onload = () => onChange(String(reader.result));
+    reader.onload = () => onChange(String(reader.result)); // previews at once
     reader.onerror = () => toast.error("That image could not be read");
     reader.readAsDataURL(file);
   }
 
   return (
-    <div>
-      <p className="label">{label}</p>
-      <div className="flex items-center gap-3">
-        {value && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt={`${label} preview`} width={80} height={80} className="h-20 w-20 shrink-0 rounded-lg border border-gray-200 bg-white object-contain" />
-        )}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-secondary" onClick={() => ref.current?.click()}>
-            {value ? "Change image" : "Upload QR Image"}
-          </button>
-          {value && (
-            <button type="button" className="btn-secondary" onClick={() => onChange(null)}>
-              Remove
-            </button>
-          )}
-          <input ref={ref} type="file" accept="image/png,image/jpeg" className="hidden" onChange={pick} />
-        </div>
+    <div className={`rounded-xl border-2 p-3 ${primary ? "border-green-500 bg-green-50/40" : "border-gray-200"}`} aria-label={`QR Code ${n}`}>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-gray-800">QR Code {n}</p>
+        {primary && <span className="rounded-full bg-green-600 px-2 py-0.5 text-xs font-bold text-white">✓ Primary</span>}
       </div>
-      {error ? <p role="alert" className="mt-1 text-xs text-red-600">{error}</p> : <p className="mt-1 text-xs text-gray-500">JPG or PNG, up to 300 KB.</p>}
+      <button type="button" onClick={() => ref.current?.click()} className="mx-auto block" aria-label={value ? `Change QR Code ${n} image` : `Upload QR Code ${n} image`}>
+        {value ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={value} alt={`QR Code ${n}`} className="h-36 w-36 rounded-lg border border-gray-200 bg-white object-contain" />
+        ) : (
+          <span className="flex h-36 w-36 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-gray-300 text-xs text-gray-500 hover:border-indigo-400 hover:text-indigo-600">
+            <span className="text-2xl">＋</span>
+            Click to upload
+          </span>
+        )}
+      </button>
+      <input ref={ref} type="file" accept="image/png,image/jpeg" className="hidden" onChange={pick} />
+      {error ? <p role="alert" className="mt-1 text-center text-xs text-red-600">{error}</p> : <p className="mt-1 text-center text-xs text-gray-500">JPG or PNG, up to 300 KB</p>}
+      <label className="label mt-2" htmlFor={`qr-label-${n}`}>Label</label>
+      <input id={`qr-label-${n}`} className="input" value={label} maxLength={40} onChange={(e) => onLabel(e.target.value)} placeholder={n === 1 ? "Main QR" : "Backup QR"} />
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button type="button" className={primary ? "btn min-h-0 h-10 bg-green-600 px-2 text-sm text-white" : "btn-secondary min-h-0 h-10 px-2 text-sm"} disabled={!value || primary} onClick={onPrimary} title={value ? undefined : "Upload an image first"}>
+          {primary ? "Primary" : "Set as Primary"}
+        </button>
+        <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" disabled={!value} onClick={() => onChange(null)}>Remove</button>
+      </div>
     </div>
   );
 }
@@ -65,6 +74,9 @@ export default function PaymentsForm() {
   const [upiName2, setUpiName2] = useState(shop.upiName2 ?? "");
   const [qr2, setQr2] = useState<string | null>(shop.upiQr2 ?? null);
   const [enabled, setEnabled] = useState(shop.upiQrEnabled);
+  const [primary, setPrimary] = useState<1 | 2>(shop.upiQrPrimary === 2 ? 2 : 1);
+  const [label1, setLabel1] = useState(shop.upiQr1Label ?? "");
+  const [label2, setLabel2] = useState(shop.upiQr2Label ?? "");
   const [saving, setSaving] = useState(false);
 
   async function save(e: React.FormEvent) {
@@ -76,7 +88,7 @@ export default function PaymentsForm() {
     try {
       await api("/api/settings", {
         method: "PUT",
-        json: { upiId, upiName, upiQr1Base64: qr1, upiId2, upiName2, upiQr2Base64: qr2, upiQrEnabled: enabled },
+        json: { upiId, upiName, upiQr1Base64: qr1, upiId2, upiName2, upiQr2Base64: qr2, upiQrEnabled: enabled, upiQrPrimary: primary, upiQr1Label: label1, upiQr2Label: label2 },
       });
       toast.success("Payment settings saved");
       router.refresh();
@@ -109,8 +121,7 @@ export default function PaymentsForm() {
             <input id="p-name" className="input" value={upiName} onChange={(e) => setUpiName(e.target.value)} placeholder="Name shown in UPI apps" maxLength={60} />
           </div>
         </div>
-        <QrUpload label="QR image" value={qr1} onChange={setQr1} />
-      </fieldset>
+              </fieldset>
 
       <fieldset className="space-y-3 border-t border-gray-100 pt-4">
         <legend className="mb-1 text-sm font-semibold text-gray-800">Second UPI — optional</legend>
@@ -124,8 +135,20 @@ export default function PaymentsForm() {
             <input id="p-name2" className="input" value={upiName2} onChange={(e) => setUpiName2(e.target.value)} placeholder="Name shown in UPI apps" maxLength={60} />
           </div>
         </div>
-        <QrUpload label="QR image 2" value={qr2} onChange={setQr2} />
-      </fieldset>
+              </fieldset>
+
+      <section className="space-y-3 border-t border-gray-100 pt-4" aria-label="UPI QR Codes">
+        <div>
+          <h3 className="text-sm font-semibold text-gray-800">UPI QR Codes</h3>
+          <p className="text-xs text-gray-500">
+            Upload up to two QR images. When you take UPI payment on a new bill, the <b>primary</b> QR pops up for the customer to scan, with a button to switch to the other one if it doesn&apos;t work.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <QrCard n={1} value={qr1} onChange={(v) => { setQr1(v); if (!v && primary === 1 && qr2) setPrimary(2); }} label={label1} onLabel={setLabel1} primary={primary === 1 && !!qr1} onPrimary={() => setPrimary(1)} />
+          <QrCard n={2} value={qr2} onChange={(v) => { setQr2(v); if (!v && primary === 2 && qr1) setPrimary(1); }} label={label2} onLabel={setLabel2} primary={primary === 2 && !!qr2} onPrimary={() => setPrimary(2)} />
+        </div>
+      </section>
 
       <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3">
         <span>

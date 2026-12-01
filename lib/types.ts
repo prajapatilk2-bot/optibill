@@ -196,6 +196,9 @@ export interface ShopInfo {
   upiName2: string | null;
   upiQr1: string | null; // the shop's own QR image for slot 1 (data URL)
   upiQr2: string | null;
+  upiQrPrimary?: 1 | 2; // which QR image the bill form shows first
+  upiQr1Label?: string | null;
+  upiQr2Label?: string | null;
   gstEnabled: boolean;
   gstSlabs: import("@/lib/gst").GstSlab[];
   defaultGstRate: number | null;

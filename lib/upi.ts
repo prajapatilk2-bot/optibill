@@ -43,3 +43,17 @@ export const upiShown = (shop: UpiShop) => shop.upiQrEnabled && upiSlots(shop).l
 
 /** "data:image/png;base64,…" -> the format jsPDF's addImage wants */
 export const imageFormat = (dataUrl: string): "PNG" | "JPEG" => (/^data:image\/png/i.test(dataUrl) ? "PNG" : "JPEG");
+
+export interface QrOption {
+  slot: 1 | 2;
+  image: string; // data URL
+  label: string;
+}
+
+/** The uploaded QR images in the order to show them: the primary first, then the backup (only slots that have an image). */
+export function upiQrOptions(shop: { upiQr1?: string | null; upiQr2?: string | null; upiQrPrimary?: 1 | 2; upiQr1Label?: string | null; upiQr2Label?: string | null }): QrOption[] {
+  const one: QrOption | null = shop.upiQr1 ? { slot: 1, image: shop.upiQr1, label: shop.upiQr1Label?.trim() || "Main QR" } : null;
+  const two: QrOption | null = shop.upiQr2 ? { slot: 2, image: shop.upiQr2, label: shop.upiQr2Label?.trim() || "Backup QR" } : null;
+  const list = shop.upiQrPrimary === 2 ? [two, one] : [one, two];
+  return list.filter((x): x is QrOption => x !== null);
+}

@@ -16,6 +16,8 @@ import { gstBreakdown, halfRate } from "@/lib/gst";
 import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/components/BillCustomer";
 import CategorySelect from "@/components/CategorySelect";
 import CollectPayment from "@/components/CollectPayment";
+import UpiQrModal from "@/components/UpiQrModal";
+import { upiQrOptions } from "@/lib/upi";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
 import { Modal, PageHeader } from "@/components/ui";
@@ -134,6 +136,22 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const [cashIn, setCashIn] = useState("");
   const [upiIn, setUpiIn] = useState("");
   const [cardIn, setCardIn] = useState("");
+  // UPI QR pop-up (new bills): opens when UPI money is entered, closes when it is cleared. Only if a QR image was uploaded in Settings.
+  const qrOptions = upiQrOptions(shop);
+  const upiAmount = Number(upiIn) || 0;
+  const [qrOpen, setQrOpen] = useState(false);
+  const qrAutoShown = useRef(false); // already popped up for this UPI entry (reset when the UPI amount goes back to 0)
+  useEffect(() => {
+    if (upiAmount <= 0) {
+      qrAutoShown.current = false;
+      setQrOpen(false); // moved away from UPI: close it
+    }
+  }, [upiAmount]);
+  const showUpiQr = () => {
+    if (qrOptions.length === 0 || upiAmount <= 0) return;
+    qrAutoShown.current = true;
+    setQrOpen(true);
+  };
   const [walkin, setWalkin] = useState(false); // new bill only: walk-in / items ready now -> no automatic WhatsApp
   const [dueDate, setDueDate] = useState(bill?.dueDate ? toDateStr(new Date(bill.dueDate)) : "");
   const savedRx = bill?.prescriptions?.[0];
@@ -649,9 +667,12 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
               <div key={label} className="flex items-center gap-3">
                 <label className="w-14 shrink-0 text-sm font-medium text-gray-700" htmlFor={`pay-${label}`}>{label}</label>
                 <div className="relative flex-1">
-                  <input id={`pay-${label}`} className="input-sm pl-6 text-right" type="number" inputMode="decimal" min="0" step="any" placeholder="0" aria-label={`${label} amount`} value={value} onFocus={selectAll} onChange={(e) => setter(e.target.value)} />
+                  <input id={`pay-${label}`} className="input-sm pl-6 text-right" type="number" inputMode="decimal" min="0" step="any" placeholder="0" aria-label={`${label} amount`} value={value} onFocus={selectAll} onChange={(e) => setter(e.target.value)} onBlur={label === "UPI" ? () => { if (!qrAutoShown.current) showUpiQr(); } : undefined} />
                   <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-sm text-gray-400">₹</span>
                 </div>
+                {label === "UPI" && qrOptions.length > 0 && (
+                  <button type="button" className="btn-secondary min-h-0 h-9 shrink-0 px-2 text-xs" disabled={upiAmount <= 0} onClick={showUpiQr} aria-label="Show UPI QR">Show QR</button>
+                )}
               </div>
             ))}
           </div>
@@ -659,7 +680,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
             <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setCashIn(String(total)); setUpiIn(""); setCardIn(""); }}>
               Fully Paid - Cash
             </button>
-            <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setUpiIn(String(total)); setCashIn(""); setCardIn(""); }}>
+            <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setUpiIn(String(total)); setCashIn(""); setCardIn(""); if (qrOptions.length > 0 && total > 0) { qrAutoShown.current = true; setQrOpen(true); } }}>
               Fully Paid - UPI
             </button>
           </div>
@@ -840,6 +861,8 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
         )}
       </section>
       )}
+
+      {qrOpen && !editing && !quotation && <UpiQrModal options={qrOptions} amount={upiAmount} onClose={() => setQrOpen(false)} />}
 
       {/* ---------------- Collect payment: the shop's UPI QR(s) to show the customer ---------------- */}
       {!quotation && total > 0 && (
