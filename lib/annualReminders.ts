@@ -16,25 +16,23 @@ export interface ReminderSettings {
   annualReminderDays: number;
 }
 
-/** "1 year", "2 years" or "about 6 months" for the number of days */
+/** "1 year", "2 years" or "about 6 months" for a number of days */
 export function sincePhrase(days: number): string {
-  if (days >= 700) return `${Math.round(days / 365)} years`;
-  if (days >= 330) return "1 year";
+  if (days >= 330) return `${Math.max(1, Math.round(days / 365))} year${Math.round(days / 365) > 1 ? "s" : ""}`;
   return `about ${Math.max(1, Math.round(days / 30))} months`;
 }
 
-export function reminderMessage(customer: { name: string }, lastVisit: Date, s: ReminderSettings): string {
+/** The reminder WhatsApp. The time since the visit is worked out from the visit itself (a customer last seen 3 years ago reads "3 years"). */
+export function reminderMessage(customer: { name: string }, lastVisit: Date, s: ReminderSettings, now = new Date()): string {
   const visit = lastVisit.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: process.env.NEXT_PUBLIC_APP_TIMEZONE || "Asia/Kolkata" });
   const shop = s.shopName || "our store";
+  const since = sincePhrase(Math.max(0, Math.round((now.getTime() - lastVisit.getTime()) / DAY_MS)));
   return (
-    `Dear ${customer.name},\n\n` +
-    `It has been ${sincePhrase(s.annualReminderDays)} since your last eye checkup at ${shop} (${visit}).\n\n` +
+    `Dear ${customer.name}, it has been ${since} since your last eye checkup at ${shop} (${visit}).\n\n` +
     `🕐 Time for your annual eye examination!\n\n` +
-    `Regular checkups help detect changes in vision early.\n\n` +
-    (s.phone ? `📞 Call us to book your appointment: ${s.phone}\n` : "") +
-    (s.address ? `📍 ${s.address}\n` : "") +
-    `\nWe look forward to seeing you!\n` +
-    `- ${s.shopName || "Your Optical Store"}`
+    (s.phone ? `📞 Call us: ${s.phone}\n` : "") +
+    (s.address ? `📍 Address: ${s.address}\n` : "") +
+    `\n- ${s.shopName || "Your Optical Store"}`
   );
 }
 

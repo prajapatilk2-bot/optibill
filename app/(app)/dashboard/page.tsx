@@ -24,10 +24,15 @@ export default function DashboardPage() {
   const toast = useToast();
   const user = useUser();
   const [d, setD] = useState<Dashboard | null>(null);
+  const [due, setDue] = useState(0); // customers due for the annual checkup (Manager and above)
 
   useEffect(() => {
     api<Dashboard>("/api/dashboard").then(setD).catch((e) => toast.error(e.message));
   }, [toast]);
+  const sees = canManageStock(user.role); // Super Admin / Manager (same people who may open the Reminders page)
+  useEffect(() => {
+    if (sees) api<{ count: number }>("/api/reminders/count").then((r) => setDue(r.count)).catch(() => {});
+  }, [sees]);
 
   if (!d) return <Spinner />;
 
@@ -66,6 +71,13 @@ export default function DashboardPage() {
           <p className="text-xs text-gray-500">bill{d.outstanding.bills === 1 ? "" : "s"} with pending dues</p>
         </div>
       </div>
+
+      {due > 0 && (
+        <section className="card mb-4 flex flex-wrap items-center justify-between gap-3 border-indigo-200 bg-indigo-50 p-4" aria-label="Annual checkup reminders">
+          <p className="font-semibold text-indigo-900">📋 {due} customer{due === 1 ? "" : "s"} due for annual checkup</p>
+          <Link href="/reminders" className="btn-primary">View List →</Link>
+        </section>
+      )}
 
       {/* Stock alerts: always shown (green when healthy) */}
       {d.lowStock.length === 0 ? (

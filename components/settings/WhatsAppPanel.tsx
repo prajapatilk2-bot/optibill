@@ -171,7 +171,7 @@ export default function WhatsAppPanel() {
   }
   async function toggleAnnual(on: boolean) {
     setAnnual(on);
-    if (!(await saveAnnual({ annualReminderEnabled: on }, on ? "Annual checkup reminders are on" : "Annual checkup reminders are off"))) setAnnual(!on);
+    if (!(await saveAnnual({ annualReminderEnabled: on }, on ? "Reminder list is on" : "Reminder list is off"))) setAnnual(!on);
   }
   async function saveAnnualDays() {
     const d = Number(annualDays);
@@ -336,21 +336,21 @@ export default function WhatsAppPanel() {
         <Switch
           checked={annual}
           onChange={toggleAnnual}
-          title="Send annual checkup reminder to customers"
-          hint="Automatically WhatsApp customers 1 year after their last visit, reminding them to book their annual eye exam."
+          title="Show annual checkup reminder list"
+          hint="Show customers due for annual eye checkup in the Reminders page. Your team can then send WhatsApp manually from that page."
         />
         {annual && (
           <div className="rounded-lg bg-gray-50 p-3">
-            <label className="label" htmlFor="annual-days">Send reminder after</label>
+            <label className="label" htmlFor="annual-days">Show customers after</label>
             <div className="flex flex-wrap items-center gap-2">
               <input id="annual-days" className="input w-28 text-right" type="number" inputMode="numeric" min={180} max={730} step={1} value={annualDays} onChange={(e) => setAnnualDays(e.target.value)} />
               <span className="text-sm text-gray-700">days since last visit</span>
               <button type="button" className="btn-secondary" disabled={savingAnnual} onClick={saveAnnualDays}>{savingAnnual ? "Saving…" : "Save"}</button>
             </div>
-            <p className="mt-1 text-xs text-gray-500">Recommended: 365 days (1 year). Between 180 and 730. Sent once, around the day, and not more than once a month per customer.</p>
+            <p className="mt-1 text-xs text-gray-500">Recommended: 365 days (1 year), between 180 and 730. This is the starting value on the Reminders page, where you can still change it.</p>
           </div>
         )}
-        {!settings.configured && <p className="text-xs text-amber-700">Reminders are only sent once WhatsApp is connected above.</p>}
+        {!settings.configured && <p className="text-xs text-amber-700">Connect WhatsApp above to send reminders from the Reminders page.</p>}
       </div>
 
       {/* 3 — test */}

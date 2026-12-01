@@ -28,7 +28,7 @@ const SUPER_ADMIN_ONLY = ["/api/users", "/api/sub-stores", "/api/export"];
 // The vendor's client panel
 const MASTER_ONLY = ["/admin", "/api/admin"];
 // Super Admin + Manager. (/settings: a Manager sees only the Tax / GST tab; the API enforces the rest)
-const FINANCE_ONLY = ["/expenses", "/reports", "/stock", "/settings", "/api/expenses", "/api/reports", "/api/whatsapp", "/suppliers", "/purchases", "/api/suppliers", "/api/purchases"];
+const FINANCE_ONLY = ["/expenses", "/reports", "/stock", "/settings", "/api/expenses", "/api/reports", "/api/whatsapp", "/suppliers", "/purchases", "/api/suppliers", "/api/purchases", "/reminders", "/api/reminders"];
 
 const matches = (p: string, prefixes: string[]) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
 

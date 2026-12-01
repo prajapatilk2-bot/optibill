@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SessionProvider } from "@/components/SessionContext";
 import { ROLE_LABELS, canManageStock, canSeeFinance, isMasterAdmin, type Role } from "@/lib/roles";
 import type { SessionUser } from "@/lib/session-types";
@@ -15,6 +15,8 @@ interface NavItem {
   allow?: (role: Role) => boolean; // omitted = every logged-in user
   /** A group: expands / collapses in the sidebar to show these links */
   children?: { href: string; label: string; icon: string }[];
+  /** shows the "customers due" count next to the label */
+  badge?: "reminders";
 }
 
 const NAV: NavItem[] = [
@@ -26,6 +28,7 @@ const NAV: NavItem[] = [
   { href: "/stock", label: "Stock", icon: "📦", allow: canManageStock },
   { href: "/suppliers", label: "Suppliers", icon: "🚚", allow: canSeeFinance },
   { href: "/purchases", label: "Purchases", icon: "🛒", allow: canSeeFinance },
+  { href: "/reminders", label: "Reminders", icon: "📋", allow: canSeeFinance, badge: "reminders" },
   { href: "/expenses", label: "Expenses", icon: "💸", allow: canSeeFinance },
   {
     href: "/reports",
@@ -46,12 +49,28 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
   const pathname = usePathname();
   const router = useRouter();
   const [drawer, setDrawer] = useState(false);
+  const [dueCount, setDueCount] = useState(0); // customers due for the annual checkup (Manager and above)
   const [closedGroups, setClosedGroups] = useState<string[]>([]); // groups the user collapsed (a group opens by itself when you are inside it)
 
   const nav = NAV.filter((n) => !n.allow || n.allow(user.role));
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
   // "/billing/new" belongs to the New Bill tab, not the Billing list link.
   const navActive = (href: string) => (href === "/billing" ? isActive(href) && !pathname.startsWith("/billing/new") : isActive(href));
+
+  // The Reminders badge: refreshed when the page changes (a send on the Reminders page lowers it)
+  const wantsCount = canSeeFinance(user.role);
+  useEffect(() => {
+    if (!wantsCount) return;
+    let cancelled = false;
+    fetch("/api/reminders/count", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => !cancelled && d && setDueCount(Number(d.count) || 0))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [wantsCount, pathname]);
+  const labelOf = (n: NavItem) => (n.badge === "reminders" && dueCount > 0 ? `${n.label} (${dueCount})` : n.label);
 
   // A child link is active on its own page only ("/reports" must not light up on /reports/daily)
   const childActive = (href: string) => pathname === href || (href !== "/reports" && pathname.startsWith(href + "/"));
@@ -124,7 +143,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
                   }`}
                 >
                   <span className="text-lg">{n.icon}</span>
-                  {n.label}
+                  {labelOf(n)}
                 </Link>
               )
             )}
@@ -191,7 +210,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
                       }`}
                     >
                       <span className="text-xl">{n.icon}</span>
-                      {n.label}
+                      {"badge" in n ? labelOf(n as NavItem) : n.label}
                     </Link>
                   ))}
                 <button onClick={logout} className="flex min-h-[48px] items-center gap-3 rounded-lg px-3 text-base font-medium text-red-600">
