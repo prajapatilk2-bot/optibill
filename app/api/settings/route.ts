@@ -7,6 +7,7 @@ import { optionalText } from "@/lib/users";
 import { MAX_FAVICON_CHARS, MAX_LOGO_CHARS, MAX_UPI_QR_CHARS, parseImageDataUrl } from "@/lib/imageInput";
 import { isValidUpiId } from "@/lib/upi";
 import { readSlabs, type GstSlab } from "@/lib/gst";
+import { checkOwnPassword } from "@/lib/passwordGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,10 @@ function parseUpiQr(v: unknown, label: string) {
 }
 
 // Keys a Manager may change besides the Tax / GST ones: the low-stock WhatsApp alert switch (Managers run WhatsApp too)
+// The UPI QR codes are the shop owner's money: only a Super Admin changes them (and must confirm their password).
+const QR_KEYS = ["upiQr1Base64", "upiQr2Base64", "upiQrPrimary", "upiQr1Label", "upiQr2Label"];
+const QR_PASSWORD_KEYS = ["upiQr1Base64", "upiQr2Base64", "upiQrPrimary"]; // changing which QR customers pay to needs the password
+
 const GST_KEYS = ["gstEnabled", "gstSlabs", "defaultGstRate", "lowStockAlerts", "annualReminderEnabled", "annualReminderDays"];
 
 /** Validates the GST slabs: 1–40 char name, rate above 0 up to 100, no repeated rate (items store the rate). */
@@ -52,6 +57,7 @@ function parseSlabs(raw: unknown): GstSlab[] {
 export const PUT = handle(async (req: Request) => {
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const body = await readJson(req);
+  if (!isSuperAdmin(user.role) && QR_KEYS.some((k) => k in body)) throw new HttpError(403, "Only the shop owner can change UPI QR codes.");
   if (!isSuperAdmin(user.role) && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
     throw new HttpError(403, "Managers can only change the Tax / GST, low-stock alert and reminder settings");
   }
@@ -126,6 +132,16 @@ export const PUT = handle(async (req: Request) => {
     const has = (k: "upiId" | "upiId2" | "upiQr1Base64" | "upiQr2Base64") => !!(k in data ? data[k] : c?.[k]);
     if (!has("upiId") && !has("upiId2") && !has("upiQr1Base64") && !has("upiQr2Base64")) {
       throw new HttpError(400, "Enter a UPI ID or upload a QR image before showing UPI on bills");
+    }
+  }
+
+  // Changing a QR image or which one is primary needs the owner's password in the same request (not just in the browser),
+  // so a stolen login or a direct API call can't swap the QR that customers pay to.
+  if (QR_PASSWORD_KEYS.some((k) => k in data)) {
+    const cur = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiQr1Base64: true, upiQr2Base64: true, upiQrPrimary: true } });
+    const was: Record<string, unknown> = { upiQr1Base64: cur?.upiQr1Base64 ?? null, upiQr2Base64: cur?.upiQr2Base64 ?? null, upiQrPrimary: cur?.upiQrPrimary ?? 1 };
+    if (QR_PASSWORD_KEYS.some((k) => k in data && data[k] !== was[k])) {
+      if (!(await checkOwnPassword(user.id, body.confirmPassword))) throw new HttpError(403, "Incorrect password.");
     }
   }
   await prisma.shopSettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });

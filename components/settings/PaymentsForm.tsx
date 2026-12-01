@@ -4,7 +4,9 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { isValidUpiId } from "@/lib/upi";
-import { useShop } from "@/components/SessionContext";
+import { useShop, useUser } from "@/components/SessionContext";
+import PasswordConfirmModal from "@/components/PasswordConfirmModal";
+import { isSuperAdmin } from "@/lib/roles";
 import { useToast } from "@/components/Toast";
 
 const MAX_QR_BYTES = 300 * 1024;
@@ -78,28 +80,68 @@ export default function PaymentsForm() {
   const [label1, setLabel1] = useState(shop.upiQr1Label ?? "");
   const [label2, setLabel2] = useState(shop.upiQr2Label ?? "");
   const [saving, setSaving] = useState(false);
+  const [askPassword, setAskPassword] = useState(false); // the "confirm your password" dialog (QR changes only)
+  const owner = isSuperAdmin(useUser().role); // the QR section is for the shop owner only: others don't even see it
 
-  async function save(e: React.FormEvent) {
+  // Did the owner change a QR image or which one is primary? Those need the password.
+  const qrChanged = (shop.upiQr1 ?? null) !== qr1 || (shop.upiQr2 ?? null) !== qr2 || (shop.upiQrPrimary === 2 ? 2 : 1) !== primary;
+
+  function save(e: React.FormEvent) {
     e.preventDefault();
     if (upiId.trim() && !isValidUpiId(upiId.trim())) return toast.error("Enter a valid UPI ID, like shopname@upi");
     if (upiId2.trim() && !isValidUpiId(upiId2.trim())) return toast.error("Enter a valid second UPI ID, like shopname@upi");
     if (enabled && !upiId.trim() && !upiId2.trim() && !qr1 && !qr2) return toast.error("Enter a UPI ID or upload a QR image before showing UPI on bills");
+    if (owner && qrChanged) return setAskPassword(true); // nothing is saved until the password is confirmed
+    persist().catch((err) => toast.error((err as Error).message));
+  }
+
+  /** Sends the settings. `confirmPassword` goes along when QR codes changed (the server checks it again). */
+  async function persist(confirmPassword?: string) {
     setSaving(true);
     try {
       await api("/api/settings", {
         method: "PUT",
-        json: { upiId, upiName, upiQr1Base64: qr1, upiId2, upiName2, upiQr2Base64: qr2, upiQrEnabled: enabled, upiQrPrimary: primary, upiQr1Label: label1, upiQr2Label: label2 },
+        json: {
+          upiId, upiName, upiId2, upiName2, upiQrEnabled: enabled,
+          // only the owner ever sends QR fields (the server refuses them from anyone else)
+          ...(owner ? { upiQr1Base64: qr1, upiQr2Base64: qr2, upiQrPrimary: primary, upiQr1Label: label1, upiQr2Label: label2 } : {}),
+          ...(confirmPassword ? { confirmPassword } : {}),
+        },
       });
-      toast.success("Payment settings saved");
+      toast.success(qrChanged && confirmPassword ? "UPI QR codes updated" : "Payment settings saved");
       router.refresh();
-    } catch (err) {
-      toast.error((err as Error).message);
     } finally {
       setSaving(false);
     }
   }
 
+  /** The dialog's Confirm: check the password, then save. A wrong password stays in the dialog. */
+  async function confirmAndSave(password: string) {
+    const r = await api<{ valid: boolean }>("/api/auth/verify-password", { method: "POST", json: { password } });
+    if (!r.valid) throw new Error("Incorrect password");
+    try {
+      await persist(password);
+    } catch (err) {
+      if (/incorrect password/i.test((err as Error).message)) throw new Error("Incorrect password");
+      setAskPassword(false);
+      toast.error((err as Error).message);
+      return;
+    }
+    setAskPassword(false);
+  }
+
+  /** Cancel in the password dialog: the QR edits are dropped and nothing is saved. */
+  function discardQrChanges() {
+    setAskPassword(false);
+    setQr1(shop.upiQr1 ?? null);
+    setQr2(shop.upiQr2 ?? null);
+    setPrimary(shop.upiQrPrimary === 2 ? 2 : 1);
+    setLabel1(shop.upiQr1Label ?? "");
+    setLabel2(shop.upiQr2Label ?? "");
+  }
+
   return (
+    <>
     <form onSubmit={save} className="card space-y-5 p-4 sm:p-5">
       <div>
         <h2 className="font-semibold text-gray-900">UPI payments</h2>
@@ -137,9 +179,12 @@ export default function PaymentsForm() {
         </div>
               </fieldset>
 
+      {owner && (
       <section className="space-y-3 border-t border-gray-100 pt-4" aria-label="UPI QR Codes">
         <div>
-          <h3 className="text-sm font-semibold text-gray-800">UPI QR Codes</h3>
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+            <span aria-hidden>🔒</span> UPI QR Codes <span className="font-normal text-gray-400">•</span> <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Owner only</span>
+          </h3>
           <p className="text-xs text-gray-500">
             Upload up to two QR images. When you take UPI payment on a new bill, the <b>primary</b> QR pops up for the customer to scan, with a button to switch to the other one if it doesn&apos;t work.
           </p>
@@ -148,7 +193,9 @@ export default function PaymentsForm() {
           <QrCard n={1} value={qr1} onChange={(v) => { setQr1(v); if (!v && primary === 1 && qr2) setPrimary(2); }} label={label1} onLabel={setLabel1} primary={primary === 1 && !!qr1} onPrimary={() => setPrimary(1)} />
           <QrCard n={2} value={qr2} onChange={(v) => { setQr2(v); if (!v && primary === 2 && qr1) setPrimary(1); }} label={label2} onLabel={setLabel2} primary={primary === 2 && !!qr2} onPrimary={() => setPrimary(2)} />
         </div>
+        <p className="text-xs text-gray-500">Changing a QR code asks for your password when you save.</p>
       </section>
+      )}
 
       <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3">
         <span>
@@ -161,5 +208,14 @@ export default function PaymentsForm() {
         <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Save payment settings"}</button>
       </div>
     </form>
+    {askPassword && (
+      <PasswordConfirmModal
+        title="Confirm your password to update UPI QR codes"
+        hint="Changing the QR codes changes where customers send their money, so please confirm it is you."
+        onConfirm={confirmAndSave}
+        onCancel={discardQrChanges}
+      />
+    )}
+    </>
   );
 }
