@@ -25,16 +25,30 @@ export async function generateMetadata(): Promise<Metadata> {
     title: `${name} — Billing`,
     description: "Billing, customers and prescriptions for an optical shop",
     ...iconMetadata(branchFavicon, shop.favicon),
+    // The web app manifest (app/manifest.ts) is linked automatically. iOS "Add to Home Screen" settings:
+    appleWebApp: { capable: true, title: "OptiBill", statusBarStyle: "default" },
   };
 }
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2563eb" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
         <ToastProvider>{children}</ToastProvider>
+        {/* Registers the service worker, which is what lets Chrome offer "Install app" */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js');
+      });
+    }
+  `,
+          }}
+        />
       </body>
     </html>
   );

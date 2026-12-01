@@ -7,5 +7,6 @@ export const DEFAULT_FAVICON = `data:image/svg+xml,${encodeURIComponent(DEFAULT_
 /** Next.js metadata for the browser tab: the uploaded favicon (branch first, then main shop) or the default icon. */
 export function iconMetadata(...candidates: (string | null | undefined)[]): Pick<Metadata, "icons"> {
   const icon = candidates.find((c) => !!c) || DEFAULT_FAVICON;
-  return { icons: { icon, shortcut: icon, apple: icon } };
+  // iOS home-screen icon: the PNG app icon (iOS ignores data-URL icons)
+  return { icons: { icon, shortcut: icon, apple: "/icon-192.png" } };
 }
