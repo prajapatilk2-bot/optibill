@@ -279,19 +279,34 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
   row("Payment Status:", (PAYMENT_STATUS_LABELS[bill.paymentStatus as PaymentStatus] ?? bill.paymentStatus).toUpperCase(), { bold: true });
   doc.setTextColor(0);
 
-  // ---------- Payment breakdown (mode + amount + note)
-  if (bill.payments.length > 0) {
+  // ---------- Payment summary: money received per mode, total paid, balance due
+  {
+    const byMode = (m: string) => bill.payments.filter((p) => p.mode === m).reduce((t, p) => t + p.amount, 0);
+    const other = bill.payments.filter((p) => p.mode !== "Cash" && p.mode !== "UPI" && p.mode !== "Card").reduce((t, p) => t + p.amount, 0);
+    const body: string[][] = [["Cash", money(byMode("Cash"))], ["UPI", money(byMode("UPI"))], ["Card", money(byMode("Card"))]];
+    if (other > 0) body.push(["Other", money(other)]);
+    body.push(["Total Paid", money(bill.amountPaid)], ["Balance Due", money(bill.amountDue)]);
     y += 3;
-    ensureSpace(14 + bill.payments.length * 7);
+    ensureSpace(14 + body.length * 7);
     autoTable(doc, {
       startY: y,
       margin: { left: margin, right: margin },
-      tableWidth: 110,
-      head: [["Payment", "Amount", "Note"]],
-      body: bill.payments.map((p) => [p.mode, money(p.amount), p.note ?? ""]),
+      tableWidth: 90,
+      head: [["PAYMENT MODE", "AMOUNT"]],
+      body,
       headStyles: { fillColor: [107, 114, 128], textColor: 255, fontStyle: "bold", font: F },
       styles: { font: F, fontSize: 8.5, cellPadding: 1.8 },
-      columnStyles: { 1: { halign: "right", cellWidth: 32 } },
+      columnStyles: { 1: { halign: "right", cellWidth: 36 } },
+      didParseCell: (d) => {
+        if (d.section === "head" && d.column.index === 1) d.cell.styles.halign = "right";
+        if (d.section !== "body") return;
+        const last = body.length - 1;
+        if (d.row.index === last - 1) d.cell.styles.fontStyle = "bold"; // Total Paid
+        if (d.row.index === last) {
+          d.cell.styles.fontStyle = bill.amountDue > 0 ? "bold" : "normal"; // Balance Due: bold red while something is owed
+          if (bill.amountDue > 0) d.cell.styles.textColor = RED;
+        }
+      },
     });
     y = lastTableY();
   }

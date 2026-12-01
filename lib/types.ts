@@ -22,6 +22,7 @@ export interface StockItem {
   productName: string;
   currentStock: number;
   lowStockAlert: number;
+  costPrice?: number; // per unit, without GST (Super Admin / Manager only)
   category?: { name: string };
   subCategory?: { name: string } | null;
 }
@@ -54,6 +55,7 @@ export interface BillItem {
   itemDiscount: number; // rupees off this line
   itemDiscountType: string; // PERCENT | AMOUNT (how it was entered)
   gstRate: number | null; // GST % included in the price (null = no GST)
+  costPrice?: number; // what the shop paid per unit; only sent to Super Admin
   total: number; // after the item discount
 }
 
@@ -69,6 +71,10 @@ export interface Bill {
   primaryPaymentMode: string | null;
   amountPaid: number;
   amountDue: number;
+  cashAmount?: number; // payments summed per mode (Other-mode money is only in amountPaid)
+  upiAmount?: number;
+  cardAmount?: number;
+  dueAmount?: number;
   paymentStatus: string;
   payments: import("@/lib/payments").PaymentEntry[];
   dueDate: string | null;

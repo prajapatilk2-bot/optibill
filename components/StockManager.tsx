@@ -330,6 +330,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
   const [productName, setProductName] = useState("");
   const [count, setCount] = useState("0");
   const [alert, setAlert] = useState("5");
+  const [cost, setCost] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -348,7 +349,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
     try {
       await api("/api/stock", {
         method: "POST",
-        json: { categoryId: cat.id, subCategoryId: sub?.id ?? null, productName, currentStock: count || 0, lowStockAlert: alert || 0 },
+        json: { categoryId: cat.id, subCategoryId: sub?.id ?? null, productName, currentStock: count || 0, lowStockAlert: alert || 0, costPrice: cost || 0 },
       });
       onSaved();
     } catch (err) {
@@ -393,6 +394,11 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
             <input id="st-alert" className="input" type="number" inputMode="numeric" min="0" step="1" value={alert} onChange={(e) => setAlert(e.target.value)} />
           </div>
         </div>
+        <div>
+          <label className="label" htmlFor="st-cost">Cost Price <span className="font-normal text-gray-500">(per unit, without GST — optional)</span></label>
+          <input id="st-cost" className="input" type="number" inputMode="decimal" min="0" step="any" placeholder="0" value={cost} onChange={(e) => setCost(e.target.value)} />
+          <p className="mt-1 text-xs text-gray-500">Used for profit reports. A received purchase updates it automatically.</p>
+        </div>
         {duplicate && <p className="text-sm text-amber-700">{sub ? "This subcategory" : "This category"} already has a stock line.</p>}
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
@@ -408,6 +414,7 @@ function AdjustStockModal({ item, onClose, onSaved }: { item: StockItem; onClose
   const [quantity, setQuantity] = useState(String(item.currentStock));
   const [reason, setReason] = useState("");
   const [name, setName] = useState(item.productName);
+  const [cost, setCost] = useState(String(item.costPrice ?? 0));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [history, setHistory] = useState<Adjustment[]>([]);
@@ -424,7 +431,12 @@ function AdjustStockModal({ item, onClose, onSaved }: { item: StockItem; onClose
     setBusy(true);
     setError("");
     try {
-      if (name.trim() !== item.productName) await api(`/api/stock/${item.id}`, { method: "PUT", json: { productName: name } });
+      const costNum = Number(cost || 0);
+      if (!Number.isFinite(costNum) || costNum < 0) throw new Error("Cost price must be a number, 0 or more");
+      const changes: Record<string, unknown> = {};
+      if (name.trim() !== item.productName) changes.productName = name;
+      if (costNum !== (item.costPrice ?? 0)) changes.costPrice = costNum;
+      if (Object.keys(changes).length > 0) await api(`/api/stock/${item.id}`, { method: "PUT", json: changes });
       onSaved(await api<StockItem>(`/api/stock/${item.id}/adjust`, { method: "POST", json: { quantity: n, reason: reason || undefined } }));
     } catch (err) {
       setError((err as Error).message);
@@ -441,6 +453,10 @@ function AdjustStockModal({ item, onClose, onSaved }: { item: StockItem; onClose
         <div>
           <label className="label" htmlFor="adj-name">Product Name</label>
           <input id="adj-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+        </div>
+        <div>
+          <label className="label" htmlFor="adj-cost">Cost Price <span className="font-normal text-gray-500">(per unit, without GST)</span></label>
+          <input id="adj-cost" className="input" type="number" inputMode="decimal" min="0" step="any" value={cost} onChange={(e) => setCost(e.target.value)} />
         </div>
         <div>
           <label className="label" htmlFor="adj-qty">New quantity</label>

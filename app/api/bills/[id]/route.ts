@@ -9,7 +9,9 @@ import { getShop } from "@/lib/shop";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
 import { moveBillStock } from "@/lib/billStock";
-import { parseDueDate, parseNewBillPayments } from "@/lib/billPayments";
+import { parseDueDate, parseNewBillPayments, paymentColumns } from "@/lib/billPayments";
+import { costsFor, stripCost } from "@/lib/profit";
+import { isSuperAdmin } from "@/lib/roles";
 import { summarizePayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
 import { waitUntil } from "@vercel/functions";
@@ -22,7 +24,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
   const id = parseId(params.id);
   const bill = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, include: billInclude });
   if (!bill) throw new HttpError(404, "Bill not found");
-  return ok(maskDeletedCustomer(bill));
+  return ok(stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)));
 });
 
 // Update the order status (all roles may do this).
@@ -39,7 +41,7 @@ export const PATCH = handle(async (req: Request, { params }: { params: { id: str
     include: billInclude,
   });
   if (existing.orderStatus !== orderStatus) waitUntil(notifyStatusChange(id, appBaseUrl(req)));
-  return ok(maskDeletedCustomer(bill));
+  return ok(stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)));
 });
 
 // Edit a bill (Super Admin / Manager): its items, customer, payments, discount and prescription are replaced by what the
@@ -54,6 +56,8 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
   const shopSettings = await getShop();
   const items = parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs });
+  const costs = await costsFor(items, existing.items);
+  items.forEach((it, i) => Object.assign(it, { costPrice: costs[i] }));
   const subtotal = round2(items.reduce((s, it) => s + it.total, 0));
   const discount = parseDiscount(body, subtotal);
   const total = round2(subtotal - discount.discountAmount);
@@ -86,6 +90,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
         primaryPaymentMode: paySummary.primaryPaymentMode,
         amountPaid: paySummary.amountPaid,
         amountDue: paySummary.amountDue,
+        ...paymentColumns(payments, paySummary.amountDue),
         paymentStatus: paySummary.paymentStatus,
         payments: payments as unknown as Prisma.InputJsonValue,
         dueDate,
@@ -103,7 +108,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
     }
     return tx.bill.findUniqueOrThrow({ where: { id }, include: billInclude });
   });
-  return ok(maskDeletedCustomer(bill));
+  return ok(stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)));
 });
 
 // Delete a bill for good (Super Admin / Manager). Its items go with it, the stock it used is put back, and a

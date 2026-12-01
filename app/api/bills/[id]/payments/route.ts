@@ -4,7 +4,11 @@ import { handle, ok, parseId, readJson, HttpError } from "@/lib/http";
 import { requireUser, scopeFilter } from "@/lib/session";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
-import { parsePaymentEntry } from "@/lib/billPayments";
+import { parsePaymentEntry, paymentColumns } from "@/lib/billPayments";
+import { dayStart, toDateStr } from "@/lib/dates";
+import { isDateStr } from "@/lib/http";
+import { isSuperAdmin } from "@/lib/roles";
+import { stripCost } from "@/lib/profit";
 import { readPayments, round2, summarizePayments } from "@/lib/payments";
 import { formatMoney } from "@/lib/format";
 
@@ -12,7 +16,17 @@ import { formatMoney } from "@/lib/format";
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const user = await requireUser();
   const id = parseId(params.id);
-  const entry = parsePaymentEntry(await readJson(req), "Payment", new Date());
+  const body = await readJson(req);
+  // paidAt (YYYY-MM-DD, optional): when the money really came in. Today = now; an earlier day = noon of that day.
+  const now = new Date();
+  let paidAt = now;
+  if (typeof body.paidAt === "string" && body.paidAt.trim() !== "") {
+    const d = body.paidAt.trim().slice(0, 10);
+    if (!isDateStr(d)) throw new HttpError(400, "Invalid payment date");
+    if (d > toDateStr(now)) throw new HttpError(400, "The payment date can't be in the future");
+    if (d !== toDateStr(now)) paidAt = new Date(dayStart(d).getTime() + 12 * 3600_000);
+  }
+  const entry = parsePaymentEntry(body, "Payment", paidAt);
 
   if (!(await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, select: { id: true } }))) {
     throw new HttpError(404, "Bill not found");
@@ -37,10 +51,11 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
         amountDue: s.amountDue,
         paymentStatus: s.paymentStatus,
         primaryPaymentMode: s.primaryPaymentMode,
+        ...paymentColumns(payments, s.amountDue),
         dueDate: s.amountDue > 0 ? fresh.dueDate : null, // nothing left to wait for
       },
       include: billInclude,
     });
   });
-  return ok(maskDeletedCustomer(bill), 201);
+  return ok(stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)), 201);
 });

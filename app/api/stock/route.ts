@@ -1,18 +1,20 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
-import { stockInclude, wholeNumber } from "@/lib/stockApi";
+import { canSeeFinance } from "@/lib/roles";
+import { costNumber, stockInclude, wholeNumber } from "@/lib/stockApi";
 
 export const dynamic = "force-dynamic";
 
 // Everyone logged in can read stock (the bill form shows hints); only Super Admin / Manager change it.
 export const GET = handle(async () => {
-  await requireUser();
+  const user = await requireUser();
   const rows = await prisma.stockItem.findMany({
     include: stockInclude,
     orderBy: [{ category: { name: "asc" } }, { subCategory: { name: "asc" } }, { id: "asc" }],
   });
-  return ok(rows);
+  // Cost prices are for Super Admin / Manager (staff only need the counts)
+  return ok(canSeeFinance(user.role) ? rows : rows.map(({ costPrice: _c, ...r }) => r));
 });
 
 // Start tracking stock for a category, or for one of its sub-categories.
@@ -26,6 +28,7 @@ export const POST = handle(async (req: Request) => {
   if (productName.length > 80) throw new HttpError(400, "Product name is too long");
   const currentStock = wholeNumber(body.currentStock, "Stock count", 0);
   const lowStockAlert = wholeNumber(body.lowStockAlert, "Low alert", 5);
+  const costPrice = costNumber(body.costPrice, 0);
 
   const created = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(481517)) AS l`; // one stock line per category / sub-category
@@ -36,7 +39,7 @@ export const POST = handle(async (req: Request) => {
     }
     const dup = await tx.stockItem.findFirst({ where: { categoryId, subCategoryId } });
     if (dup) throw new HttpError(409, subCategoryId ? "Stock is already tracked for this sub-category" : "Stock is already tracked for this category");
-    return tx.stockItem.create({ data: { categoryId, subCategoryId, productName, currentStock, lowStockAlert }, include: stockInclude });
+    return tx.stockItem.create({ data: { categoryId, subCategoryId, productName, currentStock, lowStockAlert, costPrice }, include: stockInclude });
   });
   return ok(created, 201);
 });

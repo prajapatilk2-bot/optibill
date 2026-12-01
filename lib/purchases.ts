@@ -104,11 +104,11 @@ export async function parsePurchaseBody(body: Record<string, unknown>) {
   };
 }
 
-type StockLine = { categoryId: number | null; subCategoryId: number | null; qty: number; unit: string | null };
+type StockLine = { categoryId: number | null; subCategoryId: number | null; qty: number; unit: string | null; costPrice?: number };
 
 /**
  * Moves tracked stock for the items of a RECEIVED purchase. "add" = goods came in; "remove" = that receipt is undone
- * (the purchase is edited). Only whole-count units (pcs, pairs, boxes, sets) with a category whose stock line exists
+ * (the purchase is edited). A received item also sets the line's cost price (latest wins). Only whole-count units (pcs, pairs, boxes, sets) with a category whose stock line exists
  * are touched — a sub-category's own line first, else the category's. Stock never goes below 0. Each change is logged
  * in the stock history. Returns how many lines were changed and how many items were left alone.
  */
@@ -121,6 +121,7 @@ export async function movePurchaseStock(
   const catIds = [...new Set(items.map((i) => i.categoryId).filter((v): v is number => v != null))];
   const lines = catIds.length > 0 ? await tx.stockItem.findMany({ where: { categoryId: { in: catIds } } }) : [];
   const qtyByLine = new Map<number, number>();
+  const costByLine = new Map<number, number>(); // latest cost per unit seen for each line
   let skipped = 0;
   for (const it of items) {
     const whole = Math.round(it.qty);
@@ -134,11 +135,14 @@ export async function movePurchaseStock(
       continue;
     }
     qtyByLine.set(line.id, (qtyByLine.get(line.id) ?? 0) + whole);
+    if (it.costPrice !== undefined && it.costPrice > 0) costByLine.set(line.id, it.costPrice);
   }
   for (const [id, qty] of qtyByLine) {
     const before = await tx.stockItem.findUniqueOrThrow({ where: { id } });
     const next = Math.max(0, before.currentStock + (direction === "add" ? qty : -qty));
-    await tx.stockItem.update({ where: { id }, data: { currentStock: next } });
+    // goods coming in also tell us what they cost (profit reports use it): the latest received cost wins
+    const cost = direction === "add" ? costByLine.get(id) : undefined;
+    await tx.stockItem.update({ where: { id }, data: { currentStock: next, ...(cost !== undefined ? { costPrice: cost } : {}) } });
     await tx.stockAdjustment.create({
       data: { stockItemId: id, previousStock: before.currentStock, newStock: next, reason: direction === "add" ? "Restock" : "Correction", userName: user.name },
     });

@@ -10,7 +10,7 @@ export function parsePaymentEntry(raw: unknown, label: string, now: Date, keepPa
   if (!(PAYMENT_MODES as readonly string[]).includes(mode)) throw new HttpError(400, `${label}: choose a payment mode`);
   const amount = Number(r.amount);
   if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000_000) throw new HttpError(400, `${label}: enter an amount greater than 0`);
-  const note = str(r.note);
+  const note = str(r.note ?? r.notes);
   if (note && note.length > 200) throw new HttpError(400, `${label}: note is too long`);
   // When editing a bill, a payment keeps the time it was originally received
   const kept = keepPaidAt && typeof r.paidAt === "string" && !Number.isNaN(Date.parse(r.paidAt)) ? new Date(r.paidAt) : now;
@@ -23,6 +23,11 @@ export function parseNewBillPayments(body: Record<string, unknown>, total: numbe
   if (Array.isArray(body.payments)) {
     if (body.payments.length > 20) throw new HttpError(400, "Too many payment entries");
     payments = body.payments.map((p, i) => parsePaymentEntry(p, `Payment ${i + 1}`, now, keepPaidAt));
+  } else if (["cashAmount", "upiAmount", "cardAmount"].some((k) => body[k] !== undefined)) {
+    // New-bill form: how much came in as Cash / UPI / Card (the balance is simply what is still due)
+    payments = [["Cash", body.cashAmount], ["UPI", body.upiAmount], ["Card", body.cardAmount]]
+      .filter(([, v]) => v !== undefined && v !== null && v !== "" && Number(v) !== 0)
+      .map(([mode, amount]) => parsePaymentEntry({ mode, amount }, `${mode} amount`, now));
   } else if (typeof body.paymentMode === "string") {
     payments = total > 0 ? [parsePaymentEntry({ mode: body.paymentMode, amount: total }, "Payment", now)] : [];
   } else {
@@ -41,4 +46,13 @@ export function parseDueDate(v: unknown): Date | null {
   if (!s) return null;
   if (!isDateStr(s)) throw new HttpError(400, "Invalid due date");
   return dayStart(s);
+}
+
+/**
+ * The per-mode columns kept on the bill next to its `payments` list (used by the daily report): cash / UPI / card sums and
+ * dueAmount (= amountDue). Money taken in another mode ("Other") is only in amountPaid.
+ */
+export function paymentColumns(payments: PaymentEntry[], amountDue: number) {
+  const sum = (mode: string) => round2(payments.filter((p) => p.mode === mode).reduce((t, p) => t + p.amount, 0));
+  return { cashAmount: sum("Cash"), upiAmount: sum("UPI"), cardAmount: sum("Card"), dueAmount: amountDue };
 }

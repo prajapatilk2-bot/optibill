@@ -8,6 +8,14 @@ export const stockInclude = {
   subCategory: { select: { name: true } },
 };
 
+/** Cost price per unit (without GST): 0 or more, 2 decimals. Empty = not given. */
+export function costNumber(v: unknown, fallback: number): number {
+  if (v === undefined || v === null || v === "") return fallback;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 100_000_000) throw new HttpError(400, "Cost price must be a number, 0 or more");
+  return Math.round(n * 100) / 100;
+}
+
 export function wholeNumber(v: unknown, label: string, fallback: number): number {
   if (v === undefined || v === null || v === "") return fallback;
   const n = Number(v);

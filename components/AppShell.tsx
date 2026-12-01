@@ -13,6 +13,8 @@ interface NavItem {
   label: string;
   icon: string;
   allow?: (role: Role) => boolean; // omitted = every logged-in user
+  /** A group: expands / collapses in the sidebar to show these links */
+  children?: { href: string; label: string; icon: string }[];
 }
 
 const NAV: NavItem[] = [
@@ -25,7 +27,17 @@ const NAV: NavItem[] = [
   { href: "/suppliers", label: "Suppliers", icon: "🚚", allow: canSeeFinance },
   { href: "/purchases", label: "Purchases", icon: "🛒", allow: canSeeFinance },
   { href: "/expenses", label: "Expenses", icon: "💸", allow: canSeeFinance },
-  { href: "/reports", label: "Reports", icon: "📈", allow: canSeeFinance },
+  {
+    href: "/reports",
+    label: "Reports",
+    icon: "📈",
+    allow: canSeeFinance,
+    children: [
+      { href: "/reports/daily", label: "Daily Sales", icon: "📅" },
+      { href: "/reports/outstanding", label: "Outstanding Dues", icon: "⏳" },
+      { href: "/reports", label: "GST Report", icon: "🧮" },
+    ],
+  },
   { href: "/settings", label: "Settings", icon: "⚙️", allow: canSeeFinance },
   { href: "/admin/clients", label: "Clients", icon: "🏢", allow: isMasterAdmin },
 ];
@@ -34,11 +46,17 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
   const pathname = usePathname();
   const router = useRouter();
   const [drawer, setDrawer] = useState(false);
+  const [closedGroups, setClosedGroups] = useState<string[]>([]); // groups the user collapsed (a group opens by itself when you are inside it)
 
   const nav = NAV.filter((n) => !n.allow || n.allow(user.role));
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
   // "/billing/new" belongs to the New Bill tab, not the Billing list link.
   const navActive = (href: string) => (href === "/billing" ? isActive(href) && !pathname.startsWith("/billing/new") : isActive(href));
+
+  // A child link is active on its own page only ("/reports" must not light up on /reports/daily)
+  const childActive = (href: string) => pathname === href || (href !== "/reports" && pathname.startsWith(href + "/"));
+  const groupOpen = (n: NavItem) => !closedGroups.includes(n.href) || (n.children?.some((c) => childActive(c.href)) ?? false);
+  const toggleGroup = (href: string) => setClosedGroups((g) => (g.includes(href) ? g.filter((x) => x !== href) : [...g, href]));
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -68,18 +86,48 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
             <Link href="/billing/new" className="btn-primary mb-3 w-full">
               + New Bill
             </Link>
-            {nav.map((n) => (
-              <Link
-                key={n.href}
-                href={n.href}
-                className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm font-medium ${
-                  navActive(n.href) ? "bg-indigo-50 text-indigo-700" : "text-gray-600 hover:bg-gray-100"
-                }`}
-              >
-                <span className="text-lg">{n.icon}</span>
-                {n.label}
-              </Link>
-            ))}
+            {nav.map((n) =>
+              n.children && n.children.length >= 3 ? (
+                <div key={n.href}>
+                  <button
+                    type="button"
+                    aria-expanded={groupOpen(n)}
+                    aria-controls={`nav-group-${n.label}`}
+                    onClick={() => toggleGroup(n.href)}
+                    className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-gray-600 hover:bg-gray-100"
+                  >
+                    <span className="text-lg">{n.icon}</span>
+                    <span className="flex-1 text-left">{n.label}</span>
+                    <span className={`text-xs text-gray-400 transition-transform ${groupOpen(n) ? "rotate-90" : ""}`} aria-hidden="true">▶</span>
+                  </button>
+                  {groupOpen(n) && (
+                    <div id={`nav-group-${n.label}`} className="ml-4 space-y-0.5 border-l border-gray-200 pl-2">
+                      {n.children.map((c) => (
+                        <Link
+                          key={c.href}
+                          href={c.href}
+                          className={`flex min-h-[40px] items-center gap-2 rounded-lg px-3 text-sm font-medium ${childActive(c.href) ? "bg-indigo-50 text-indigo-700" : "text-gray-600 hover:bg-gray-100"}`}
+                        >
+                          <span aria-hidden="true">{c.icon}</span>
+                          {c.label}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm font-medium ${
+                    navActive(n.href) ? "bg-indigo-50 text-indigo-700" : "text-gray-600 hover:bg-gray-100"
+                  }`}
+                >
+                  <span className="text-lg">{n.icon}</span>
+                  {n.label}
+                </Link>
+              )
+            )}
           </nav>
           <div className="border-t border-gray-200 p-3">
             {who}
@@ -126,13 +174,14 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
               <div className="grid grid-cols-1 gap-1">
                 {nav
                   .filter((n) => !["/dashboard", "/customers"].includes(n.href))
+                  .flatMap((n) => (n.children ? n.children.map((c) => ({ ...c, href: c.href, label: c.label, icon: c.icon, child: true })) : [n]))
                   .map((n) => (
                     <Link
                       key={n.href}
                       href={n.href}
                       onClick={() => setDrawer(false)}
                       className={`flex min-h-[48px] items-center gap-3 rounded-lg px-3 text-base font-medium ${
-                        navActive(n.href) ? "bg-indigo-50 text-indigo-700" : "text-gray-700"
+                        ("child" in n ? childActive(n.href) : navActive(n.href)) ? "bg-indigo-50 text-indigo-700" : "text-gray-700"
                       }`}
                     >
                       <span className="text-xl">{n.icon}</span>

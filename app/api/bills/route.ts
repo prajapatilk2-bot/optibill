@@ -3,7 +3,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, str, round2, HttpError } from "@/lib/http";
 import { buildBillWhere, nextBillNo } from "@/lib/bills";
-import { parseDueDate, parseNewBillPayments } from "@/lib/billPayments";
+import { parseDueDate, parseNewBillPayments, paymentColumns } from "@/lib/billPayments";
+import { costsFor } from "@/lib/profit";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
 import { moveBillStock } from "@/lib/billStock";
@@ -37,6 +38,8 @@ export const POST = handle(async (req: Request) => {
   const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
   const shopSettings = await getShop();
   const items = parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs });
+  const costs = await costsFor(items); // what each item cost (from its stock line), for profit reports
+  items.forEach((it, i) => Object.assign(it, { costPrice: costs[i] }));
   const subtotal = round2(items.reduce((s, it) => s + it.total, 0));
   const discount = parseDiscount(body, subtotal);
   const total = round2(subtotal - discount.discountAmount);
@@ -75,6 +78,7 @@ export const POST = handle(async (req: Request) => {
             primaryPaymentMode: paySummary.primaryPaymentMode,
             amountPaid: paySummary.amountPaid,
             amountDue: paySummary.amountDue,
+            ...paymentColumns(payments, paySummary.amountDue),
             paymentStatus: paySummary.paymentStatus,
             payments: payments as unknown as Prisma.InputJsonValue,
             dueDate,

@@ -135,6 +135,7 @@ model StockItem {
   productName   String
   currentStock  Int               @default(0)
   lowStockAlert Int               @default(5) // warn when currentStock <= this
+  costPrice     Float             @default(0) // per unit, without GST: set here, or from the latest received purchase
   createdAt     DateTime          @default(now())
   adjustments   StockAdjustment[]
 
@@ -192,6 +193,11 @@ model Bill {
   amountDue          Float     @default(0) // total - amountPaid
   paymentStatus      String    @default("PAID") // PAID | PARTIAL | UNPAID
   payments           Json      @default("[]")
+  // The same payments summed per mode (kept in step with `payments`): handy for reports. Other-mode money is in amountPaid only.
+  cashAmount         Float     @default(0)
+  upiAmount          Float     @default(0)
+  cardAmount         Float     @default(0)
+  dueAmount          Float     @default(0) // = amountDue
   dueDate            DateTime? // when the remaining amount is expected
 
   // Discount given on the items subtotal (subtotal = total + discountAmount)
@@ -247,6 +253,7 @@ model BillItem {
   itemDiscount     Float        @default(0)
   itemDiscountType String       @default("PERCENT")
   gstRate          Float? // GST % included in this line's price (null = no GST)
+  costPrice        Float        @default(0) // what the shop paid per unit (from the stock line when the bill was made); 0 = unknown
   total            Float // after the item discount: price x quantity - itemDiscount
 }
 

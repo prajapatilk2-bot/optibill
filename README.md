@@ -75,6 +75,15 @@ npm run dev              # http://localhost:3000
 - **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
   Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
   branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
+- **Split payments, dues and profit** (Billing / Reports):
+  - A new bill takes **Cash / UPI / Card** amounts (with *Fully Paid - Cash / UPI* shortcuts); whatever is left is the balance due.
+    Every bill keeps `cashAmount`, `upiAmount`, `cardAmount` and `dueAmount` next to its payment list. The bill page shows the
+    breakdown and **Collect Payment** (amount, mode, notes, date); the PDF has a Payment Summary table.
+  - **Reports → Daily Sales** (bills, revenue, cash / UPI / card *received that day*, credit, expenses, net cash, profit) and
+    **Reports → Outstanding Dues** (filters, days overdue, WhatsApp reminder, CSV). The sidebar Reports group expands / collapses.
+  - **Profit** (Super Admin only): each bill item remembers its cost price, taken from the Stock line's *Cost Price* (set in Stock, or
+    updated by a received purchase). Profit = what the items earned after discounts, without GST, minus cost. Items without a cost
+    price are counted and flagged because they overstate profit.
 - **Export Data** (Settings → Export Data, Super Admin only): download Bills, Customers, Products/Inventory or Suppliers as CSV, or all
   four in one ZIP. Files are generated from the live database on every click. Cells that could run as spreadsheet formulas are
   neutralised. The inventory file has an empty Price column (the app stores no product price).

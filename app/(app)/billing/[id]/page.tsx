@@ -4,12 +4,13 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
-import { eyeSummary, formatDate, formatDateTime, formatMoney, formatTime } from "@/lib/format";
+import { eyeSummary, formatDate, formatDateTime, formatMoney, formatTime, todayStr } from "@/lib/format";
 import { openBillPdf } from "@/lib/pdf";
 import { whatsappShareUrl } from "@/lib/whatsapp";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
-import { canEditRecords, canSeeFinance } from "@/lib/roles";
+import { canEditRecords, canSeeFinance, isSuperAdmin } from "@/lib/roles";
+import { billProfit } from "@/lib/profit-math";
 import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
@@ -42,7 +43,7 @@ function BillView() {
   const [busy, setBusy] = useState(false);
   const [sendingWa, setSendingWa] = useState(false); // "📱 Send WhatsApp" dialog
   const [paying, setPaying] = useState(false); // "record additional payment" dialog
-  const [payForm, setPayForm] = useState<{ mode: PaymentMode; amount: string; note: string }>({ mode: "Cash", amount: "", note: "" });
+  const [payForm, setPayForm] = useState<{ mode: PaymentMode; amount: string; note: string; paidAt: string }>({ mode: "Cash", amount: "", note: "", paidAt: "" });
 
   useEffect(() => {
     api<Bill>(`/api/bills/${id}`).then(setBill).catch(() => setMissing(true));
@@ -101,7 +102,7 @@ function BillView() {
 
   function openPayDialog() {
     if (!bill) return;
-    setPayForm({ mode: "Cash", amount: String(round2(bill.amountDue)), note: "" });
+    setPayForm({ mode: "Cash", amount: String(round2(bill.amountDue)), note: "", paidAt: todayStr() });
     setPaying(true);
   }
 
@@ -115,7 +116,7 @@ function BillView() {
     try {
       const updated = await api<Bill>(`/api/bills/${bill.id}/payments`, {
         method: "POST",
-        json: { mode: payForm.mode, amount, note: payForm.note },
+        json: { mode: payForm.mode, amount, notes: payForm.note, paidAt: payForm.paidAt || undefined },
       });
       setBill(updated);
       setPaying(false);
@@ -145,6 +146,9 @@ function BillView() {
     );
   if (!bill) return <Spinner />;
   const payments = readPayments(bill.payments);
+  const otherPaid = round2(bill.amountPaid - (bill.cashAmount ?? 0) - (bill.upiAmount ?? 0) - (bill.cardAmount ?? 0));
+  // Profit (Super Admin only: the server sends cost prices to nobody else)
+  const profit = isSuperAdmin(user.role) && bill.items?.some((it) => it.costPrice !== undefined) ? billProfit(bill.items.map((it) => ({ ...it, costPrice: it.costPrice ?? 0 })), bill.total) : null;
   const amounts = billAmounts(bill);
   const hasGst = billHasGst(bill.items);
   const gst = gstBreakdown(bill.items ?? [], bill.total); // GST is inclusive: already inside the prices
@@ -478,6 +482,19 @@ function BillView() {
               <dd className={`font-semibold ${bill.amountDue > 0 ? "text-red-600" : "text-gray-900"}`}>{bill.amountDue > 0 ? <b>{formatMoney(bill.amountDue)}</b> : formatMoney(bill.amountDue)}</dd>
             </div>
           </dl>
+          {/* Payment details: what came in per mode */}
+          <div className="mt-4 rounded-lg bg-gray-50 p-3" aria-label="Payment details">
+            <p className="mb-1 text-xs font-bold uppercase tracking-wide text-gray-600">Payment details</p>
+            <dl className="max-w-xs space-y-0.5 text-sm">
+              {([["Cash", bill.cashAmount], ["UPI", bill.upiAmount], ["Card", bill.cardAmount]] as const).map(([label, v]) => (
+                <div key={label} className="flex justify-between"><dt className="text-gray-600">{label}:</dt><dd className="tabular-nums">{formatMoney(v ?? 0)}</dd></div>
+              ))}
+              {otherPaid > 0 && <div className="flex justify-between"><dt className="text-gray-600">Other:</dt><dd className="tabular-nums">{formatMoney(otherPaid)}</dd></div>}
+              <div className="flex justify-between border-t border-gray-300 pt-1 font-semibold"><dt>Paid:</dt><dd className="tabular-nums text-green-700">{formatMoney(bill.amountPaid)}</dd></div>
+              <div className="flex justify-between font-semibold"><dt>Due:</dt><dd className={`tabular-nums ${bill.amountDue > 0 ? "text-red-600" : ""}`}>{formatMoney(bill.amountDue)}</dd></div>
+            </dl>
+          </div>
+
           {bill.amountDue > 0 && bill.dueDate && (
             <p className="mt-2 text-sm text-gray-700">
               Due date: <b>{formatDate(bill.dueDate)}</b>
@@ -485,7 +502,7 @@ function BillView() {
           )}
 
           {payments.length > 0 ? (
-            <table className="mt-3 w-full text-sm">
+            <table className="mt-3 w-full text-sm" aria-label="Payment history">
               <thead>
                 <tr className="border-b border-gray-200 text-left text-xs uppercase tracking-wide text-gray-500">
                   <th className="py-1.5 pr-2 font-semibold">Mode</th>
@@ -517,10 +534,22 @@ function BillView() {
 
           {bill.amountDue > 0 && (
             <button type="button" className="btn-primary no-print mt-4 w-full sm:w-auto" onClick={openPayDialog}>
-              + Record Additional Payment
+              💰 Collect Payment
             </button>
           )}
         </section>
+
+        {profit && (
+          <section className="no-print mt-5 rounded-lg border border-indigo-100 bg-indigo-50/50 p-4" aria-label="Profit">
+            <h2 className="mb-2 font-semibold text-gray-800">Profit <span className="text-xs font-normal text-gray-500">(only you can see this)</span></h2>
+            <dl className="grid grid-cols-3 gap-2 text-center sm:text-left">
+              <div><dt className="text-xs text-gray-500">Revenue (excl. GST)</dt><dd className="font-semibold tabular-nums">{formatMoney(profit.revenue)}</dd></div>
+              <div><dt className="text-xs text-gray-500">Cost</dt><dd className="font-semibold tabular-nums">{formatMoney(profit.cost)}</dd></div>
+              <div><dt className="text-xs text-gray-500">Profit</dt><dd className={`font-bold tabular-nums ${profit.profit < 0 ? "text-red-600" : "text-green-700"}`}>{formatMoney(profit.profit)} ({profit.margin}%)</dd></div>
+            </dl>
+            {profit.unknownCost > 0 && <p className="mt-2 text-xs text-amber-700">{profit.unknownCost} item{profit.unknownCost === 1 ? " has" : "s have"} no cost price, so the profit is overstated. Set cost prices in Stock.</p>}
+          </section>
+        )}
 
         <p className="mt-6 hidden text-center text-sm text-gray-500 print:block">Thank you for your visit</p>
       </div>
@@ -538,7 +567,7 @@ function BillView() {
       {sendingWa && <SendWhatsAppModal bill={bill} shop={shop} onClose={() => setSendingWa(false)} />}
 
       {paying && (
-        <Modal title="Record Additional Payment" onClose={() => setPaying(false)}>
+        <Modal title="Collect Payment" onClose={() => setPaying(false)}>
           <form onSubmit={recordPayment} className="space-y-3">
             <p className="text-sm text-gray-600">
               Amount due: <b className="text-red-600">{formatMoney(bill.amountDue)}</b>
@@ -575,6 +604,10 @@ function BillView() {
                 onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
                 autoFocus
               />
+            </div>
+            <div>
+              <label className="label" htmlFor="pay-date">Date</label>
+              <input id="pay-date" type="date" className="input" value={payForm.paidAt} max={todayStr()} min={todayStr(new Date(bill.date))} onChange={(e) => setPayForm({ ...payForm, paidAt: e.target.value })} />
             </div>
             <div>
               <label className="label" htmlFor="pay-note">Note <span className="font-normal text-gray-500">(optional)</span></label>

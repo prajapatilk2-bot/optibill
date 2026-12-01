@@ -124,6 +124,10 @@ export default function BillForm({ bill }: { bill?: Bill }) {
   const [discountAmount, setDiscountAmount] = useState(bill && bill.discountAmount > 0 ? String(bill.discountAmount) : "");
   const [discountSource, setDiscountSource] = useState<"percent" | "amount">(bill ? "amount" : "percent"); // which box was typed in last
   const [pays, setPays] = useState<PayRow[]>(() => (bill ? paysFromBill(bill) : [newPay({ amount: "0" })]));
+  // New bill: how much came in as Cash / UPI / Card (editing keeps the full payments list below)
+  const [cashIn, setCashIn] = useState("");
+  const [upiIn, setUpiIn] = useState("");
+  const [cardIn, setCardIn] = useState("");
   const [dueDate, setDueDate] = useState(bill?.dueDate ? toDateStr(new Date(bill.dueDate)) : "");
   const savedRx = bill?.prescriptions?.[0];
   const [showRx, setShowRx] = useState(!!savedRx);
@@ -195,9 +199,11 @@ export default function BillForm({ bill }: { bill?: Bill }) {
   const savingsPct = gross > 0 ? round2((savings / gross) * 100) : 0;
 
   // ---- payments: the first row is the advance; extra rows allow a split payment
-  const payEntries = pays
-    .map((p) => ({ mode: p.mode, amount: Number(p.amount), note: p.note.trim(), paidAt: p.paidAt }))
-    .filter((p) => p.amount > 0);
+  const payEntries = (
+    editing
+      ? pays.map((p) => ({ mode: p.mode, amount: Number(p.amount), note: p.note.trim(), paidAt: p.paidAt }))
+      : ([["Cash", cashIn], ["UPI", upiIn], ["Card", cardIn]] as const).map(([mode, a]) => ({ mode: mode as PaymentMode, amount: Number(a), note: "", paidAt: undefined as string | undefined }))
+  ).filter((p) => p.amount > 0);
   const pay = summarizePayments(total, payEntries);
   const overpaid = round2(pay.amountPaid - total);
   const updatePay = (key: number, patch: Partial<PayRow>) => setPays((ps) => ps.map((p) => (p.key === key ? { ...p, ...patch } : p)));
@@ -252,7 +258,10 @@ export default function BillForm({ bill }: { bill?: Bill }) {
     }
     if (discountError) return discountError;
     for (const [i, p] of pays.entries()) {
-      if (p.amount !== "" && !(Number(p.amount) >= 0)) return `Payment ${i + 1}: enter a valid amount`;
+      if (editing && p.amount !== "" && !(Number(p.amount) >= 0)) return `Payment ${i + 1}: enter a valid amount`;
+    }
+    for (const [label, v] of [["Cash", cashIn], ["UPI", upiIn], ["Card", cardIn]]) {
+      if (!editing && v !== "" && !(Number(v) >= 0)) return `${label}: enter a valid amount`;
     }
     if (overpaid > 0) return `Payments are ${formatMoney(overpaid)} more than the bill total`;
     // name + mobile typed => the customer is saved automatically, so the mobile must be usable
@@ -281,7 +290,10 @@ export default function BillForm({ bill }: { bill?: Bill }) {
           customerGender: cust.gender || undefined,
           discountAmount: discAmount,
           discountPercent: discPercent,
-          payments: payEntries.map((p) => ({ mode: p.mode, amount: p.amount, note: p.note, paidAt: editing ? p.paidAt : undefined })),
+          // new bill: the Cash / UPI / Card split (the balance is what is still due); editing: the full payments list
+          ...(editing
+            ? { payments: payEntries.map((p) => ({ mode: p.mode, amount: p.amount, note: p.note, paidAt: p.paidAt })) }
+            : { cashAmount: Number(cashIn) || 0, upiAmount: Number(upiIn) || 0, cardAmount: Number(cardIn) || 0, dueAmount: pay.amountDue }),
           dueDate: pay.amountDue > 0 && dueDate ? dueDate : undefined,
           prescription: rxFilled ? rx : undefined,
           items: rows
@@ -616,7 +628,50 @@ export default function BillForm({ bill }: { bill?: Bill }) {
         </div>
       </section>
 
-      {/* ---------------- Payment ---------------- */}
+      {/* ---------------- Payment collection (new bill): Cash / UPI / Card ---------------- */}
+      {!editing && (
+        <section className="card mb-3 p-3" aria-label="Payment collection">
+          <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-gray-800">Payment Collection</h2>
+          <p className="mb-3 text-sm text-gray-700">Total Bill: <b className="text-base tabular-nums">{formatMoney(total)}</b></p>
+          <div className="grid max-w-md gap-2">
+            {([["Cash", cashIn, setCashIn], ["UPI", upiIn, setUpiIn], ["Card", cardIn, setCardIn]] as const).map(([label, value, setter]) => (
+              <div key={label} className="flex items-center gap-3">
+                <label className="w-14 shrink-0 text-sm font-medium text-gray-700" htmlFor={`pay-${label}`}>{label}</label>
+                <div className="relative flex-1">
+                  <input id={`pay-${label}`} className="input-sm pl-6 text-right" type="number" inputMode="decimal" min="0" step="any" placeholder="0" aria-label={`${label} amount`} value={value} onFocus={selectAll} onChange={(e) => setter(e.target.value)} />
+                  <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-sm text-gray-400">₹</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 grid max-w-md grid-cols-2 gap-2">
+            <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setCashIn(String(total)); setUpiIn(""); setCardIn(""); }}>
+              Fully Paid - Cash
+            </button>
+            <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setUpiIn(String(total)); setCashIn(""); setCardIn(""); }}>
+              Fully Paid - UPI
+            </button>
+          </div>
+          <div className="mt-3 flex max-w-md items-center justify-between border-t border-gray-200 pt-2">
+            <span className="text-sm font-semibold text-gray-700">Balance Due</span>
+            <span className={`text-lg font-bold tabular-nums ${pay.amountDue > 0 ? "text-orange-600" : "text-green-700"}`}>{formatMoney(pay.amountDue)}</span>
+          </div>
+          {overpaid > 0 && (
+            <p role="alert" className="mt-2 max-w-md rounded-md bg-red-50 px-3 py-1.5 text-sm text-red-700">Payments are {formatMoney(overpaid)} more than the bill total.</p>
+          )}
+          {overpaid <= 0 && pay.amountDue > 0 && total > 0 && (
+            <p className="mt-2 max-w-md rounded-md bg-orange-50 px-3 py-1.5 text-sm text-orange-800">⚠️ {formatMoney(pay.amountDue)} will be recorded as credit / due.</p>
+          )}
+          {pay.amountDue > 0 && (
+            <div className="mt-2 sm:max-w-xs">
+              <label className={LABEL} htmlFor="due-date">Due Date <span className="font-normal text-gray-500">(optional)</span></label>
+              <input id="due-date" type="date" className="input-sm" value={dueDate} min={todayStr()} onChange={(e) => setDueDate(e.target.value)} />
+            </div>
+          )}
+        </section>
+      )}
+
+      {editing && (
       <section className="card mb-3 p-3">
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
           <div>
@@ -713,6 +768,7 @@ export default function BillForm({ bill }: { bill?: Bill }) {
           </div>
         )}
       </section>
+      )}
 
       {/* ---------------- Prescription (collapsible) ---------------- */}
       <section className="card mb-3 p-3">

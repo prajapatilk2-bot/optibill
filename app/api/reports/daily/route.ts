@@ -1,0 +1,76 @@
+import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { handle, ok, isDateStr, round2, HttpError } from "@/lib/http";
+import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
+import { requireUser } from "@/lib/session";
+import { isSuperAdmin } from "@/lib/roles";
+import { expensesBetween } from "@/lib/stats";
+import { maskDeletedCustomer } from "@/lib/billCustomerMask";
+import { billProfit } from "@/lib/profit";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Daily sales summary (?date=YYYY-MM-DD, default today).
+ *  - bills / revenue / creditGiven: the bills made that day (credit = what is still unpaid on them)
+ *  - cash / UPI / card: money RECEIVED that day, including dues collected on older bills (by payment time)
+ *  - netCash = money received - expenses of the day
+ *  - profit (Super Admin only): earned on that day's bills (discounts and GST taken out) minus item cost prices
+ */
+export const GET = handle(async (req: NextRequest) => {
+  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const date = req.nextUrl.searchParams.get("date") || toDateStr();
+  if (!isDateStr(date)) throw new HttpError(400, "Invalid date");
+  const start = dayStart(date);
+  const end = dayEndExclusive(date);
+
+  const [bills, received, expenses] = await Promise.all([
+    prisma.bill.findMany({
+      where: { date: { gte: start, lt: end } },
+      orderBy: { date: "desc" },
+      include: { subStore: { select: { name: true } }, customer: { select: { deletedAt: true } }, items: { select: { total: true, quantity: true, costPrice: true, gstRate: true } } },
+    }),
+    prisma.$queryRaw<{ mode: string; total: number }[]>(Prisma.sql`
+      SELECT p->>'mode' AS mode, SUM((p->>'amount')::double precision) AS total
+      FROM "Bill" b, jsonb_array_elements(b."payments") AS p
+      WHERE COALESCE((p->>'paidAt')::timestamptz, b."date") >= ${start} AND COALESCE((p->>'paidAt')::timestamptz, b."date") < ${end}
+      GROUP BY 1`),
+    expensesBetween(date, date),
+  ]);
+
+  const mode = (m: string) => round2(Number(received.find((r) => r.mode === m)?.total ?? 0));
+  const cashTotal = mode("Cash");
+  const upiTotal = mode("UPI");
+  const cardTotal = mode("Card");
+  const otherTotal = mode("Other");
+  const receivedTotal = round2(cashTotal + upiTotal + cardTotal + otherTotal);
+
+  let totalProfit: number | null = null;
+  let itemsWithoutCost = 0;
+  if (isSuperAdmin(user.role)) {
+    totalProfit = 0;
+    for (const b of bills) {
+      const p = billProfit(b.items, b.total);
+      totalProfit += p.profit;
+      itemsWithoutCost += p.unknownCost;
+    }
+    totalProfit = round2(totalProfit);
+  }
+
+  return ok({
+    date,
+    totalBills: bills.length,
+    totalRevenue: round2(bills.reduce((s, b) => s + b.total, 0)),
+    cashTotal,
+    upiTotal,
+    cardTotal,
+    otherTotal,
+    creditGiven: round2(bills.reduce((s, b) => s + b.dueAmount, 0)),
+    totalExpenses: expenses.total,
+    netCash: round2(receivedTotal - expenses.total),
+    totalProfit,
+    itemsWithoutCost,
+    bills: bills.map(({ items: _items, ...b }) => maskDeletedCustomer(b)),
+  });
+});
