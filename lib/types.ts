@@ -23,6 +23,7 @@ export interface StockItem {
   currentStock: number;
   lowStockAlert: number;
   costPrice?: number; // per unit, without GST (Super Admin / Manager only)
+  sellingPrice?: number | null; // filled in on a bill line when the product is picked
   category?: { name: string };
   subCategory?: { name: string } | null;
   createdAt?: string;
@@ -59,6 +60,7 @@ export interface BillItem {
   gstRate: number | null; // GST % included in the price (null = no GST)
   costPrice?: number; // what the shop paid per unit; only sent to Super Admin
   total: number; // after the item discount
+  stockItemId?: number | null; // the stock line (product) picked on the bill
 }
 
 export interface Bill {

@@ -17,6 +17,7 @@ import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/com
 import CategorySelect from "@/components/CategorySelect";
 import CollectPayment from "@/components/CollectPayment";
 import UpiQrModal from "@/components/UpiQrModal";
+import ProductPicker, { resetProductCache } from "@/components/ProductPicker";
 import { upiQrOptions } from "@/lib/upi";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
@@ -29,6 +30,7 @@ interface Row {
   key: number;
   categoryId: string;
   subCategoryId: string; // optional, internal only
+  stockItemId: string; // the stock product picked for this line ("" = typed by hand)
   description: string; // what the customer sees on their bill
   price: string;
   quantity: string;
@@ -39,7 +41,7 @@ interface Row {
 }
 
 let rowKey = 1;
-const newRow = (gstRate = ""): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent", gstRate });
+const newRow = (gstRate = ""): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", stockItemId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent", gstRate });
 
 const grossOf = (r: Row) => round2((Number(r.price) || 0) * (Number(r.quantity) || 0));
 const discOf = (r: Row) => {
@@ -52,10 +54,10 @@ const discOf = (r: Row) => {
 const shownPct = (r: Row) => (r.discSource === "percent" ? r.discPercent : discOf(r) > 0 ? String(percentFromAmount(grossOf(r), discOf(r))) : "");
 const shownAmt = (r: Row) => (r.discSource === "amount" ? r.discAmount : discOf(r) > 0 ? String(discOf(r)) : "");
 
-/** Same grid for the header and every row on wide screens: # | Category | Description | Qty | Price | Disc | Total | ✕ */
-const COLS = "xl:grid-cols-[1.25rem_9.5rem_minmax(0,1fr)_3.5rem_5.25rem_10rem_6rem_1.5rem]";
+/** Same grid for the header and every row on wide screens: # | Category | Product | Description | Qty | Price | Disc | Total | ✕ */
+const COLS = "xl:grid-cols-[1.25rem_9.5rem_11rem_minmax(0,1fr)_3.5rem_5.25rem_10rem_6rem_1.5rem]";
 /** …with a GST column between Disc and Total when GST is on */
-const COLS_GST = "xl:grid-cols-[1.25rem_9.5rem_minmax(0,1fr)_3.5rem_5.25rem_10rem_6.75rem_6rem_1.5rem]";
+const COLS_GST = "xl:grid-cols-[1.25rem_9.5rem_11rem_minmax(0,1fr)_3.5rem_5.25rem_10rem_6.75rem_6rem_1.5rem]";
 
 // ---------------------------------------------------------------- payments
 interface PayRow {
@@ -86,6 +88,7 @@ function rowsFromBill(bill: Bill, gstOn: boolean): Row[] {
       key: rowKey++,
       categoryId: it.categoryId != null ? String(it.categoryId) : "",
       subCategoryId: it.subCategoryId != null ? String(it.subCategoryId) : "",
+      stockItemId: it.stockItemId != null ? String(it.stockItemId) : "",
       description: it.description,
       price: String(it.price),
       quantity: String(it.quantity),
@@ -140,6 +143,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const qrOptions = upiQrOptions(shop);
   const upiAmount = Number(upiIn) || 0;
   const [qrOpen, setQrOpen] = useState(false);
+  useEffect(() => resetProductCache(), []); // product lists (and their stock counts) are fetched fresh for each new form
   const qrAutoShown = useRef(false); // already popped up for this UPI entry (reset when the UPI amount goes back to 0)
   useEffect(() => {
     if (upiAmount <= 0) {
@@ -338,6 +342,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
             .map((r) => ({
               categoryId: r.categoryId ? Number(r.categoryId) : null,
               subCategoryId: r.subCategoryId ? Number(r.subCategoryId) : null,
+              stockItemId: r.stockItemId ? Number(r.stockItemId) : null,
               description: r.description,
               price: Number(r.price),
               quantity: Number(r.quantity),
@@ -357,6 +362,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
         router.push(`/billing/${bill.id}`);
         return;
       }
+      resetProductCache(); // stock counts changed
       toast.success(created.customerCreated ? `Bill ${created.billNo} saved · customer added` : `Bill ${created.billNo} saved`);
       const full = await api<Bill>(`/api/bills/${created.id}`);
       if (shareNow && waWindow) {
@@ -417,6 +423,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
           <div role="row" className={`hidden gap-x-2 border-b-2 border-gray-300 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-gray-700 xl:grid ${gstOn ? COLS_GST : COLS}`}>
             <span role="columnheader">#</span>
             <span role="columnheader">Category</span>
+            <span role="columnheader">Product</span>
             <span role="columnheader">Description</span>
             <span role="columnheader" className="text-center">Qty</span>
             <span role="columnheader" className="text-right">Price</span>
@@ -448,7 +455,19 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 {/* Category, then (only if it has any) an optional SubCategory underneath */}
                 <div role="cell" className="order-1 col-span-3 space-y-1 xl:order-none xl:col-span-1">
                   <span className={MOBILE_ONLY}>Item {i + 1} · Category</span>
-                  <CategorySelect categories={categories} stock={stock} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId }} onChange={(v) => update(r.key, v)} />
+                  <CategorySelect categories={categories} stock={stock} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId }} onChange={(v) => update(r.key, { ...v, stockItemId: "" })} />
+                </div>
+
+                {/* Product: the stock products of this category (optional). Picking one fills the description and price, which stay editable. */}
+                <div role="cell" className="order-3 col-span-4 xl:order-none xl:col-span-1">
+                  <span className={MOBILE_ONLY}>Product</span>
+                  <ProductPicker
+                    categoryId={r.categoryId}
+                    subCategoryId={r.subCategoryId}
+                    value={r.stockItemId}
+                    ariaLabel={`Item ${i + 1} product`}
+                    onPick={(p) => update(r.key, p ? { stockItemId: String(p.id), description: p.description || p.name, ...(p.sellingPrice != null ? { price: String(p.sellingPrice) } : {}) } : { stockItemId: "" })}
+                  />
                 </div>
 
                 <div role="cell" className="order-3 col-span-4 xl:order-none xl:col-span-1">

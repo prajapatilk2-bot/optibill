@@ -10,7 +10,7 @@ import { costsFor, stripCost } from "@/lib/profit";
 import { isSuperAdmin } from "@/lib/roles";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
-import { moveBillStock } from "@/lib/billStock";
+import { moveBillStock, validStockIds } from "@/lib/billStock";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { summarizePayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
@@ -70,7 +70,7 @@ export const POST = handle(async (req: Request) => {
   // ---- items, discount, total
   const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
   const shopSettings = await getShop();
-  const items = parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs });
+  const items = await validStockIds(parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs }), prisma); // a picked product that no longer exists is dropped
   const costs = await costsFor(items); // what each item cost (from its stock line), for profit reports
   items.forEach((it, i) => Object.assign(it, { costPrice: costs[i] }));
   const subtotal = round2(items.reduce((s, it) => s + it.total, 0));

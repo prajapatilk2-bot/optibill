@@ -27,8 +27,10 @@ function useStockActions(item: StockItem, onChange: (s: StockItem) => void) {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(String(item.currentStock));
   const [alertDraft, setAlertDraft] = useState(String(item.lowStockAlert));
+  const [priceDraft, setPriceDraft] = useState(item.sellingPrice != null ? String(item.sellingPrice) : "");
 
   useEffect(() => setDraft(String(item.currentStock)), [item.currentStock]);
+  useEffect(() => setPriceDraft(item.sellingPrice != null ? String(item.sellingPrice) : ""), [item.sellingPrice]);
   useEffect(() => setAlertDraft(String(item.lowStockAlert)), [item.lowStockAlert]);
 
   async function run(fn: () => Promise<StockItem>, ok?: string) {
@@ -40,6 +42,7 @@ function useStockActions(item: StockItem, onChange: (s: StockItem) => void) {
       toast.error((e as Error).message);
       setDraft(String(item.currentStock));
       setAlertDraft(String(item.lowStockAlert));
+      setPriceDraft(item.sellingPrice != null ? String(item.sellingPrice) : "");
     } finally {
       setBusy(false);
     }
@@ -51,6 +54,18 @@ function useStockActions(item: StockItem, onChange: (s: StockItem) => void) {
     setDraft,
     alertDraft,
     setAlertDraft,
+    priceDraft,
+    setPriceDraft,
+    savePrice: () => {
+      const raw = priceDraft.trim();
+      const n = raw === "" ? null : Number(raw);
+      if (n !== null && (!Number.isFinite(n) || n < 0)) {
+        toast.error("Selling price must be a number, 0 or more");
+        setPriceDraft(item.sellingPrice != null ? String(item.sellingPrice) : "");
+        return;
+      }
+      if (n !== (item.sellingPrice ?? null)) run(() => api<StockItem>(`/api/stock/${item.id}`, { method: "PUT", json: { sellingPrice: n } }), "Selling price saved");
+    },
     nudge: (delta: number) => run(() => api<StockItem>(`/api/stock/${item.id}/adjust`, { method: "POST", json: { delta } })),
     setExact: () => {
       const n = Number(draft);
@@ -123,6 +138,25 @@ function AlertInput({ item, a }: { item: StockItem; a: Actions }) {
   );
 }
 
+function PriceInput({ item, a }: { item: StockItem; a: Actions }) {
+  return (
+    <input
+      className="input h-10 min-h-0 w-24 px-2 text-right"
+      type="number"
+      inputMode="decimal"
+      min="0"
+      step="any"
+      placeholder="—"
+      value={a.priceDraft}
+      aria-label={`${label(item)} selling price`}
+      disabled={a.busy}
+      onChange={(e) => a.setPriceDraft(e.target.value)}
+      onBlur={a.savePrice}
+      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+    />
+  );
+}
+
 function StockBadge({ item }: { item: StockItem }) {
   const state = stockState(item);
   if (state === "out") return <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">OUT OF STOCK</span>;
@@ -165,6 +199,9 @@ function Row({
             Alert level <AlertInput item={item} a={a} />
           </label>
         </div>
+        <label className="mt-2 flex items-center justify-between gap-2 text-sm text-gray-600">
+          Selling price (₹) <PriceInput item={item} a={a} />
+        </label>
         <div className="mt-2 flex justify-end gap-2">
           <button type="button" className="btn-secondary" onClick={() => onAdjust(item)}>Adjust Stock</button>
           <button type="button" className="btn-icon" onClick={() => onRemove(item)} aria-label={`Stop tracking ${item.productName}`}>🗑️</button>
@@ -178,6 +215,7 @@ function Row({
       <td className="td">{sub ?? <span className="text-gray-300">—</span>}</td>
       <td className="td">{item.productName}</td>
       <td className="td"><Stepper item={item} a={a} /></td>
+      <td className="td"><PriceInput item={item} a={a} /></td>
       <td className="td"><AlertInput item={item} a={a} /></td>
       <td className="td"><StockBadge item={item} /></td>
       <td className="td whitespace-nowrap text-right">
@@ -297,6 +335,7 @@ export default function StockManager() {
                   <th className="th">SubCategory</th>
                   <th className="th">Product Name</th>
                   <th className="th">Stock Count</th>
+                  <th className="th" title="Filled in as the price when this product is picked on a bill">Selling Price (₹)</th>
                   <th className="th" title="WhatsApp alert when stock reaches this level. 0 = no alerts for this product.">Low Stock Alert Level</th>
                   <th className="th">Status</th>
                   <th className="th" />
@@ -357,6 +396,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
   const [count, setCount] = useState("0");
   const [alert, setAlert] = useState("5");
   const [cost, setCost] = useState("");
+  const [selling, setSelling] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -374,7 +414,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
     try {
       await api("/api/stock", {
         method: "POST",
-        json: { categoryId: cat.id, subCategoryId: sub?.id ?? null, productName, currentStock: count || 0, lowStockAlert: alert || 0, costPrice: cost || 0 },
+        json: { categoryId: cat.id, subCategoryId: sub?.id ?? null, productName, currentStock: count || 0, lowStockAlert: alert || 0, costPrice: cost || 0, sellingPrice: selling },
       });
       onSaved();
     } catch (err) {
@@ -422,6 +462,11 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
           <label className="label" htmlFor="st-cost">Cost Price <span className="font-normal text-gray-500">(per unit, without GST — optional)</span></label>
           <input id="st-cost" className="input" type="number" inputMode="decimal" min="0" step="any" placeholder="0" value={cost} onChange={(e) => setCost(e.target.value)} />
           <p className="mt-1 text-xs text-gray-500">Used for profit reports. A received purchase updates it automatically.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="st-sell">Selling Price <span className="font-normal text-gray-500">(₹ per unit — optional)</span></label>
+          <input id="st-sell" className="input" type="number" inputMode="decimal" min="0" step="any" placeholder="—" value={selling} onChange={(e) => setSelling(e.target.value)} />
+          <p className="mt-1 text-xs text-gray-500">Filled in as the price when this product is picked on a bill (it can still be changed there).</p>
         </div>
         {duplicate && <p className="text-sm text-amber-700">{sub ? "This subcategory" : "This category"} already has a stock line.</p>}
         {error && <p className="text-sm text-red-600">{error}</p>}

@@ -55,7 +55,7 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
           create: q.items.map((it, i) => ({
             categoryId: it.categoryId, categoryName: it.categoryName, subCategoryId: it.subCategoryId, subCategoryName: it.subCategoryName,
             description: it.description, price: it.price, quantity: it.quantity, itemDiscount: it.itemDiscount, itemDiscountType: it.itemDiscountType,
-            gstRate: it.gstRate, costPrice: costs[i] || it.costPrice, total: it.total,
+            gstRate: it.gstRate, costPrice: costs[i] || it.costPrice, total: it.total, stockItemId: it.stockItemId,
           })),
         },
       },

@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { canSeeFinance } from "@/lib/roles";
-import { costNumber, stockInclude, wholeNumber } from "@/lib/stockApi";
+import { costNumber, priceOrNull, stockInclude, wholeNumber } from "@/lib/stockApi";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +29,7 @@ export const POST = handle(async (req: Request) => {
   const currentStock = wholeNumber(body.currentStock, "Stock count", 0);
   const lowStockAlert = wholeNumber(body.lowStockAlert, "Low alert", 5);
   const costPrice = costNumber(body.costPrice, 0);
+  const sellingPrice = priceOrNull(body.sellingPrice);
 
   const created = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(481517)) AS l`; // one stock line per category / sub-category
@@ -39,7 +40,7 @@ export const POST = handle(async (req: Request) => {
     }
     const dup = await tx.stockItem.findFirst({ where: { categoryId, subCategoryId } });
     if (dup) throw new HttpError(409, subCategoryId ? "Stock is already tracked for this sub-category" : "Stock is already tracked for this category");
-    return tx.stockItem.create({ data: { categoryId, subCategoryId, productName, currentStock, lowStockAlert, costPrice }, include: stockInclude });
+    return tx.stockItem.create({ data: { categoryId, subCategoryId, productName, currentStock, lowStockAlert, costPrice, sellingPrice }, include: stockInclude });
   });
   return ok(created, 201);
 });

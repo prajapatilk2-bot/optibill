@@ -8,7 +8,7 @@ import { billInclude } from "@/lib/bills";
 import { getShop } from "@/lib/shop";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
-import { moveBillStock, type StockChange } from "@/lib/billStock";
+import { moveBillStock, validStockIds, type StockChange } from "@/lib/billStock";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { parseDueDate, parseNewBillPayments, paymentColumns } from "@/lib/billPayments";
 import { costsFor, stripCost } from "@/lib/profit";
@@ -67,7 +67,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 
   const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
   const shopSettings = await getShop();
-  const items = parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs });
+  const items = await validStockIds(parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs }), prisma);
   const costs = await costsFor(items, existing.items);
   items.forEach((it, i) => Object.assign(it, { costPrice: costs[i] }));
   const subtotal = round2(items.reduce((s, it) => s + it.total, 0));

@@ -17,6 +17,14 @@ export function costNumber(v: unknown, fallback: number): number {
   return Math.round(n * 100) / 100;
 }
 
+/** Selling price per unit: empty = none set (null), else 0 or more, 2 decimals. */
+export function priceOrNull(v: unknown): number | null {
+  if (v === undefined || v === null || v === "") return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n > 100_000_000) throw new HttpError(400, "Selling price must be a number, 0 or more");
+  return Math.round(n * 100) / 100;
+}
+
 export function wholeNumber(v: unknown, label: string, fallback: number): number {
   if (v === undefined || v === null || v === "") return fallback;
   const n = Number(v);

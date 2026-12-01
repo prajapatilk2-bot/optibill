@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 
-type Line = { categoryId: number | null; subCategoryId: number | null; quantity: number };
+type Line = { categoryId: number | null; subCategoryId: number | null; quantity: number; stockItemId?: number | null };
 
 /** A stock line whose count changed: what it was and what it is now (used for low-stock alerts). */
 export interface StockChange {
@@ -10,20 +10,42 @@ export interface StockChange {
 }
 
 /**
+ * The stock line a bill item takes from. The product picked on the bill (stockItemId) wins. Otherwise (a line typed by hand,
+ * or an old bill) it is the sub-category's own line, else the category's line, as long as that is a single line: with
+ * several candidates it is unclear which one is meant, so nothing is taken.
+ */
+export function lineFor<T extends { id: number; categoryId: number; subCategoryId: number | null }>(it: Line, lines: T[]): T | undefined {
+  if (it.stockItemId != null) {
+    const picked = lines.find((l) => l.id === it.stockItemId);
+    if (picked) return picked;
+  }
+  if (it.categoryId == null) return undefined;
+  const subLines = it.subCategoryId != null ? lines.filter((l) => l.subCategoryId === it.subCategoryId) : [];
+  const own = subLines.length > 0 ? subLines : lines.filter((l) => l.categoryId === it.categoryId && l.subCategoryId === null);
+  return own.length === 1 ? own[0] : undefined;
+}
+
+/** Product references that no longer exist (the stock line was removed) are dropped, so a bill never points at a missing line. */
+export async function validStockIds<T extends { stockItemId?: number | null }>(items: T[], db: Prisma.TransactionClient | { stockItem: Prisma.TransactionClient["stockItem"] }): Promise<T[]> {
+  const ids = [...new Set(items.map((i) => i.stockItemId).filter((v): v is number => v != null))];
+  if (ids.length === 0) return items.map((i) => ({ ...i, stockItemId: null }));
+  const found = new Set((await db.stockItem.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((r) => r.id));
+  return items.map((i) => ({ ...i, stockItemId: i.stockItemId != null && found.has(i.stockItemId) ? i.stockItemId : null }));
+}
+
+/**
  * Moves tracked stock for the items of a bill. "deduct" = items were sold (never below 0); "restore" = the sale is
- * undone (bill deleted, or its items replaced when it is edited). A sub-category's own stock line wins, otherwise the
- * category's line. Items whose category / sub-category isn't tracked are left alone. Returns the lines that changed.
+ * undone (bill deleted, or its items replaced when it is edited). See lineFor() for which line an item uses; items with
+ * no stock line are left alone. Returns the lines that changed.
  */
 export async function moveBillStock(tx: Prisma.TransactionClient, items: Line[], direction: "deduct" | "restore"): Promise<StockChange[]> {
   const catIds = [...new Set(items.map((it) => it.categoryId).filter((v): v is number => v != null))];
-  if (catIds.length === 0) return [];
-  const lines = await tx.stockItem.findMany({ where: { categoryId: { in: catIds } } });
+  const pickedIds = [...new Set(items.map((it) => it.stockItemId).filter((v): v is number => v != null))];
+  if (catIds.length === 0 && pickedIds.length === 0) return [];
+  const lines = await tx.stockItem.findMany({ where: { OR: [{ categoryId: { in: catIds } }, { id: { in: pickedIds } }] } });
   const qtyByLine = new Map<number, number>();
   for (const it of items) {
-    if (it.categoryId == null) continue;
-    const line =
-      (it.subCategoryId != null ? lines.find((l) => l.subCategoryId === it.subCategoryId) : undefined) ??
-      lines.find((l) => l.categoryId === it.categoryId && l.subCategoryId === null);
+    const line = lineFor(it, lines);
     if (line) qtyByLine.set(line.id, (qtyByLine.get(line.id) ?? 0) + it.quantity);
   }
   const changes: StockChange[] = [];

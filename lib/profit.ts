@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/db";
 import { billProfit } from "@/lib/profit-math";
+import { lineFor } from "@/lib/billStock";
 
 export { billProfit };
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-type CostLine = { categoryId: number | null; subCategoryId: number | null };
+type CostLine = { categoryId: number | null; subCategoryId: number | null; stockItemId?: number | null };
 
 /**
  * Cost price (per unit, without GST) for bill items: from the stock line of the item's sub-category, else of its category
@@ -17,15 +18,12 @@ export async function costsFor<T extends CostLine & { description?: string }>(
   previous: (CostLine & { description: string; costPrice: number })[] = []
 ): Promise<number[]> {
   const catIds = [...new Set(items.map((i) => i.categoryId).filter((v): v is number => v != null))];
-  const lines = catIds.length > 0 ? await prisma.stockItem.findMany({ where: { categoryId: { in: catIds } }, select: { categoryId: true, subCategoryId: true, costPrice: true } }) : [];
+  const pickedIds = [...new Set(items.map((i) => i.stockItemId).filter((v): v is number => v != null))];
+  const lines = catIds.length + pickedIds.length > 0 ? await prisma.stockItem.findMany({ where: { OR: [{ categoryId: { in: catIds } }, { id: { in: pickedIds } }] }, select: { id: true, categoryId: true, subCategoryId: true, costPrice: true } }) : [];
   return items.map((it) => {
     const old = previous.find((p) => p.categoryId === it.categoryId && p.subCategoryId === it.subCategoryId && p.description === it.description && p.costPrice > 0);
     if (old) return old.costPrice;
-    if (it.categoryId == null) return 0;
-    const line =
-      (it.subCategoryId != null ? lines.find((l) => l.subCategoryId === it.subCategoryId) : undefined) ??
-      lines.find((l) => l.categoryId === it.categoryId && l.subCategoryId === null);
-    return line?.costPrice ?? 0;
+    return lineFor({ ...it, quantity: 1 }, lines)?.costPrice ?? 0;
   });
 }
 

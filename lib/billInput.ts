@@ -21,6 +21,8 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
     const subRaw = r.subCategoryId == null || r.subCategoryId === "" ? null : Number(r.subCategoryId);
     const sub = subRaw != null ? subById.get(subRaw) : undefined;
     const row = i + 1;
+    const stockRaw = r.stockItemId == null || r.stockItemId === "" ? null : Number(r.stockItemId);
+    const stockItemId = stockRaw != null && Number.isInteger(stockRaw) && stockRaw > 0 ? stockRaw : null; // checked against the database when the bill is saved
     if (!Number.isFinite(price) || price < 0) throw new HttpError(400, `Item ${row}: enter a valid price`);
     if (!Number.isInteger(quantity) || quantity < 1) throw new HttpError(400, `Item ${row}: quantity must be 1 or more`);
     // The description is what customers see on their bill, so it is required (category / sub-category are internal)
@@ -53,6 +55,7 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
       categoryName,
       subCategoryId: sub ? sub.id : null,
       subCategoryName: sub ? sub.name : null,
+      stockItemId,
       description,
       price: round2(price),
       quantity,

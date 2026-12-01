@@ -143,6 +143,8 @@ model StockItem {
   currentStock  Int               @default(0)
   lowStockAlert Int               @default(5) // warn when currentStock <= this
   costPrice     Float             @default(0) // per unit, without GST: set here, or from the latest received purchase
+  sellingPrice  Float? // price filled in on a bill line when this product is picked (null = type it on the bill)
+  billItems     BillItem[]
   createdAt     DateTime          @default(now())
   adjustments   StockAdjustment[]
 
@@ -270,7 +272,12 @@ model BillItem {
   itemDiscountType String       @default("PERCENT")
   gstRate          Float? // GST % included in this line's price (null = no GST)
   costPrice        Float        @default(0) // what the shop paid per unit (from the stock line when the bill was made); 0 = unknown
+  // The stock line (product) picked on the bill: stock is taken from / returned to exactly this line. null = typed by hand.
+  stockItemId      Int?
+  stockItem        StockItem?   @relation(fields: [stockItemId], references: [id], onDelete: SetNull)
   total            Float // after the item discount: price x quantity - itemDiscount
+
+  @@index([stockItemId])
 }
 
 model Prescription {
