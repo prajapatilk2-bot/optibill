@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
-import { clientView, logClient, parseCustomDate, parseDeploymentUrlForUpdate, parsePhone, parsePrefill } from "@/lib/clients";
+import { clientView, logClient, parseCustomDate, parsePhone, parsePrefill } from "@/lib/clients";
 import { optionalText, parseEmail } from "@/lib/users";
 import { PLANS, endFromDateStr, endToDateStr } from "@/lib/subscriptionDates";
 
@@ -62,7 +62,6 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
     details.push("email");
   }
   if ("ownerPhone" in body) { data.ownerPhone = parsePhone(body.ownerPhone, "Owner phone"); details.push("phone"); }
-  if ("deploymentUrl" in body) { data.deploymentUrl = parseDeploymentUrlForUpdate(body.deploymentUrl); details.push("deployment URL"); }
   if ("plan" in body) {
     if (typeof body.plan !== "string" || !(PLANS as readonly string[]).includes(body.plan)) throw new HttpError(400, "Choose a valid plan");
     data.plan = body.plan;

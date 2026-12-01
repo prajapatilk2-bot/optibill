@@ -119,7 +119,7 @@ export default function ClientsPage() {
     if (st === "LIVE")
       return (
         <div className="flex items-center gap-x-3 whitespace-nowrap text-sm font-medium">
-          <a href={c.deploymentUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">🔗 Open</a>
+          {c.deploymentUrl ? <a href={c.deploymentUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">🔗 Open</a> : <span className="text-gray-400">No address yet</span>}
           <button className="text-red-600 hover:underline" onClick={() => { setTearAsk(c); setTyped(""); }}>🗑 Teardown</button>
         </div>
       );

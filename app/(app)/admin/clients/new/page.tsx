@@ -11,7 +11,7 @@ import { useToast } from "@/components/Toast";
 
 const blank = {
   shopName: "", ownerName: "", ownerEmail: "", ownerPhone: "+91 ", plan: "BASIC", duration: "1y" as Duration, customDate: "", trial: false,
-  deploymentUrl: "", notes: "",
+  notes: "",
   sShopName: "", sAddress: "", sGst: "", sUpiId: "", sUpiName: "", sWhatsapp: "",
 };
 
@@ -49,7 +49,7 @@ export default function NewClientPage() {
         method: "POST",
         json: {
           shopName: f.shopName, ownerName: f.ownerName, ownerEmail: f.ownerEmail, ownerPhone: f.ownerPhone, plan: f.plan,
-          trial: f.trial, duration: f.duration, customDate: f.customDate, deploymentUrl: f.deploymentUrl, notes: f.notes,
+          trial: f.trial, duration: f.duration, customDate: f.customDate, notes: f.notes,
           settings: { shopName: f.sShopName, address: f.sAddress, gstNumber: f.sGst, upiId: f.sUpiId, upiName: f.sUpiName, phone: f.sWhatsapp },
         },
       });
@@ -68,11 +68,11 @@ export default function NewClientPage() {
         <PageHeader title="Client created" />
         <div className="card max-w-2xl space-y-4 p-4 sm:p-5">
           <p className="text-sm text-gray-700">
-            <b>{created.shopName}</b> is saved. Add these to <b>their</b> Vercel project&apos;s Environment Variables, then redeploy it. The shop picks up its subscription (and the store details you pre-filled) the first time it starts.
+            <b>{created.shopName}</b> is saved. Press <b>🚀 Deploy</b> on the Clients page to create its database and website; its address is filled in automatically when it goes live. The shop picks up its subscription (and the store details you pre-filled) the first time it starts.
           </p>
+          <p className="text-xs text-gray-500">Deploying it yourself instead? Add these to <b>their</b> Vercel project&apos;s Environment Variables:</p>
           <CopyRow label="Licence key (LICENSE_KEY)" value={created.licenseKey} />
           <CopyRow label="Licence server (LICENSE_SERVER_URL)" value={typeof window !== "undefined" ? window.location.origin : ""} />
-          <CopyRow label="Client's deployment URL" value={created.deploymentUrl} />
           <p className="text-xs text-gray-500">
             Also set <code>VENDOR_WHATSAPP</code> on their deployment so its expiry banner can open your WhatsApp. Subscription ends on {formatDate(created.endDate)}.
           </p>
@@ -99,7 +99,6 @@ export default function NewClientPage() {
             <div><label className="label" htmlFor="n-email">Owner Email *</label><input id="n-email" className="input" type="email" value={f.ownerEmail} onChange={set("ownerEmail")} required /></div>
             <div><label className="label" htmlFor="n-phone">Owner Phone * <span className="font-normal text-gray-500">(with country code)</span></label><input id="n-phone" className="input" type="tel" value={f.ownerPhone} onChange={set("ownerPhone")} required /></div>
           </div>
-          <div><label className="label" htmlFor="n-url">Deployment URL *</label><input id="n-url" className="input" type="url" inputMode="url" value={f.deploymentUrl} onChange={set("deploymentUrl")} placeholder="https://their-shop.vercel.app" required /></div>
         </section>
 
         <section className="card space-y-3 p-4 sm:p-5">

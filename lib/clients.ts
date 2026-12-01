@@ -21,21 +21,6 @@ export function parsePhone(raw: unknown, label: string): string {
   return `+${digits}`;
 }
 
-export function parseDeploymentUrlForUpdate(raw: unknown): string {
-  return parseDeploymentUrl(raw);
-}
-
-function parseDeploymentUrl(raw: unknown): string {
-  const s = requiredStr(raw, "Deployment URL");
-  try {
-    const u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
-    if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error();
-    return u.origin;
-  } catch {
-    throw new HttpError(400, "Enter the client's website address, like https://their-shop.vercel.app");
-  }
-}
-
 /** Optional store details that are applied to the client's Settings the first time their deployment checks in. */
 export function parsePrefill(raw: unknown): Prisma.InputJsonValue | typeof Prisma.JsonNull {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -83,7 +68,6 @@ export function parseNewClient(body: Record<string, unknown>) {
     ownerName: requiredStr(body.ownerName, "Owner name").slice(0, 80),
     ownerEmail,
     ownerPhone: parsePhone(body.ownerPhone, "Owner phone"),
-    deploymentUrl: parseDeploymentUrl(body.deploymentUrl),
     plan,
     status: trial ? "TRIAL" : "ACTIVE",
     subscriptionEnd: endFromDateStr(endStr),

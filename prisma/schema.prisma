@@ -338,7 +338,7 @@ model Client {
   ownerName           String
   ownerEmail          String
   ownerPhone          String
-  deploymentUrl       String
+  deploymentUrl       String           @default("") // set only by the deployment pipeline when the deployment goes live (empty until then)
   licenseKey          String           @unique
   plan                String           @default("BASIC") // BASIC | STANDARD | PREMIUM (labels for now)
   subscriptionStart   DateTime         @default(now())

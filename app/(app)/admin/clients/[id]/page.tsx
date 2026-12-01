@@ -138,7 +138,7 @@ export default function ClientDetailPage() {
         <Info label="Phone" value={<a href={`tel:${c.ownerPhone}`} className="text-indigo-600">{c.ownerPhone}</a>} />
         <Info label="Email" value={<a href={`mailto:${c.ownerEmail}`} className="text-indigo-600">{c.ownerEmail}</a>} />
         <Info label="Plan" value={planLabel(c.plan)} />
-        <Info label="Deployment" value={<a href={c.deploymentUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">{c.deploymentUrl}</a>} />
+        <Info label="Deployment" value={c.deploymentUrl ? <a href={c.deploymentUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">{c.deploymentUrl}</a> : <span className="text-gray-500">Not deployed yet</span>} />
         <Info label="Subscription started" value={formatDate(c.subscriptionStart)} />
         <div className="sm:col-span-2">
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Environment variables for their deployment</p>
