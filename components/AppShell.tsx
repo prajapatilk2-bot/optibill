@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
 import { SessionProvider } from "@/components/SessionContext";
 import { ROLE_LABELS, canManageStock, canSeeFinance, isMasterAdmin, type Role } from "@/lib/roles";
 import type { SessionUser } from "@/lib/session-types";
@@ -78,10 +79,26 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
   const toggleGroup = (href: string) => setClosedGroups((g) => (g.includes(href) ? g.filter((x) => x !== href) : [...g, href]));
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    try {
+      await api("/api/auth/logout", { method: "POST" }); // the Logout button shows its spinner meanwhile
+    } catch {
+      /* signing out of a session that is already gone is fine */
+    }
     router.replace("/login");
     router.refresh();
   }
+
+  // Warm the busiest API route once per browser session (the page itself loads it right away when you are on the dashboard)
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("optibill-warm")) return;
+      sessionStorage.setItem("optibill-warm", "1");
+    } catch {
+      return;
+    }
+    if (pathname !== "/dashboard") fetch("/api/dashboard", { cache: "no-store" }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const who = (
     <div className="min-w-0 px-3 pb-2">

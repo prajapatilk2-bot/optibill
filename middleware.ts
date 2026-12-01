@@ -11,6 +11,7 @@ const isPublic = (p: string) =>
   p === "/tos" ||
   p === "/pp" ||
   p === "/subscription-expired" || // shown to a locked-out shop (no navigation on it)
+  p === "/api/ping" || // wakes the server (see app/api/ping)
   p === "/api/license/check" || // called by client deployments with their licence key
   p === "/api/cron/check-subscriptions" || // protected by CRON_SECRET
   p === "/manifest.webmanifest" || // PWA files are fetched without a login (the browser asks for the manifest without cookies)

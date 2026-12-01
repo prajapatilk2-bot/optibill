@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ToastProvider } from "@/components/Toast";
+import ActionFeedback from "@/components/ActionFeedback";
 import { getShop } from "@/lib/shop";
 import { getSessionUser } from "@/lib/session";
 import { prisma } from "@/lib/db";
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <ToastProvider>{children}</ToastProvider>
+        <ActionFeedback />
         {/* Registers the service worker, which is what lets Chrome offer "Install app" */}
         <script
           dangerouslySetInnerHTML={{

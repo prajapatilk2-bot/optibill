@@ -1,6 +1,20 @@
-/** Small client-side fetch wrapper: throws Error(message) for non-2xx responses. */
+import { beginAction } from "@/lib/pending";
+
+/**
+ * Small client-side fetch wrapper: throws Error(message) for non-2xx responses.
+ * A request that changes data also puts the clicked button into its loading state (see lib/pending.ts).
+ */
 export async function api<T = unknown>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const { json, ...rest } = init ?? {};
+  const end = beginAction(rest.method);
+  try {
+    return await request<T>(url, json, rest);
+  } finally {
+    end();
+  }
+}
+
+async function request<T>(url: string, json: unknown, rest: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...rest,
     headers: json !== undefined ? { "Content-Type": "application/json", ...rest.headers } : rest.headers,

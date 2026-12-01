@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, qs } from "@/lib/api";
+import { useDebounce } from "@/hooks/useDebounce";
 import { eyeSummary, formatDate } from "@/lib/format";
 import type { Prescription } from "@/lib/types";
 import ExportCsvButton from "@/components/ExportCsvButton";
+import { restoreIds, withoutIds } from "@/lib/optimistic";
 import { PRESCRIPTION_COLUMNS, downloadCsv, prescriptionRows } from "@/lib/csvExport";
 import { ConfirmDialog, EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -19,16 +21,16 @@ export default function PrescriptionsPage() {
   const canDelete = canEditRecords(role); // Manager and above
   const [list, setList] = useState<Prescription[] | null>(null);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [confirm, setConfirm] = useState<{ ids: number[]; bulk: boolean } | null>(null); // what the open confirm dialog will delete
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    const t = setTimeout(async () => {
+    (async () => {
       try {
-        const data = await api<Prescription[]>(`/api/prescriptions${qs({ search })}`);
+        const data = await api<Prescription[]>(`/api/prescriptions${qs({ search: debouncedSearch })}`);
         if (!cancelled) {
           setList(data);
           // only rows that are still on screen can stay selected (a search or a delete may have removed some)
@@ -44,12 +46,11 @@ export default function PrescriptionsPage() {
           setList([]);
         }
       }
-    }, 250);
+    })();
     return () => {
       cancelled = true;
-      clearTimeout(t);
     };
-  }, [search, reload, toast]);
+  }, [debouncedSearch, reload, toast]);
 
   const allSelected = !!list && list.length > 0 && list.every((p) => selected.has(p.id));
   const toggle = (id: number) =>
@@ -61,25 +62,20 @@ export default function PrescriptionsPage() {
     });
   const toggleAll = () => setSelected(allSelected || !list ? new Set() : new Set(list.map((p) => p.id)));
 
-  async function runDelete() {
+  // Optimistic: the rows leave the list at once; if the server refuses, they come back with an error message.
+  function runDelete() {
     if (!confirm) return;
-    setBusy(true);
-    try {
-      if (!confirm.bulk) {
-        await api(`/api/prescriptions/${confirm.ids[0]}`, { method: "DELETE" });
-        toast.success("Prescription deleted");
-      } else {
-        const r = await api<{ deleted: number }>("/api/prescriptions/bulk-delete", { method: "POST", json: { ids: confirm.ids.map(String) } });
-        toast.success(`${r.deleted} prescription(s) deleted`);
-      }
-      setSelected((prev) => new Set(Array.from(prev).filter((id) => !confirm.ids.includes(id))));
-      setConfirm(null);
-      setReload((n) => n + 1);
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    const { ids, bulk } = confirm;
+    const before = list ?? [];
+    setList((l) => (l ? withoutIds(l, ids) : l));
+    setSelected((prev) => new Set(Array.from(prev).filter((id) => !ids.includes(id))));
+    setConfirm(null);
+    toast.success(bulk ? `${ids.length} prescription(s) deleted` : "Prescription deleted");
+    const call = bulk ? api("/api/prescriptions/bulk-delete", { method: "POST", json: { ids: ids.map(String) } }) : api(`/api/prescriptions/${ids[0]}`, { method: "DELETE" });
+    call.catch((e) => {
+      setList((l) => (l ? restoreIds(l, before, ids) : before));
+      toast.error(`Not deleted: ${(e as Error).message}`);
+    });
   }
 
   const newBtn = <Link href="/prescriptions/new" className="btn-primary">+ New Prescription</Link>;
@@ -191,7 +187,6 @@ export default function PrescriptionsPage() {
         <ConfirmDialog
           title={confirm.bulk ? "Delete prescriptions?" : "Delete prescription?"}
           message={confirm.bulk ? `Delete ${confirm.ids.length} prescription(s)? This cannot be undone.` : "Delete this prescription? This cannot be undone."}
-          busy={busy}
           onConfirm={runDelete}
           onCancel={() => setConfirm(null)}
         />

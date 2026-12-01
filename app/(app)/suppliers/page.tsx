@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, qs } from "@/lib/api";
+import { useDebounce } from "@/hooks/useDebounce";
 import type { SupplierRow } from "@/lib/purchaseTypes";
 import { ConfirmDialog, EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -11,15 +12,16 @@ export default function SuppliersPage() {
   const toast = useToast();
   const [suppliers, setSuppliers] = useState<SupplierRow[] | null>(null);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
   const [toggling, setToggling] = useState<SupplierRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    const t = setTimeout(async () => {
+    (async () => {
       try {
-        const d = await api<SupplierRow[]>(`/api/suppliers${qs({ search })}`);
+        const d = await api<SupplierRow[]>(`/api/suppliers${qs({ search: debouncedSearch })}`);
         if (!cancelled) setSuppliers(d);
       } catch (e) {
         if (!cancelled) {
@@ -27,12 +29,11 @@ export default function SuppliersPage() {
           setSuppliers([]);
         }
       }
-    }, 250);
+    })();
     return () => {
       cancelled = true;
-      clearTimeout(t);
     };
-  }, [search, reload, toast]);
+  }, [debouncedSearch, reload, toast]);
 
   const toggle = useCallback(async () => {
     if (!toggling) return;

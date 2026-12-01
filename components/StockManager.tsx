@@ -2,7 +2,7 @@
 
 import ExportCsvButton from "@/components/ExportCsvButton";
 import { STOCK_COLUMNS, downloadCsv, stockRows } from "@/lib/csvExport";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CategorySelect from "@/components/CategorySelect";
 import { api } from "@/lib/api";
@@ -33,12 +33,55 @@ function useStockActions(item: StockItem, onChange: (s: StockItem) => void) {
   useEffect(() => setPriceDraft(item.sellingPrice != null ? String(item.sellingPrice) : ""), [item.sellingPrice]);
   useEffect(() => setAlertDraft(String(item.lowStockAlert)), [item.lowStockAlert]);
 
-  async function run(fn: () => Promise<StockItem>, ok?: string) {
-    setBusy(true);
+  // The count shown on screen (changes at once on a tap) and what the server last confirmed
+  const shown = useRef(item.currentStock);
+  const confirmed = useRef(item.currentStock);
+  const latest = useRef(item);
+  latest.current = item;
+  const queued = useRef(0); // +/- taps not sent yet
+  const flying = useRef(false);
+  useEffect(() => {
+    // the list was reloaded or changed elsewhere (e.g. the Adjust Stock dialog): follow it, unless taps are still on their way
+    if (!flying.current && queued.current === 0) {
+      shown.current = item.currentStock;
+      confirmed.current = item.currentStock;
+    }
+  }, [item.currentStock]);
+  async function flush() {
+    if (flying.current || queued.current === 0) return;
+    const delta = queued.current;
+    queued.current = 0;
+    flying.current = true;
     try {
-      onChange(await fn());
+      const saved = await api<StockItem>(`/api/stock/${item.id}/adjust`, { method: "POST", json: { delta } });
+      confirmed.current = saved.currentStock;
+      shown.current = Math.max(0, saved.currentStock + queued.current); // taps made while this was on its way stay on screen
+      onChange({ ...saved, currentStock: shown.current });
+      setDraft(String(shown.current));
+    } catch (e) {
+      toast.error(`Stock not changed: ${(e as Error).message}`);
+      queued.current = 0;
+      shown.current = confirmed.current;
+      onChange({ ...latest.current, currentStock: confirmed.current });
+      setDraft(String(confirmed.current));
+    } finally {
+      flying.current = false;
+      if (queued.current !== 0) flush();
+    }
+  }
+
+  async function run(fn: () => Promise<StockItem>, ok?: string, optimistic?: Partial<StockItem>) {
+    setBusy(true);
+    const before = latest.current;
+    if (optimistic) onChange({ ...before, ...optimistic }); // show the new value at once
+    try {
+      const saved = await fn();
+      confirmed.current = saved.currentStock;
+      shown.current = saved.currentStock;
+      onChange(saved);
       if (ok) toast.success(ok);
     } catch (e) {
+      if (optimistic) onChange(before); // the server said no: back to what it was
       toast.error((e as Error).message);
       setDraft(String(item.currentStock));
       setAlertDraft(String(item.lowStockAlert));
@@ -66,7 +109,16 @@ function useStockActions(item: StockItem, onChange: (s: StockItem) => void) {
       }
       if (n !== (item.sellingPrice ?? null)) run(() => api<StockItem>(`/api/stock/${item.id}`, { method: "PUT", json: { sellingPrice: n } }), "Selling price saved");
     },
-    nudge: (delta: number) => run(() => api<StockItem>(`/api/stock/${item.id}/adjust`, { method: "POST", json: { delta } })),
+    // +/- : the number changes on the very tap; taps made while a request is on its way are sent together right after it
+    nudge: (delta: number) => {
+      const next = Math.max(0, shown.current + delta);
+      if (next === shown.current) return;
+      queued.current += next - shown.current;
+      shown.current = next;
+      onChange({ ...latest.current, currentStock: next });
+      setDraft(String(next));
+      flush();
+    },
     setExact: () => {
       const n = Number(draft);
       if (draft.trim() === "" || !Number.isInteger(n) || n < 0) {
@@ -74,7 +126,7 @@ function useStockActions(item: StockItem, onChange: (s: StockItem) => void) {
         setDraft(String(item.currentStock));
         return;
       }
-      if (n !== item.currentStock) run(() => api<StockItem>(`/api/stock/${item.id}/adjust`, { method: "POST", json: { quantity: n } }), "Stock updated");
+      if (n !== item.currentStock) run(() => api<StockItem>(`/api/stock/${item.id}/adjust`, { method: "POST", json: { quantity: n } }), "Stock updated", { currentStock: n });
     },
     saveAlert: () => {
       const n = Number(alertDraft);
@@ -97,7 +149,7 @@ const STOCK_TEXT: Record<ReturnType<typeof stockState>, string> = { off: "", ok:
 function Stepper({ item, a }: { item: StockItem; a: Actions }) {
   return (
     <div className="flex items-center gap-1">
-      <button type="button" className="btn-secondary h-10 w-10 px-0 text-lg" disabled={a.busy || item.currentStock <= 0} onClick={() => a.nudge(-1)} aria-label={`Reduce ${label(item)} stock by 1`}>
+      <button type="button" data-repeat className="btn-secondary h-10 w-10 px-0 text-lg" disabled={a.busy || item.currentStock <= 0} onClick={() => a.nudge(-1)} aria-label={`Reduce ${label(item)} stock by 1`}>
         −
       </button>
       <input
@@ -113,7 +165,7 @@ function Stepper({ item, a }: { item: StockItem; a: Actions }) {
         onBlur={a.setExact}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       />
-      <button type="button" className="btn-secondary h-10 w-10 px-0 text-lg" disabled={a.busy} onClick={() => a.nudge(1)} aria-label={`Increase ${label(item)} stock by 1`}>
+      <button type="button" data-repeat className="btn-secondary h-10 w-10 px-0 text-lg" disabled={a.busy} onClick={() => a.nudge(1)} aria-label={`Increase ${label(item)} stock by 1`}>
         +
       </button>
     </div>

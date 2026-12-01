@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, qs } from "@/lib/api";
+import { useDebounce } from "@/hooks/useDebounce";
 import { formatDate } from "@/lib/format";
 import type { Customer } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
 import ExportCsvButton from "@/components/ExportCsvButton";
+import { restoreIds, withoutIds } from "@/lib/optimistic";
 import { CUSTOMER_COLUMNS, customerRows, downloadCsv } from "@/lib/csvExport";
 import { customerDeleteMessage, customerDeleteUrl } from "@/lib/customerDelete";
 import { ConfirmDialog, EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
@@ -21,18 +23,18 @@ export default function CustomersPage() {
   const canEdit = canEditRecords(role); // Edit / Delete: Super Admin and Manager only
   const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
   const [deleting, setDeleting] = useState<{ customer: Customer; prescriptionCount: number } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
     // Debounce typing; ignore stale responses.
     let cancelled = false;
-    const t = setTimeout(async () => {
+    (async () => {
       try {
-        const data = await api<Customer[]>(`/api/customers${qs({ search })}`);
+        const data = await api<Customer[]>(`/api/customers${qs({ search: debouncedSearch })}`);
         if (!cancelled) setCustomers(data);
       } catch (e) {
         if (!cancelled) {
@@ -40,12 +42,11 @@ export default function CustomersPage() {
           setCustomers([]);
         }
       }
-    }, 250);
+    })();
     return () => {
       cancelled = true;
-      clearTimeout(t);
     };
-  }, [search, reload, toast]);
+  }, [debouncedSearch, reload, toast]);
 
   // Ask the server how many prescriptions go with the customer, then show the confirmation.
   async function startDelete(c: Customer) {
@@ -57,19 +58,18 @@ export default function CustomersPage() {
     }
   }
 
-  async function confirmDelete() {
+  // Optimistic: the customer leaves the list at once; if the server refuses, they come back with an error message.
+  function confirmDelete() {
     if (!deleting) return;
-    setBusy(true);
-    try {
-      await api(customerDeleteUrl(deleting.customer.id), { method: "DELETE" });
-      toast.success(`${deleting.customer.name} deleted`);
-      setDeleting(null);
-      setReload((n) => n + 1);
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    const { customer } = deleting;
+    const before = customers ?? [];
+    setCustomers((list) => (list ? withoutIds(list, [customer.id]) : list));
+    setDeleting(null);
+    toast.success(`${customer.name} deleted`);
+    api(customerDeleteUrl(customer.id), { method: "DELETE" }).catch((e) => {
+      setCustomers((list) => (list ? restoreIds(list, before, [customer.id]) : before));
+      toast.error(`${customer.name} was not deleted: ${(e as Error).message}`);
+    });
   }
 
   return (
@@ -186,7 +186,6 @@ export default function CustomersPage() {
         <ConfirmDialog
           title="Delete customer?"
           message={customerDeleteMessage(deleting.customer.name, deleting.prescriptionCount)}
-          busy={busy}
           onConfirm={confirmDelete}
           onCancel={() => setDeleting(null)}
         />
