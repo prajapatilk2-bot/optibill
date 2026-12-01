@@ -24,7 +24,12 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
   const adminPassword = newAdminPassword();
   // waitUntil keeps the serverless function alive after the reply, so the work is not cut off
   waitUntil(startDeployment(client.id, appBaseUrl(req), adminPassword));
-  return ok({ message: "Deployment started", adminLogin: { username: "admin", password: adminPassword } }, 202);
+  // Clients get the shared WhatsApp server settings copied from this deployment; say so if there is nothing to copy
+  const warnings: string[] = [];
+  if (!process.env.WHATSAPP_SERVER_URL?.trim() || !(process.env.WHATSAPP_API_KEY || process.env.MASTER_API_KEY)?.trim()) {
+    warnings.push("WhatsApp server not configured here (WHATSAPP_SERVER_URL / WHATSAPP_API_KEY): this client will start without WhatsApp.");
+  }
+  return ok({ message: "Deployment started", adminLogin: { username: "admin", password: adminPassword }, warnings }, 202);
 });
 
 // Teardown: deletes the client's Vercel project and database (all their data) and returns the client to NOT_DEPLOYED.

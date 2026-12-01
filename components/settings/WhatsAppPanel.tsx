@@ -221,7 +221,7 @@ export default function WhatsAppPanel() {
             {settings.configured ? (
               <p className="mt-1 text-gray-700">Connected to: <span className="font-medium">{settings.serverHost}</span></p>
             ) : (
-              <p className="mt-1 text-red-700">Not set up: <code>WHATSAPP_SERVER_URL</code> and <code>WHATSAPP_API_KEY</code> are missing on the server.</p>
+              <p className="mt-1 text-red-700"><b>WhatsApp server not configured.</b> <code>WHATSAPP_SERVER_URL</code> and <code>WHATSAPP_API_KEY</code> are missing on the server.</p>
             )}
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-gray-700">
               <span>Session ID: <span className="font-mono font-medium" data-testid="session-id">{settings.sessionId}</span></span>
@@ -232,7 +232,7 @@ export default function WhatsAppPanel() {
           </div>
         )}
 
-        {!settings.configured && !settings.canManageServer && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">WhatsApp isn&apos;t set up on this server yet. Please ask the shop owner.</p>}
+        {!settings.configured && !settings.canManageServer && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800"><b>WhatsApp server not configured.</b> Please ask the shop owner.</p>}
 
         {/* connection status */}
         {settings.configured && (

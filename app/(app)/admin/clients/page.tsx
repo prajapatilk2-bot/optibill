@@ -76,8 +76,9 @@ export default function ClientsPage() {
   async function deploy(c: ClientRow) {
     setBusy(true);
     try {
-      const r = await api<{ adminLogin: { username: string; password: string } }>(`/api/admin/clients/${c.id}/deploy`, { method: "POST" });
+      const r = await api<{ adminLogin: { username: string; password: string }; warnings?: string[] }>(`/api/admin/clients/${c.id}/deploy`, { method: "POST" });
       setLogin({ shop: c.shopName, ...r.adminLogin });
+      r.warnings?.forEach((w) => toast.error(w));
       setDeployAsk(null);
       setClients((list) => list && list.map((x) => (x.id === c.id ? { ...x, deploymentStatus: "CREATING_DB", deploymentError: null } : x)));
     } catch (e) {
