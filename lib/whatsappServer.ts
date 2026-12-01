@@ -1,13 +1,15 @@
 import { prisma } from "@/lib/db";
-import { decryptSecret } from "@/lib/secretBox";
+import { randomInt } from "crypto";
 import { assertPublicHost, parseServerUrl } from "@/lib/whatsappUrl";
 import { whatsappNumber } from "@/lib/whatsapp";
 
 // Talks to the WhatsApp server (see /whatsapp-bridge) — server-side only: the API key never reaches the browser.
+// The server address and API key are fixed infrastructure: they come from the WHATSAPP_SERVER_URL and WHATSAPP_API_KEY (or
+// MASTER_API_KEY) environment variables only. Only the Session ID is per shop (saved in the database, made automatically).
 // Nothing here ever throws: WhatsApp being down must never break billing.
 
 const TIMEOUT_MS = 8000;
-export const NOT_SET_UP = "WhatsApp not set up. Go to Settings → WhatsApp.";
+export const NOT_SET_UP = "WhatsApp isn't set up on this server yet. Please contact support.";
 
 export type WhatsappConfig = { serverUrl: string; apiKey: string; sessionId: string };
 
@@ -15,8 +17,6 @@ export type WhatsappSettings = {
   config: WhatsappConfig;
   autoSend: boolean;
   autoSendStatus: boolean;
-  /** true when the server address / key come from the WHATSAPP_SERVER_URL / WHATSAPP_API_KEY env vars */
-  fromEnv: { serverUrl: boolean; apiKey: boolean };
 };
 
 /** "Vision Care Opticals" -> "vision-care-opticals" */
@@ -24,22 +24,75 @@ export function slugify(name: string): string {
   return name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "shop";
 }
 
-/** Saved settings (database first, env vars as the fallback). The key is decrypted here and only ever used server-side. */
-export async function getWhatsappSettings(): Promise<WhatsappSettings> {
-  const r = await prisma.shopSettings.findUnique({ where: { id: 1 } });
-  const envUrl = (process.env.WHATSAPP_SERVER_URL ?? "").trim();
-  const envKey = (process.env.WHATSAPP_API_KEY ?? "").trim();
-  const dbUrl = r?.whatsappServerUrl ?? "";
-  const dbKey = decryptSecret(r?.whatsappApiKey) ?? "";
+/** The fixed server address and key (environment variables only; nothing typed in the app and nothing saved in the database). */
+function envConfig(): { serverUrl: string; apiKey: string } {
   return {
-    config: {
-      serverUrl: (dbUrl || envUrl).replace(/\/+$/, ""),
-      apiKey: dbKey || envKey,
-      sessionId: r?.whatsappSessionId || slugify(r?.shopName ?? "shop"),
-    },
+    serverUrl: (process.env.WHATSAPP_SERVER_URL ?? "").trim().replace(/\/+$/, ""),
+    apiKey: (process.env.WHATSAPP_API_KEY || process.env.MASTER_API_KEY || "").trim(),
+  };
+}
+
+/** "<shop-name>-<8 random letters/digits>", e.g. "vision-eye-plus-jc8byq4k" */
+export function newSessionId(shopName: string | null | undefined): string {
+  let tail = "";
+  while (tail.length < 8) tail += randomInt(36).toString(36);
+  return `${slugify(shopName ?? "shop")}-${tail}`;
+}
+
+/** Does the server already hold a session with this id? ("exists" = linked / waiting for a scan, "none", or "unknown" = could not tell) */
+async function probeSession(c: { serverUrl: string; apiKey: string }, id: string): Promise<"exists" | "none" | "unknown"> {
+  try {
+    const r = await call({ ...c, sessionId: id }, "GET", `/sessions/${encodeURIComponent(id)}/status`);
+    if (r.status === 404) return "none";
+    if (!r.ok) return "unknown";
+    return r.data.noSession === true ? "none" : "exists";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * The shop's Session ID. Saved once and then never changed by itself (only "Regenerate" changes it). The first time:
+ *  - a shop that linked WhatsApp before ids were saved was using its shop-name id: that one is kept, so its connection survives;
+ *  - otherwise a fresh "<shop-name>-<random>" id is made and saved;
+ *  - if the server can't be reached to tell, nothing is saved yet (the shop-name id is used until the next try).
+ */
+export async function ensureSessionId(): Promise<string> {
+  const read = () => prisma.shopSettings.findUnique({ where: { id: 1 }, select: { whatsappSessionId: true, shopName: true } });
+  const row = await read();
+  if (row?.whatsappSessionId) return row.whatsappSessionId;
+  const legacy = slugify(row?.shopName ?? "shop");
+  const env = envConfig();
+  let chosen: string;
+  if (!env.serverUrl || !env.apiKey) chosen = newSessionId(row?.shopName);
+  else {
+    const found = await probeSession(env, legacy);
+    if (found === "unknown") return legacy;
+    chosen = found === "exists" ? legacy : newSessionId(row?.shopName);
+  }
+  // only the first writer wins (two requests at once must not make two ids)
+  const saved = await prisma.shopSettings.updateMany({ where: { id: 1, whatsappSessionId: null }, data: { whatsappSessionId: chosen } });
+  if (saved.count === 0 && !row) await prisma.shopSettings.create({ data: { id: 1, whatsappSessionId: chosen } }).catch(() => {});
+  return (await read())?.whatsappSessionId ?? chosen;
+}
+
+/** "Regenerate": a brand-new Session ID (WhatsApp must be linked again). The old session is removed from the server if it can be. */
+export async function regenerateSessionId(): Promise<string> {
+  const row = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { whatsappSessionId: true, shopName: true } });
+  const id = newSessionId(row?.shopName);
+  await prisma.shopSettings.upsert({ where: { id: 1 }, update: { whatsappSessionId: id }, create: { id: 1, whatsappSessionId: id } });
+  const env = envConfig();
+  if (row?.whatsappSessionId && env.serverUrl && env.apiKey) await call({ ...env, sessionId: row.whatsappSessionId }, "DELETE", `/sessions/${encodeURIComponent(row.whatsappSessionId)}`).catch(() => {});
+  return id;
+}
+
+export async function getWhatsappSettings(): Promise<WhatsappSettings> {
+  const r = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { whatsappAutoSend: true, whatsappAutoSendStatus: true } });
+  const env = envConfig();
+  return {
+    config: { serverUrl: env.serverUrl, apiKey: env.apiKey, sessionId: await ensureSessionId() },
     autoSend: r?.whatsappAutoSend ?? false,
     autoSendStatus: r?.whatsappAutoSendStatus ?? false,
-    fromEnv: { serverUrl: !dbUrl && !!envUrl, apiKey: !dbKey && !!envKey },
   };
 }
 
@@ -83,11 +136,11 @@ export async function sendWhatsAppDetailed(phone: string, message: string): Prom
     if (!number || number.length < 10 || number.length > 15) return { ok: false, error: "The customer's phone number isn't valid" };
     const r = await call(c, "POST", "/messages/send", { sessionId: c.sessionId, phone: number, message });
     if (r.ok && r.data.success === true) return { ok: true };
-    if (r.status === 401) return { ok: false, error: "The WhatsApp server rejected the API key. Check it in Settings → WhatsApp." };
+    if (r.status === 401) return { ok: false, error: "The WhatsApp server rejected the API key. Please contact support." };
     if (r.status === 404 || r.status === 503) return { ok: false, error: "WhatsApp isn't connected. Open Settings → WhatsApp and scan the QR code." };
     return { ok: false, error: typeof r.data.error === "string" ? r.data.error : "WhatsApp could not send the message" };
   } catch {
-    return { ok: false, error: "Couldn't reach the WhatsApp server. Check the address in Settings → WhatsApp." };
+    return { ok: false, error: "Couldn't reach the WhatsApp server. It may be waking up: try again in a minute." };
   }
 }
 
@@ -104,7 +157,7 @@ export type WhatsappStatus = {
   phone?: string | null;
   /** the server can't be reached (wrong address, key, or it's switched off) */
   offline?: boolean;
-  /** no server address / key saved yet */
+  /** the server address / key are not set in the environment */
   notConfigured?: boolean;
   error?: string;
 };

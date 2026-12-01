@@ -38,7 +38,7 @@ const secret = (bytes = 32) => randomBytes(bytes).toString("base64url");
 export const newAdminPassword = () => secret(9); // 12 characters, shown once to the vendor
 
 /** Settings the vendor's own deployment already has and each client deployment should share (email, vendor contact …). */
-const COPIED = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "VENDOR_WHATSAPP", "VENDOR_BUSINESS_NAME", "NEXT_PUBLIC_VENDOR_EMAIL", "NEXT_PUBLIC_VENDOR_WHATSAPP", "NEXT_PUBLIC_VENDOR_STATE", "NEXT_PUBLIC_APP_TIMEZONE"];
+const COPIED = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "VENDOR_WHATSAPP", "VENDOR_BUSINESS_NAME", "NEXT_PUBLIC_VENDOR_EMAIL", "NEXT_PUBLIC_VENDOR_WHATSAPP", "NEXT_PUBLIC_VENDOR_STATE", "NEXT_PUBLIC_APP_TIMEZONE", "WHATSAPP_SERVER_URL"];
 
 export function buildEnv(
   client: { licenseKey: string; ownerEmail: string },
@@ -63,6 +63,9 @@ export function buildEnv(
     ADMIN_EMAIL: client.ownerEmail,
   };
   for (const k of COPIED) if (source[k]?.trim()) env[k] = source[k]!.trim();
+  // WhatsApp: every shop uses the same server and key, which only ever live in environment variables
+  const waKey = (source.WHATSAPP_API_KEY || source.MASTER_API_KEY)?.trim();
+  if (waKey) env.WHATSAPP_API_KEY = waKey;
   return env;
 }
 

@@ -22,7 +22,7 @@ Environment variables to set in Vercel:
 | `SMTP_FROM` | sender shown on the email, e.g. `Vision Eye Plus <yourshop@gmail.com>` |
 | `ADMIN_EMAIL` | *(optional)* email for the first login, so "Forgot password?" works for it from day one |
 | `NEXT_PUBLIC_APP_URL` | the app's public address, e.g. `https://your-app.vercel.app` (no trailing slash) — used in tracking links. Set it **before** deploying (it is baked in at build time); if it's missing the current site address is used |
-| `WHATSAPP_SERVER_URL`, `WHATSAPP_API_KEY` | *(optional)* your WhatsApp server (see `whatsapp-bridge/`) and its `MASTER_API_KEY`. Easier: leave them out and fill them in under **Settings → WhatsApp** (the saved values win) |
+| `WHATSAPP_SERVER_URL`, `WHATSAPP_API_KEY` | your WhatsApp server (see `whatsapp-bridge/`) and its `MASTER_API_KEY` (`MASTER_API_KEY` works as the key too). **Environment variables only**: shops never type them in the app |
 
 Every deploy runs `prisma generate`, `prisma migrate deploy`, `next build` and then the (safe to repeat)
 seed, which creates the 6 default categories and the login if they don't exist yet (`vercel.json`).
@@ -180,15 +180,17 @@ npm run dev              # http://localhost:3000
     recalculates every total and moves stock (old items put back, new ones taken out); deleting puts the stock back.
   - *Subcategories*: **Settings → Categories** lists every category with its subcategories (add inline, delete with a warning
     if past bills used it). The item form shows the SubCategory dropdown once a category is picked.
-- **WhatsApp from your own number** (optional): deploy `whatsapp-bridge/` on Render, then open **Settings → WhatsApp**
-  (Super Admin and Manager): enter the server URL + API key + a session ID, press **Save**, then **Start WhatsApp** and scan
-  the QR code (WhatsApp → ⋮ → Linked Devices → Link a Device). You can then
+- **WhatsApp from your own number** (optional): deploy `whatsapp-bridge/` on Render and set `WHATSAPP_SERVER_URL` +
+  `WHATSAPP_API_KEY` on Vercel (client deployments made from the vendor panel get them copied). Each shop's **Session ID**
+  (`<shop-name>-<random>`) is made automatically the first time it is needed and never changes by itself; the shop owner sees
+  it (read-only, with Copy and a *Regenerate* link) in **Settings → WhatsApp**. Super Admin and Manager just press
+  **Start WhatsApp** and scan the QR code (WhatsApp → ⋮ → Linked Devices → Link a Device). You can then
   - turn on **auto-send** of a message when a bill is created and/or when its order status changes (customers with a mobile
     number only; sending happens after the bill is saved, so a slow or offline server never blocks billing),
   - press **📱 Send WhatsApp** on any bill to send an editable message to the customer,
   - press **Send Test Message** to try it on the shop's own number.
 
-  The API key is stored encrypted and is never sent back to the browser. For safety the server address must be a public
+  The API key is never sent to the browser (the owner only sees the server's domain). For safety the server address must be a public
   `https://` address (local addresses are refused in production). Redeploy the Render server once so it can show the
   connected phone number.
 - Extra API beyond the spec: `GET /api/reports?from=&to=`.

@@ -2,19 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { Spinner } from "@/components/ui";
+import { ConfirmDialog, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 
 type Settings = {
-  serverUrl: string;
-  hasApiKey: boolean;
-  sessionId: string;
-  sessionIdSaved: boolean;
-  suggestedSessionId: string;
+  canManageServer: boolean; // the shop owner sees the server info; managers don't
+  serverHost?: string | null; // bare domain of the WhatsApp server (owner only)
+  sessionId?: string; // owner only
   autoSend: boolean;
   autoSendStatus: boolean;
   configured: boolean;
-  fromEnv: { serverUrl: boolean; apiKey: boolean };
   shopPhone: string | null;
   lowStockAlerts: boolean;
   alertPhone: string | null;
@@ -32,7 +29,6 @@ type Status = {
   error?: string;
 };
 
-const randomSuffix = () => Math.random().toString(36).slice(2, 8);
 const POLL_MS = 3000;
 
 function Switch({ checked, onChange, title, hint }: { checked: boolean; onChange: (v: boolean) => void; title: string; hint?: string }) {
@@ -52,9 +48,7 @@ export default function WhatsAppPanel() {
   const toast = useToast();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
-  const [serverUrl, setServerUrl] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [sessionId, setSessionId] = useState("");
+  const [regenAsk, setRegenAsk] = useState(false); // "Regenerate Session ID?" warning
   const [autoSend, setAutoSend] = useState(false);
   const [autoSendStatus, setAutoSendStatus] = useState(false);
   const [lowStock, setLowStock] = useState(true);
@@ -62,15 +56,12 @@ export default function WhatsAppPanel() {
   const [annual, setAnnual] = useState(true);
   const [annualDays, setAnnualDays] = useState("365");
   const [savingAnnual, setSavingAnnual] = useState(false);
-  const [saving, setSaving] = useState<"" | "server" | "auto">("");
+  const [saving, setSaving] = useState<"" | "auto" | "regen">("");
   const [busy, setBusy] = useState<"" | "start" | "disconnect" | "test">("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fill = useCallback((s: Settings) => {
     setSettings(s);
-    setServerUrl(s.serverUrl);
-    // New shops get a name-based id plus a short random tail: the server is shared, so an id nobody else can guess is safer.
-    setSessionId(s.sessionIdSaved ? s.sessionId : `${s.suggestedSessionId}-${randomSuffix()}`);
     setAutoSend(s.autoSend);
     setAutoSendStatus(s.autoSendStatus);
     setLowStock(s.lowStockAlerts);
@@ -109,16 +100,13 @@ export default function WhatsAppPanel() {
     };
   }, [waiting, status, refreshStatus]);
 
-  async function saveServer(e: React.FormEvent) {
-    e.preventDefault();
-    if (!serverUrl.trim()) return toast.error("Enter your WhatsApp server address");
-    if (!apiKey.trim() && !settings?.hasApiKey) return toast.error("Enter the API key");
-    setSaving("server");
+  /** "Regenerate": a new Session ID; WhatsApp has to be linked again (scan the QR code) */
+  async function regenerate() {
+    setSaving("regen");
     try {
-      const s = await api<Settings>("/api/whatsapp", { method: "PUT", json: { serverUrl, apiKey, sessionId } });
-      fill(s);
-      setApiKey("");
-      toast.success("WhatsApp server saved");
+      fill(await api<Settings>("/api/whatsapp", { method: "PUT", json: { regenerateSessionId: true } }));
+      setRegenAsk(false);
+      toast.success("New Session ID created. Scan the QR code to link WhatsApp again.");
       await refreshStatus();
     } catch (err) {
       toast.error((err as Error).message);
@@ -220,42 +208,31 @@ export default function WhatsAppPanel() {
 
   return (
     <div className="space-y-4">
-      {/* 1 — server connection */}
-      <form onSubmit={saveServer} className="card space-y-4 p-4 sm:p-5">
+      {/* 1 — connection: the owner also sees which server / Session ID is used (read-only); everyone can link WhatsApp */}
+      <div className="card space-y-4 p-4 sm:p-5">
         <div>
-          <h2 className="font-semibold text-gray-900">1. Server connection</h2>
-          <p className="text-xs text-gray-500">
-            Messages are sent from your shop's own WhatsApp number through your OptiBill WhatsApp server (the <code>whatsapp-bridge</code> app on Render).
-          </p>
+          <h2 className="font-semibold text-gray-900">1. WhatsApp connection</h2>
+          <p className="text-xs text-gray-500">Messages are sent from your shop&apos;s own WhatsApp number. Scan the QR code once to link it.</p>
         </div>
-        <div>
-          <label className="label" htmlFor="wa-url">WhatsApp server URL</label>
-          <input id="wa-url" className="input" type="url" inputMode="url" autoCapitalize="none" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder="https://optibill-whatsapp.onrender.com" maxLength={200} />
-          {settings.fromEnv.serverUrl && <p className="mt-1 text-xs text-gray-500">Using the address set on the server (WHATSAPP_SERVER_URL). Type one here to override it.</p>}
-        </div>
-        <div>
-          <label className="label" htmlFor="wa-key">API key</label>
-          <input
-            id="wa-key"
-            className="input"
-            type="password"
-            autoComplete="new-password"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={settings.hasApiKey ? "•••••••• saved — type to replace" : "The MASTER_API_KEY you set on Render"}
-            maxLength={200}
-          />
-          {settings.fromEnv.apiKey && <p className="mt-1 text-xs text-gray-500">Using the key set on the server (WHATSAPP_API_KEY). Type one here to override it.</p>}
-          {settings.hasApiKey && !settings.fromEnv.apiKey && <p className="mt-1 text-xs text-gray-500">The saved key is stored encrypted and is never shown again.</p>}
-        </div>
-        <div>
-          <label className="label" htmlFor="wa-session">Session ID</label>
-          <input id="wa-session" className="input" autoCapitalize="none" value={sessionId} onChange={(e) => setSessionId(e.target.value)} maxLength={64} />
-          <p className="mt-1 text-xs text-gray-500">Names your shop on the server. Letters, numbers, - and _ only. Keep it hard to guess, and don't change it after scanning the QR code.</p>
-        </div>
-        <div className="flex justify-end">
-          <button type="submit" className="btn-primary" disabled={saving === "server"}>{saving === "server" ? "Saving…" : "Save"}</button>
-        </div>
+
+        {settings.canManageServer && (
+          <div className="rounded-lg border border-gray-200 bg-white p-3 text-sm" aria-label="WhatsApp server">
+            <p className="font-semibold text-gray-900">{settings.configured ? "🟢" : "🔴"} WhatsApp Server</p>
+            {settings.configured ? (
+              <p className="mt-1 text-gray-700">Connected to: <span className="font-medium">{settings.serverHost}</span></p>
+            ) : (
+              <p className="mt-1 text-red-700">Not set up: <code>WHATSAPP_SERVER_URL</code> and <code>WHATSAPP_API_KEY</code> are missing on the server.</p>
+            )}
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-gray-700">
+              <span>Session ID: <span className="font-mono font-medium" data-testid="session-id">{settings.sessionId}</span></span>
+              <button type="button" className="text-xs font-semibold text-indigo-600 hover:underline" onClick={() => navigator.clipboard?.writeText(settings.sessionId ?? "").then(() => toast.success("Session ID copied"), () => toast.error("Could not copy"))}>Copy</button>
+              <button type="button" className="text-xs font-medium text-gray-500 hover:text-red-600 hover:underline" onClick={() => setRegenAsk(true)}>Regenerate</button>
+            </div>
+            <p className="mt-2 text-xs text-gray-500">To change the server, update the <code>WHATSAPP_SERVER_URL</code> environment variable on Vercel.</p>
+          </div>
+        )}
+
+        {!settings.configured && !settings.canManageServer && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">WhatsApp isn&apos;t set up on this server yet. Please ask the shop owner.</p>}
 
         {/* connection status */}
         {settings.configured && (
@@ -264,9 +241,9 @@ export default function WhatsAppPanel() {
               <Spinner className="py-2" />
             ) : status.offline ? (
               <div>
-                <p className="font-medium text-red-700">🔴 Server offline. Check your Render URL.</p>
+                <p className="font-medium text-red-700">🔴 WhatsApp server offline.</p>
                 {status.error && <p className="mt-1 text-sm text-red-600">{status.error}</p>}
-                <p className="mt-1 text-xs text-gray-500">Free Render servers sleep when unused and can take up to a minute to wake up.</p>
+                <p className="mt-1 text-xs text-gray-500">Free servers sleep when unused and can take up to a minute to wake up.</p>
                 <button type="button" className="btn-secondary mt-3" onClick={refreshStatus}>Try again</button>
               </div>
             ) : status.connected ? (
@@ -293,7 +270,7 @@ export default function WhatsAppPanel() {
               </div>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-gray-700">WhatsApp isn't linked yet.</p>
+                <p className="text-sm text-gray-700">WhatsApp isn&apos;t linked yet.</p>
                 <button type="button" className="btn-primary" onClick={start} disabled={busy === "start"}>
                   {busy === "start" ? "Starting…" : "Start WhatsApp"}
                 </button>
@@ -301,7 +278,7 @@ export default function WhatsAppPanel() {
             )}
           </div>
         )}
-      </form>
+      </div>
 
       {/* 2 — automatic messages */}
       <form onSubmit={saveAuto} className="card space-y-3 p-4 sm:p-5">
@@ -350,7 +327,7 @@ export default function WhatsAppPanel() {
             <p className="mt-1 text-xs text-gray-500">Recommended: 365 days (1 year), between 180 and 730. This is the starting value on the Reminders page, where you can still change it.</p>
           </div>
         )}
-        {!settings.configured && <p className="text-xs text-amber-700">Connect WhatsApp above to send reminders from the Reminders page.</p>}
+        {!settings.configured && <p className="text-xs text-amber-700">WhatsApp has to be set up before reminders can be sent from the Reminders page.</p>}
       </div>
 
       {/* 3 — test */}
@@ -364,8 +341,18 @@ export default function WhatsAppPanel() {
         <button type="button" className="btn-secondary" onClick={sendTest} disabled={busy === "test" || !settings.configured}>
           {busy === "test" ? "Sending…" : "Send Test Message"}
         </button>
-        {!settings.configured && <p className="text-xs text-gray-500">Save the server URL and API key above first.</p>}
+        {!settings.configured && <p className="text-xs text-gray-500">WhatsApp isn&apos;t set up on the server yet.</p>}
       </div>
+      {regenAsk && (
+        <ConfirmDialog
+          title="Regenerate Session ID?"
+          message="Only regenerate if you need to re-scan the WhatsApp QR code. Your existing WhatsApp connection will disconnect, and customers get no messages until you scan again."
+          confirmLabel="Regenerate"
+          busy={saving === "regen"}
+          onConfirm={regenerate}
+          onCancel={() => setRegenAsk(false)}
+        />
+      )}
     </div>
   );
 }
