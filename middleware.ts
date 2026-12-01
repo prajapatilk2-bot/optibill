@@ -20,7 +20,7 @@ const isPublic = (p: string) =>
   p.startsWith("/track/") ||
   p.startsWith("/api/track/");
 
-const SUPER_ADMIN_ONLY = ["/api/users", "/api/sub-stores"];
+const SUPER_ADMIN_ONLY = ["/api/users", "/api/sub-stores", "/api/export"];
 // The vendor's client panel
 const MASTER_ONLY = ["/admin", "/api/admin"];
 // Super Admin + Manager. (/settings: a Manager sees only the Tax / GST tab; the API enforces the rest)

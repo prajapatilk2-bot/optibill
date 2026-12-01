@@ -9,6 +9,7 @@ import TaxForm from "@/components/settings/TaxForm";
 import UsersPanel from "@/components/settings/UsersPanel";
 import SubStoresPanel from "@/components/settings/SubStoresPanel";
 import CategoriesPanel from "@/components/settings/CategoriesPanel";
+import ExportPanel from "@/components/settings/ExportPanel";
 import WhatsAppPanel from "@/components/settings/WhatsAppPanel";
 import { useUser } from "@/components/SessionContext";
 import { isSuperAdmin } from "@/lib/roles";
@@ -20,6 +21,7 @@ const TABS = [
   { key: "payments", label: "💳 Payments", adminOnly: true },
   { key: "categories", label: "🏷️ Categories", adminOnly: false },
   { key: "whatsapp", label: "💬 WhatsApp", adminOnly: false },
+  { key: "export", label: "📤 Export Data", adminOnly: true },
   { key: "users", label: "👥 Users", adminOnly: true },
   { key: "stores", label: "🏬 Sub-Stores", adminOnly: true },
 ] as const;
@@ -33,7 +35,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className={`mb-4 grid gap-1 rounded-lg bg-gray-200 p-1 ${tabs.length > 1 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8" : "max-w-xs grid-cols-1"}`} role="tablist">
+      <div className={`mb-4 grid gap-1 rounded-lg bg-gray-200 p-1 ${tabs.length > 1 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" : "max-w-xs grid-cols-1"}`} role="tablist">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -53,6 +55,7 @@ export default function SettingsPage() {
         {tab === "payments" && <PaymentsForm />}
         {tab === "categories" && <CategoriesPanel />}
         {tab === "whatsapp" && <WhatsAppPanel />}
+        {tab === "export" && <ExportPanel />}
         {tab === "users" && <UsersPanel />}
         {tab === "stores" && <SubStoresPanel />}
       </div>
