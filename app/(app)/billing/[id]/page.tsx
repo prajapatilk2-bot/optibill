@@ -12,7 +12,7 @@ import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type Order
 import { canEditRecords, canSeeFinance, isSuperAdmin } from "@/lib/roles";
 import { billProfit } from "@/lib/profit-math";
 import { quotationState } from "@/lib/quotationDates";
-import { QuotationStatusBadge, QuotationTag } from "@/components/QuotationBadge";
+import { QuotationStatusBadge, QuotationTag, WalkinTag } from "@/components/QuotationBadge";
 import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
@@ -353,7 +353,7 @@ function BillView() {
         <div className="mb-4 grid gap-3 text-sm sm:grid-cols-2">
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{quotation ? "Quotation No" : "Bill No"}</p>
-            <p className="font-semibold">{bill.billNo}</p>
+            <p className="font-semibold">{bill.billNo}{bill.isWalkin && <span className="ml-2 align-middle"><WalkinTag /></span>}</p>
             <p className="mt-2 text-xs font-medium uppercase tracking-wide text-gray-500">Date</p>
             <p>{formatDate(bill.date)} · {formatTime(bill.date)}</p>
             {canSeeFinance(user.role) && (

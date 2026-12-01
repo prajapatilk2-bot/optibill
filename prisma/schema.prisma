@@ -218,6 +218,7 @@ model Bill {
   subStoreId       Int?
   subStore         SubStore?         @relation(fields: [subStoreId], references: [id])
   trackingToken    String            @unique // 8 random chars, used in the public /track/<token> link
+  isWalkin         Boolean           @default(false) // walk-in / items ready now: no automatic WhatsApp messages for this bill
   orderStatus      String            @default("ORDER_RECEIVED") // ORDER_RECEIVED | IN_PROGRESS | READY_FOR_PICKUP | OUT_FOR_DELIVERY | DELIVERED
   statusUpdatedAt  DateTime          @default(now())
   deliveryRequests DeliveryRequest[]

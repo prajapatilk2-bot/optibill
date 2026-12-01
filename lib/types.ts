@@ -86,6 +86,8 @@ export interface Bill {
   trackingToken: string;
   orderStatus: string;
   statusUpdatedAt: string;
+  /** Walk-in / items ready now: no automatic WhatsApp messages */
+  isWalkin?: boolean;
   subStoreId?: number | null;
   subStore?: ({ name: string } & Partial<SubStoreBranding>) | null;
   deliveryRequests?: DeliveryRequest[];

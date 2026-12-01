@@ -134,6 +134,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const [cashIn, setCashIn] = useState("");
   const [upiIn, setUpiIn] = useState("");
   const [cardIn, setCardIn] = useState("");
+  const [walkin, setWalkin] = useState(false); // new bill only: walk-in / items ready now -> no automatic WhatsApp
   const [dueDate, setDueDate] = useState(bill?.dueDate ? toDateStr(new Date(bill.dueDate)) : "");
   const savedRx = bill?.prescriptions?.[0];
   const [showRx, setShowRx] = useState(!!savedRx);
@@ -290,6 +291,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
     if (err) return toast.error(err);
 
     // Open the tab now (inside the click) so WhatsApp isn't blocked as a popup after the async save.
+    shareNow = shareNow && !walkin; // a walk-in bill never opens WhatsApp
     const waWindow = shareNow && !editing ? window.open("", "_blank") : null;
     setSaving(true);
     try {
@@ -303,6 +305,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
           discountAmount: discAmount,
           discountPercent: discPercent,
           ...(quotation ? { type: "QUOTATION", quotationValidDays: Number(validDays) } : {}),
+          ...(!quotation && !editing && walkin ? { isWalkin: true } : {}),
           // new bill: the Cash / UPI / Card split (the balance is what is still due); editing: the full payments list
           ...(quotation
             ? {}
@@ -344,6 +347,10 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
         return;
       }
       waWindow?.close();
+      if (walkin) {
+        router.push(`/billing/${full.id}`); // walk-in: nothing is sent, so there is no "share on WhatsApp?" step
+        return;
+      }
       setSaved(full); // ask whether to share on WhatsApp, then open the bill
       setSaving(false);
     } catch (e) {
@@ -853,6 +860,19 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
         </section>
       )}
 
+      {/* ---------------- Walk-in / items ready now (new bills only) ---------------- */}
+      {!quotation && !editing && (
+        <section className="card mb-3 p-3" aria-label="Walk-in">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input id="is-walkin" type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 rounded border-gray-300 accent-indigo-600" checked={walkin} onChange={(e) => setWalkin(e.target.checked)} />
+            <span>
+              <span className="text-sm font-semibold text-gray-800">Walk-in / Items ready now</span>
+              <span className="block text-xs text-gray-500">The customer is here and takes the items today: no WhatsApp message is sent for this bill.</span>
+            </span>
+          </label>
+        </section>
+      )}
+
       {/* ---------------- Save buttons: sticky above the tab bar on phones ---------------- */}
       <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-gray-200 bg-white/95 p-2 backdrop-blur md:static md:z-auto md:border-0 md:bg-transparent md:p-0">
         <div className="mx-auto grid max-w-6xl grid-cols-2 gap-2 md:ml-auto md:max-w-md">
@@ -874,12 +894,14 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
             </>
           ) : (
             <>
-              <button className="btn-primary min-h-[46px]" disabled={saving || overpaid > 0} onClick={() => save(false)}>
+              <button className={`btn-primary min-h-[46px] ${walkin ? "col-span-2" : ""}`} disabled={saving || overpaid > 0} onClick={() => save(false)}>
                 {saving ? "Saving…" : "Save Bill"}
               </button>
-              <button className="btn min-h-[46px] bg-green-600 text-white hover:bg-green-700 disabled:opacity-50" disabled={saving || overpaid > 0} onClick={() => save(true)}>
-                Save &amp; Share WhatsApp
-              </button>
+              {!walkin && (
+                <button className="btn min-h-[46px] bg-green-600 text-white hover:bg-green-700 disabled:opacity-50" disabled={saving || overpaid > 0} onClick={() => save(true)}>
+                  Save &amp; Share WhatsApp
+                </button>
+              )}
             </>
           )}
         </div>

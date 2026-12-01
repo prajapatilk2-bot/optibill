@@ -29,6 +29,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
       customerName: bill.customerName,
       customerMobile: null,
       trackingToken: bill.trackingToken,
+      isWalkin: bill.isWalkin, // only a small "Walk-in" label on the PDF
       subStore: bill.subStore,
       total: bill.total,
       discountAmount: bill.discountAmount,

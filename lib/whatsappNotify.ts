@@ -30,12 +30,15 @@ async function loadBill(billId: number) {
       amountDue: true,
       orderStatus: true,
       type: true,
+      isWalkin: true,
       trackingToken: true,
       subStore: { select: subStoreBrandingSelect },
       customer: { select: { deletedAt: true } },
     },
   });
-  if (!bill?.customerMobile || bill.customer?.deletedAt || bill.type !== "BILL") return null; // quotations send nothing automatically // walk-in customer without a number: nobody to message
+  // Nothing is sent automatically for: quotations, customers without a number, deleted customers, and
+  // bills flagged "Walk-in / items ready now" (neither the new-bill message nor any later status message).
+  if (!bill?.customerMobile || bill.customer?.deletedAt || bill.type !== "BILL" || bill.isWalkin) return null;
   const shop = resolveBranding(await getShop(), bill.subStore); // a branch bill is sent under the branch's name
   return { bill, shopName: shop.shopName };
 }

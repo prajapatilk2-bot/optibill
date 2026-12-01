@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Bill" ADD COLUMN "isWalkin" BOOLEAN NOT NULL DEFAULT false;

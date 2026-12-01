@@ -56,6 +56,7 @@ export const POST = handle(async (req: Request) => {
   const body = await readJson(req);
   // A quotation (estimate): same document, but no payments, no stock change, its own numbering and a validity period.
   const isQuotation = body.type === "QUOTATION";
+  const isWalkin = !isQuotation && body.isWalkin === true; // walk-in / items ready now: no automatic WhatsApp for this bill
   let validDays: number | null = null;
   if (isQuotation) {
     validDays = body.quotationValidDays === undefined || body.quotationValidDays === "" ? DEFAULT_VALID_DAYS : Number(body.quotationValidDays);
@@ -121,6 +122,7 @@ export const POST = handle(async (req: Request) => {
             dueDate,
             subStoreId,
             trackingToken: newTrackingToken(),
+            ...(isWalkin ? { isWalkin: true } : {}),
             items: { create: items },
           },
         });
@@ -149,7 +151,8 @@ export const POST = handle(async (req: Request) => {
         return { bill, customerCreated, prescriptionId, stockChanges };
       });
       // Auto-send WhatsApp (if switched on) AFTER the response, so a slow / offline WhatsApp server never delays billing.
-      if (!isQuotation) waitUntil(notifyNewBill(result.bill.id, appBaseUrl(req)));
+      // (notifyNewBill itself also skips walk-in bills; checking here keeps the intent visible)
+      if (!isQuotation && !isWalkin) waitUntil(notifyNewBill(result.bill.id, appBaseUrl(req)));
       waitUntil(checkMultipleLowStockAlerts(result.stockChanges)); // WhatsApp the owner if a line reached its alert level
       return ok({ ...result.bill, customerCreated: result.customerCreated, prescriptionId: result.prescriptionId }, 201);
     } catch (e) {
