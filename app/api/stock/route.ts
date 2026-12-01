@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
+import { activeStock } from "@/lib/categoryDelete";
 import { canSeeFinance } from "@/lib/roles";
 import { costNumber, priceOrNull, stockInclude, wholeNumber } from "@/lib/stockApi";
 
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async () => {
   const user = await requireUser();
   const rows = await prisma.stockItem.findMany({
+    where: activeStock, // lines of deleted categories are hidden
     include: stockInclude,
     orderBy: [{ category: { name: "asc" } }, { subCategory: { name: "asc" } }, { id: "asc" }],
   });
@@ -33,9 +35,9 @@ export const POST = handle(async (req: Request) => {
 
   const created = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(481517)) AS l`; // one stock line per category / sub-category
-    if (!(await tx.category.findUnique({ where: { id: categoryId } }))) throw new HttpError(404, "Category not found");
+    if (!(await tx.category.findFirst({ where: { id: categoryId, deletedAt: null } }))) throw new HttpError(404, "Category not found");
     if (subCategoryId != null) {
-      const sub = await tx.subCategory.findUnique({ where: { id: subCategoryId } });
+      const sub = await tx.subCategory.findFirst({ where: { id: subCategoryId, deletedAt: null } });
       if (!sub || sub.categoryId !== categoryId) throw new HttpError(400, "That sub-category does not belong to the chosen category");
     }
     const dup = await tx.stockItem.findFirst({ where: { categoryId, subCategoryId } });

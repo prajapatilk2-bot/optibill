@@ -18,7 +18,7 @@ export const POST = handle(async (req: Request) => {
   const data = parseNewClient(await readJson(req));
   const client = await prisma.$transaction(async (tx) => {
     const c = await tx.client.create({ data: { ...data, licenseKey: newLicenseKey() } });
-    await logClient(c.id, "CREATED", data.status === "TRIAL" ? "Trial started" : "Subscription started", tx);
+    await logClient(c.id, "CREATED", "Client created", tx);
     return c;
   });
   return ok(clientView(client), 201);

@@ -8,7 +8,7 @@ import { getShop } from "@/lib/shop";
 import { smtpConfigured, sendMail } from "@/lib/mail";
 import { sendWhatsAppDetailed } from "@/lib/whatsappServer";
 import {
-  DURATIONS, PLANS, TRIAL_DAYS, addDaysStr, addMonthsStr, daysLeftUntil, endFromDateStr, endToDateStr, type ClientStatus, type Duration,
+  NO_EXPIRY_DATE, daysLeftUntil, endFromDateStr, endToDateStr, type ClientStatus,
 } from "@/lib/subscriptionDates";
 
 export const newLicenseKey = () => randomUUID();
@@ -49,18 +49,8 @@ export function parseCustomDate(v: unknown, label = "Expiry date"): string {
   return s;
 }
 
-/** Create-form body -> client data (without id / licence key). */
+/** Create-form body -> client data (without id / licence key). Plans are not used: the client has full access and never expires. */
 export function parseNewClient(body: Record<string, unknown>) {
-  const plan = typeof body.plan === "string" && (PLANS as readonly string[]).includes(body.plan) ? body.plan : "BASIC";
-  const trial = body.trial === true;
-  let endStr: string;
-  if (trial) endStr = addDaysStr(TRIAL_DAYS - 1); // today counts as day 1
-  else {
-    const duration = body.duration as Duration;
-    const d = DURATIONS.find((x) => x.value === duration);
-    if (!d) throw new HttpError(400, "Choose the subscription duration");
-    endStr = duration === "custom" ? parseCustomDate(body.customDate) : addMonthsStr(d.months);
-  }
   const ownerEmail = parseEmail(body.ownerEmail);
   if (!ownerEmail) throw new HttpError(400, "Owner email is required");
   return {
@@ -68,9 +58,8 @@ export function parseNewClient(body: Record<string, unknown>) {
     ownerName: requiredStr(body.ownerName, "Owner name").slice(0, 80),
     ownerEmail,
     ownerPhone: parsePhone(body.ownerPhone, "Owner phone"),
-    plan,
-    status: trial ? "TRIAL" : "ACTIVE",
-    subscriptionEnd: endFromDateStr(endStr),
+    status: "ACTIVE",
+    subscriptionEnd: endFromDateStr(NO_EXPIRY_DATE),
     notes: optionalText(body.notes, 2000, "Notes"),
     settingsPrefill: parsePrefill(body.settings),
   };

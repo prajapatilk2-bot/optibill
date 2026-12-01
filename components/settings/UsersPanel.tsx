@@ -113,8 +113,8 @@ export default function UsersPanel() {
     if (!deleting) return;
     setBusy(true);
     try {
-      await api(`/api/users/${deleting.id}`, { method: "DELETE" });
-      toast.success(`${deleting.name} deleted`);
+      await api(`/api/settings/users/${deleting.id}`, { method: "DELETE" });
+      toast.success(`${deleting.name} removed`);
       setDeleting(null);
       await load();
     } catch (err) {
@@ -136,7 +136,7 @@ export default function UsersPanel() {
             <button className="text-sm font-medium text-gray-700 hover:underline" onClick={() => setToggling(u)} aria-label={u.isActive ? `Disable ${u.name}` : `Enable ${u.name}`}>
               {u.isActive ? "Disable" : "Enable"}
             </button>
-            <button className="text-sm font-medium text-red-600 hover:underline" onClick={() => setDeleting(u)} aria-label={`Delete ${u.name}`}>Delete</button>
+            <button className="text-sm font-medium text-red-600 hover:underline" onClick={() => setDeleting(u)} aria-label={`Delete ${u.name}`}>🗑️ Delete</button>
           </>
         )}
       </div>
@@ -285,7 +285,7 @@ export default function UsersPanel() {
         />
       )}
 
-      {deleting && <ConfirmDialog title="Delete user?" message={`Delete ${deleting.name}? They will lose all access immediately.`} busy={busy} onConfirm={remove} onCancel={() => setDeleting(null)} />}
+      {deleting && <ConfirmDialog title="Remove user?" message={`Remove ${deleting.name} from your team? They will lose all access immediately.`} confirmLabel="Remove" busy={busy} onConfirm={remove} onCancel={() => setDeleting(null)} />}
     </>
   );
 }

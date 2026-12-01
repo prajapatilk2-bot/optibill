@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async (req: NextRequest) => {
   await requireUser();
   const raw = req.nextUrl.searchParams.get("categoryId");
-  const where = raw ? { categoryId: parseId(raw) } : {};
+  const where = { deletedAt: null, category: { deletedAt: null }, ...(raw ? { categoryId: parseId(raw) } : {}) };
   const subs = await prisma.subCategory.findMany({
     where,
     orderBy: [{ categoryId: "asc" }, { name: "asc" }],
@@ -27,8 +27,8 @@ export const POST = handle(async (req: Request) => {
   const categoryId = parseId(String(body.categoryId ?? ""));
   const name = requiredStr(body.name, "Name");
   if (name.length > 60) throw new HttpError(400, "Name is too long");
-  if (!(await prisma.category.findUnique({ where: { id: categoryId } }))) throw new HttpError(404, "Category not found");
-  const dup = await prisma.subCategory.findFirst({ where: { categoryId, name: { equals: name, mode: "insensitive" } } });
+  if (!(await prisma.category.findFirst({ where: { id: categoryId, deletedAt: null } }))) throw new HttpError(404, "Category not found");
+  const dup = await prisma.subCategory.findFirst({ where: { categoryId, deletedAt: null, name: { equals: name, mode: "insensitive" } } });
   if (dup) throw new HttpError(409, "That sub-category already exists");
   const sub = await prisma.subCategory.create({ data: { name, categoryId }, select: { id: true, name: true, categoryId: true } });
   return ok(sub, 201);

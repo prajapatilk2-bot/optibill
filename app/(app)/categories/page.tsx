@@ -1,5 +1,8 @@
 "use client";
 
+import { categoryDeleteMessage, subCategoryDeleteMessage, type CategoryUsage } from "@/lib/categoryDeleteMessage";
+import { useUser } from "@/components/SessionContext";
+import { canEditRecords } from "@/lib/roles";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -10,6 +13,7 @@ import { useToast } from "@/components/Toast";
 type SubEdit = { category: Category; sub: SubCategory | null }; // sub = null -> adding
 
 export default function CategoriesPage() {
+  const canDelete = canEditRecords(useUser().role); // Super Admin and Manager (the server enforces it too)
   const toast = useToast();
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [search, setSearch] = useState("");
@@ -18,6 +22,7 @@ export default function CategoriesPage() {
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [subEdit, setSubEdit] = useState<SubEdit | null>(null);
   const [subDelete, setSubDelete] = useState<SubCategory | null>(null);
+  const [deleteMsg, setDeleteMsg] = useState(""); // the warning shown in the delete confirmation
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
@@ -78,12 +83,30 @@ export default function CategoriesPage() {
     }
   }
 
+  // Ask the server what the category / subcategory is used by, then confirm with the right warning
+  async function askDelete(c: Category) {
+    try {
+      setDeleteMsg(categoryDeleteMessage(await api<CategoryUsage>(`/api/categories/${c.id}/usage`)));
+      setDeleting(c);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+  async function askDeleteSub(sub: SubCategory) {
+    try {
+      setDeleteMsg(subCategoryDeleteMessage(await api<CategoryUsage>(`/api/subcategories/${sub.id}/usage`)));
+      setSubDelete(sub);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
   async function remove() {
     if (!deleting) return;
     setBusy(true);
     try {
       await api(`/api/categories/${deleting.id}`, { method: "DELETE" });
-      toast.success("Category deleted");
+      toast.success("Category deleted (past bills keep their history)");
       setDeleting(null);
       await load();
     } catch (err) {
@@ -204,9 +227,11 @@ export default function CategoriesPage() {
                     <button className="btn-icon" onClick={() => openForm(c)} aria-label={`Edit ${c.name}`}>
                       ✏️
                     </button>
-                    <button className="btn-icon" onClick={() => setDeleting(c)} aria-label={`Delete ${c.name}`}>
-                      🗑️
-                    </button>
+                    {canDelete && (
+                      <button className="btn-icon" onClick={() => askDelete(c)} aria-label={`Delete ${c.name}`}>
+                        🗑️
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -231,9 +256,11 @@ export default function CategoriesPage() {
                               >
                                 ✏️
                               </button>
-                              <button className="btn-icon h-10 w-10" aria-label={`Delete ${s.name}`} onClick={() => setSubDelete(s)}>
-                                🗑️
-                              </button>
+                              {canDelete && (
+                                <button className="btn-icon h-10 w-10" aria-label={`Delete ${s.name}`} onClick={() => askDeleteSub(s)}>
+                                  🗑️
+                                </button>
+                              )}
                             </span>
                           </li>
                         ))}
@@ -306,7 +333,7 @@ export default function CategoriesPage() {
       {deleting && (
         <ConfirmDialog
           title="Delete category?"
-          message={`"${deleting.name}" and its subcategories and stock entry (if any) will be removed. Past bills keep their names.`}
+          message={deleteMsg}
           busy={busy}
           onConfirm={remove}
           onCancel={() => setDeleting(null)}
@@ -316,7 +343,7 @@ export default function CategoriesPage() {
       {subDelete && (
         <ConfirmDialog
           title="Delete subcategory?"
-          message={`"${subDelete.name}" will be removed, along with its stock entry (if it has one). Past bills keep the name.`}
+          message={deleteMsg}
           busy={busy}
           onConfirm={removeSub}
           onCancel={() => setSubDelete(null)}

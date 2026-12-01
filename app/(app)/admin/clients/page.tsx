@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { planLabel } from "@/lib/subscriptionDates";
+import { hasExpiry } from "@/lib/subscriptionDates";
 import { DEPLOY_IN_PROGRESS, DEPLOY_STEP_LABEL, statusBadge, type ClientRow, type DeploymentStatus } from "@/lib/clientTypes";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -147,15 +147,18 @@ export default function ClientsPage() {
       ) : (
         <button className="text-red-600 hover:underline" onClick={() => setSuspending(c)}>Suspend</button>
       )}
-      <button
-        className="text-indigo-600 hover:underline"
-        onClick={() => {
-          setDateFor({ client: c, activate: false });
-          setDate(c.endDate);
-        }}
-      >
-        Edit Expiry
-      </button>
+      {/* plans are not used: only older clients that still have a real expiry date can be edited */}
+      {hasExpiry(c.endDate) && (
+        <button
+          className="text-indigo-600 hover:underline"
+          onClick={() => {
+            setDateFor({ client: c, activate: false });
+            setDate(c.endDate);
+          }}
+        >
+          Edit Expiry
+        </button>
+      )}
     </div>
   );
 
@@ -182,7 +185,7 @@ export default function ClientsPage() {
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{c.shopName}</p>
                       <p className="text-sm text-gray-600">{c.ownerName} · {c.ownerPhone}</p>
-                      <p className="text-xs text-gray-500">{planLabel(c.plan)} · expires {formatDate(c.endDate)}</p>
+                      {hasExpiry(c.endDate) && <p className="text-xs text-gray-500">expires {formatDate(c.endDate)}</p>}
                     </div>
                     <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${b.className}`}>{b.label}</span>
                   </div>
@@ -203,7 +206,6 @@ export default function ClientsPage() {
                   <th className="th">Shop Name</th>
                   <th className="th">Owner</th>
                   <th className="th">Phone</th>
-                  <th className="th">Plan</th>
                   <th className="th">Expiry</th>
                   <th className="th">Status</th>
                   <th className="th">Deployment</th>
@@ -218,8 +220,7 @@ export default function ClientsPage() {
                       <td className="td font-medium text-gray-900">{c.shopName}</td>
                       <td className="td">{c.ownerName}</td>
                       <td className="td">{c.ownerPhone}</td>
-                      <td className="td">{planLabel(c.plan)}</td>
-                      <td className="td whitespace-nowrap">{formatDate(c.endDate)}</td>
+                      <td className="td whitespace-nowrap">{hasExpiry(c.endDate) ? formatDate(c.endDate) : <span className="text-gray-400">—</span>}</td>
                       <td className="td"><span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${b.className}`}>{b.label}</span></td>
                       <td className="td">
                         <div className="space-y-1">

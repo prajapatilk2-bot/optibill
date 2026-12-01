@@ -3,7 +3,7 @@ import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { clientView, logClient, parseCustomDate, parsePhone, parsePrefill } from "@/lib/clients";
 import { optionalText, parseEmail } from "@/lib/users";
-import { PLANS, endFromDateStr, endToDateStr } from "@/lib/subscriptionDates";
+import { endFromDateStr, endToDateStr } from "@/lib/subscriptionDates";
 
 export const dynamic = "force-dynamic";
 
@@ -62,11 +62,6 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
     details.push("email");
   }
   if ("ownerPhone" in body) { data.ownerPhone = parsePhone(body.ownerPhone, "Owner phone"); details.push("phone"); }
-  if ("plan" in body) {
-    if (typeof body.plan !== "string" || !(PLANS as readonly string[]).includes(body.plan)) throw new HttpError(400, "Choose a valid plan");
-    data.plan = body.plan;
-    details.push("plan");
-  }
   if ("settings" in body) { data.settingsPrefill = parsePrefill(body.settings); details.push("store settings"); }
   if ("notes" in body) data.notes = optionalText(body.notes, 2000, "Notes"); // notes are not logged
   if (details.length > 0) logs.push({ action: "UPDATED", detail: `Changed ${details.join(", ")}` });

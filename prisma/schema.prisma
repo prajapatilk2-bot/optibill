@@ -111,6 +111,9 @@ model Category {
   id            Int            @id @default(autoincrement())
   name          String         @unique
   createdAt     DateTime       @default(now())
+  // Soft delete: set when the category is deleted. It disappears from forms and lists but past bills / stock keep their history;
+  // the name is renamed to "<name>#deleted-<id>" so the name can be used again.
+  deletedAt     DateTime?
   items         BillItem[]
   purchaseItems PurchaseItem[]
   subCategories SubCategory[]
@@ -124,6 +127,7 @@ model SubCategory {
   categoryId    Int
   category      Category       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   createdAt     DateTime       @default(now())
+  deletedAt     DateTime? // soft delete, like Category
   items         BillItem[]
   purchaseItems PurchaseItem[]
   stockItems    StockItem[]

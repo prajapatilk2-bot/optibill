@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { Category, StockItem } from "@/lib/types";
 import { ConfirmDialog, EmptyState, Spinner } from "@/components/ui";
+import { categoryDeleteMessage, subCategoryDeleteMessage, type CategoryUsage } from "@/lib/categoryDeleteMessage";
 import { useToast } from "@/components/Toast";
 
 type Sub = { id: number; name: string; categoryId: number; itemCount: number; hasStock: boolean };
@@ -30,6 +31,7 @@ export default function CategoriesPanel() {
   const [parentId, setParentId] = useState("");
   const [newSub, setNewSub] = useState("");
   const [deletingSub, setDeletingSub] = useState<Sub | null>(null);
+  const [deleteMsg, setDeleteMsg] = useState(""); // the warning shown in the delete confirmation
 
   const load = useCallback(async () => {
     try {
@@ -93,21 +95,23 @@ export default function CategoriesPanel() {
   const nameOf = (id: number) => categories.find((c) => c.id === id)?.name ?? "—";
   const orderedSubs = [...subs].sort((a, b) => nameOf(a.categoryId).localeCompare(nameOf(b.categoryId)) || a.name.localeCompare(b.name));
 
-  // ---- delete messages
-  const catMessage = (c: Category) => {
-    const kids = subsOf(c);
-    const hasLine = stock.some((s) => s.categoryId === c.id && !s.subCategoryId);
-    if (kids.length > 0) {
-      return `Warning: Deleting '${c.name}' will also delete its ${kids.length} subcategor${kids.length === 1 ? "y" : "ies"} (${kids.map((k) => k.name).join(", ")}) and may affect existing stock lines. This cannot be undone. Delete anyway?`;
+  // ---- delete: ask the server what the category / subcategory is used by, then confirm with the right warning
+  async function askCategory(c: Category) {
+    try {
+      setDeleteMsg(categoryDeleteMessage(await api<CategoryUsage>(`/api/categories/${c.id}/usage`)));
+      setDeletingCat(c);
+    } catch (e) {
+      toast.error((e as Error).message);
     }
-    return `Delete category '${c.name}'? This cannot be undone.${hasLine ? " Its stock line is removed too." : ""}`;
-  };
-  const subMessage = (s: Sub) => {
-    const line = stock.find((l) => l.subCategoryId === s.id);
-    return line
-      ? `Delete subcategory '${s.name}'? Its stock line (${line.currentStock} in stock) is removed too, and it will no longer appear in forms. Past bills keep the name.`
-      : `Delete subcategory '${s.name}'? Existing stock lines using it will be unaffected but it will no longer appear in forms.`;
-  };
+  }
+  async function askSub(sub: Sub) {
+    try {
+      setDeleteMsg(subCategoryDeleteMessage(await api<CategoryUsage>(`/api/subcategories/${sub.id}/usage`)));
+      setDeletingSub(sub);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
 
   return (
     <div>
@@ -151,7 +155,7 @@ export default function CategoriesPanel() {
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={() => setRenaming({ id: c.id, name: c.name })} aria-label={`Edit ${c.name}`}>✏️ Edit</button>
-                        <button type="button" className="btn-secondary min-h-0 h-9 border-red-300 px-3 text-sm text-red-600 hover:bg-red-50" onClick={() => setDeletingCat(c)} aria-label={`Delete ${c.name}`}>🗑️ Delete</button>
+                        <button type="button" className="btn-secondary min-h-0 h-9 border-red-300 px-3 text-sm text-red-600 hover:bg-red-50" onClick={() => askCategory(c)} aria-label={`Delete ${c.name}`}>🗑️ Delete</button>
                       </div>
                     </>
                   )}
@@ -209,7 +213,7 @@ export default function CategoriesPanel() {
                   <span className="truncate font-medium text-gray-900">{s.name}</span>
                   <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600" title="Category">{nameOf(s.categoryId)}</span>
                 </div>
-                <button type="button" className="btn-secondary min-h-0 h-9 shrink-0 border-red-300 px-3 text-sm text-red-600 hover:bg-red-50" onClick={() => setDeletingSub(s)} aria-label={`Delete ${s.name}`}>🗑️ Delete</button>
+                <button type="button" className="btn-secondary min-h-0 h-9 shrink-0 border-red-300 px-3 text-sm text-red-600 hover:bg-red-50" onClick={() => askSub(s)} aria-label={`Delete ${s.name}`}>🗑️ Delete</button>
               </li>
             ))}
           </ul>
@@ -219,7 +223,7 @@ export default function CategoriesPanel() {
       {deletingCat && (
         <ConfirmDialog
           title="Delete category?"
-          message={catMessage(deletingCat)}
+          message={deleteMsg}
           busy={busy}
           onConfirm={() => run(() => api(`/api/categories/${deletingCat.id}`, { method: "DELETE" }), `Deleted ${deletingCat.name}`, () => setDeletingCat(null))}
           onCancel={() => setDeletingCat(null)}
@@ -228,7 +232,7 @@ export default function CategoriesPanel() {
       {deletingSub && (
         <ConfirmDialog
           title="Delete subcategory?"
-          message={subMessage(deletingSub)}
+          message={deleteMsg}
           busy={busy}
           onConfirm={() => run(() => api(`/api/subcategories/${deletingSub.id}`, { method: "DELETE" }), `Deleted ${deletingSub.name}`, () => setDeletingSub(null))}
           onCancel={() => setDeletingSub(null)}

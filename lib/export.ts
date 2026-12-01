@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { activeStock } from "@/lib/categoryDelete";
 import { toCsv } from "@/lib/csv";
 import { toDateStr } from "@/lib/dates";
 import { gstBreakdown } from "@/lib/gst";
@@ -55,6 +56,7 @@ export async function customersCsv(): Promise<string> {
 // prices are typed on each bill), so the Price column is left empty for you to fill in.
 export async function productsCsv(): Promise<string> {
   const lines = await prisma.stockItem.findMany({
+    where: activeStock,
     orderBy: [{ category: { name: "asc" } }, { productName: "asc" }],
     select: { productName: true, currentStock: true, lowStockAlert: true, category: { select: { name: true } }, subCategory: { select: { name: true } } },
   });

@@ -1,5 +1,6 @@
 import type { Category, SubCategory } from "@prisma/client";
 import { HttpError, round2, str } from "@/lib/http";
+import { cleanName } from "@/lib/categoryDelete";
 import { amountFromPercent, lineDiscountAmount, percentFromAmount } from "@/lib/discount";
 import type { GstSlab } from "@/lib/gst";
 
@@ -8,7 +9,7 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
   const rawItems = Array.isArray(raw) ? raw : [];
   if (rawItems.length === 0) throw new HttpError(400, "Add at least one item");
   if (rawItems.length > 100) throw new HttpError(400, "Too many items");
-  const catName = new Map(categories.map((c) => [c.id, c.name]));
+  const catName = new Map(categories.map((c) => [c.id, cleanName(c.name)])); // a deleted category keeps its real name on old bills
   const subById = new Map(subCategories.map((sc) => [sc.id, sc]));
 
   return rawItems.map((item, i) => {
@@ -54,7 +55,7 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
       categoryId: categoryName ? categoryId : null,
       categoryName,
       subCategoryId: sub ? sub.id : null,
-      subCategoryName: sub ? sub.name : null,
+      subCategoryName: sub ? cleanName(sub.name) : null,
       stockItemId,
       description,
       price: round2(price),

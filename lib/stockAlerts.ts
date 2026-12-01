@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { activeStock } from "@/lib/categoryDelete";
 import { sendWhatsAppDetailed } from "@/lib/whatsappServer";
 import type { StockChange } from "@/lib/billStock";
 
@@ -10,7 +11,7 @@ export type AlertLevel = "OUT" | "LOW";
 /** Stock lines at or below their alert level (alert level above 0), emptiest first. Used by the dashboard and the alerts API. */
 export async function lowStockItems() {
   const lines = await prisma.stockItem.findMany({
-    where: { lowStockAlert: { gt: 0 } },
+    where: { lowStockAlert: { gt: 0 }, ...activeStock },
     include: { category: { select: { name: true } }, subCategory: { select: { name: true } } },
   });
   return lines

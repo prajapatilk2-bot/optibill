@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
+import { softDeleteCategory } from "@/lib/categoryDelete";
 
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   await requireUser();
@@ -8,7 +9,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const name = requiredStr((await readJson(req)).name, "Name");
   const dup = await prisma.category.findFirst({ where: { name: { equals: name, mode: "insensitive" }, NOT: { id } } });
   if (dup) throw new HttpError(409, "Category already exists");
-  const existing = await prisma.category.findUnique({ where: { id } });
+  const existing = await prisma.category.findFirst({ where: { id, deletedAt: null } });
   if (!existing) throw new HttpError(404, "Category not found");
   const category = await prisma.category.update({ where: { id }, data: { name } });
   // Keep the denormalised name on past bill lines in sync for linked rows only.
@@ -16,12 +17,11 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   return ok(category);
 });
 
+// Soft delete (Super Admin / Manager): the category and its sub-categories disappear from forms and lists; past bills, purchases
+// and stock lines keep their history. (Also reachable as DELETE /api/stock/categories/[id].)
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser();
+  await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
-  const existing = await prisma.category.findUnique({ where: { id } });
-  if (!existing) throw new HttpError(404, "Category not found");
-  // Its sub-categories and stock lines go with it; past bill lines keep their name snapshots (FK set to null).
-  await prisma.category.delete({ where: { id } });
+  if (!(await softDeleteCategory(id))) throw new HttpError(404, "Category not found");
   return ok({ ok: true });
 });

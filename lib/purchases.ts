@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { cleanName } from "@/lib/categoryDelete";
 import { HttpError, isDateStr, requiredStr, str } from "@/lib/http";
 import { dayStart } from "@/lib/dates";
 import { optionalText } from "@/lib/users";
@@ -76,7 +77,7 @@ export async function parsePurchaseBody(body: Record<string, unknown>) {
     return {
       productName,
       categoryId: cat?.id ?? null,
-      categoryName: cat?.name ?? null,
+      categoryName: cat ? cleanName(cat.name) : null,
       subCategoryId: sub?.id ?? null,
       qty,
       unit,

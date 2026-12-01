@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { planLabel } from "@/lib/subscriptionDates";
+import { hasExpiry } from "@/lib/subscriptionDates";
 import { statusBadge, type ClientLogRow, type ClientRow } from "@/lib/clientTypes";
 import { ConfirmDialog, EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -82,7 +82,8 @@ export default function ClientDetailPage() {
 
   const badge = statusBadge(c);
   const suspended = c.status === "SUSPENDED";
-  const ended = c.daysLeft === 0;
+  const timed = hasExpiry(c.endDate); // plans are not used: only older clients still have a real expiry date
+  const ended = timed && c.daysLeft === 0;
   const prefill = c.settingsPrefill ?? {};
   const envBlock = `LICENSE_KEY=${c.licenseKey}\nLICENSE_SERVER_URL=${typeof window !== "undefined" ? window.location.origin : ""}`;
 
@@ -98,7 +99,7 @@ export default function ClientDetailPage() {
           <div>
             <span className={`rounded-full px-3 py-1 text-sm font-semibold ${badge.className}`}>{badge.label}</span>
             <p className="mt-2 text-sm text-gray-700">
-              {suspended ? "Suspended — locked out." : ended ? <>Ended on <b>{formatDate(c.endDate)}</b>.</> : <>Ends on <b>{formatDate(c.endDate)}</b> · <b>{c.daysLeft}</b> day{c.daysLeft === 1 ? "" : "s"} left</>}
+              {suspended ? "Suspended — locked out." : !timed ? "Full access." : ended ? <>Ended on <b>{formatDate(c.endDate)}</b>.</> : <>Ends on <b>{formatDate(c.endDate)}</b> · <b>{c.daysLeft}</b> day{c.daysLeft === 1 ? "" : "s"} left</>}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -111,10 +112,11 @@ export default function ClientDetailPage() {
                 Suspend Now
               </button>
             )}
-            <button className="btn-secondary" disabled={!!busy} onClick={remind}>{busy === "remind" ? "Sending…" : "📩 Send Renewal Reminder"}</button>
+            {timed && <button className="btn-secondary" disabled={!!busy} onClick={remind}>{busy === "remind" ? "Sending…" : "📩 Send Renewal Reminder"}</button>}
           </div>
         </div>
 
+        {timed && (
         <form
           className="mt-4 flex flex-wrap items-end gap-2 border-t border-gray-100 pt-4"
           onSubmit={(e) => {
@@ -129,7 +131,8 @@ export default function ClientDetailPage() {
           </div>
           <button type="submit" className="btn-primary" disabled={!!busy}>{busy === "extend" ? "Saving…" : "Extend Subscription"}</button>
         </form>
-        {suspended && <p className="mt-2 text-xs text-gray-500">Extending doesn&apos;t lift a suspension — press Activate too.</p>}
+        )}
+        {timed && suspended && <p className="mt-2 text-xs text-gray-500">Extending doesn&apos;t lift a suspension — press Activate too.</p>}
       </section>
 
       {/* Info */}
@@ -137,9 +140,8 @@ export default function ClientDetailPage() {
         <Info label="Owner" value={c.ownerName} />
         <Info label="Phone" value={<a href={`tel:${c.ownerPhone}`} className="text-indigo-600">{c.ownerPhone}</a>} />
         <Info label="Email" value={<a href={`mailto:${c.ownerEmail}`} className="text-indigo-600">{c.ownerEmail}</a>} />
-        <Info label="Plan" value={planLabel(c.plan)} />
         <Info label="Deployment" value={c.deploymentUrl ? <a href={c.deploymentUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">{c.deploymentUrl}</a> : <span className="text-gray-500">Not deployed yet</span>} />
-        <Info label="Subscription started" value={formatDate(c.subscriptionStart)} />
+        <Info label="Created" value={formatDate(c.createdAt)} />
         <div className="sm:col-span-2">
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Environment variables for their deployment</p>
           <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all rounded bg-gray-100 p-2 text-xs">{envBlock}</pre>

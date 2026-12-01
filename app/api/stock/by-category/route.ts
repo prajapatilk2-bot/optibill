@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { handle, ok, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
+import { activeStock } from "@/lib/categoryDelete";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +25,8 @@ export const GET = handle(async (req: NextRequest) => {
 
   const select = { id: true, productName: true, currentStock: true, sellingPrice: true } as const;
   let rows =
-    subCategoryId !== null ? await prisma.stockItem.findMany({ where: { subCategoryId, ...(categoryId !== null ? { categoryId } : {}) }, select, orderBy: { productName: "asc" } }) : [];
-  if (rows.length === 0 && categoryId !== null) rows = await prisma.stockItem.findMany({ where: { categoryId, subCategoryId: null }, select, orderBy: { productName: "asc" } });
+    subCategoryId !== null ? await prisma.stockItem.findMany({ where: { subCategoryId, ...(categoryId !== null ? { categoryId } : {}), ...activeStock }, select, orderBy: { productName: "asc" } }) : [];
+  if (rows.length === 0 && categoryId !== null) rows = await prisma.stockItem.findMany({ where: { categoryId, subCategoryId: null, ...activeStock }, select, orderBy: { productName: "asc" } });
 
   return ok(
     rows.map((r) => ({

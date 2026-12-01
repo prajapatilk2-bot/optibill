@@ -39,6 +39,11 @@ export const DURATIONS = [
 ] as const;
 export type Duration = (typeof DURATIONS)[number]["value"];
 
+/** Plans are not used: a new client gets this far-off end date, i.e. it never expires (full access). Older clients keep their real dates. */
+export const NO_EXPIRY_DATE = "2099-12-31";
+/** true when a client's end date (YYYY-MM-DD) is a real expiry, false for the "never expires" placeholder */
+export const hasExpiry = (endDate: string) => endDate < "2090-01-01";
+
 export const PLANS = ["BASIC", "STANDARD", "PREMIUM"] as const;
 export const PLAN_LABELS: Record<(typeof PLANS)[number], string> = { BASIC: "Basic", STANDARD: "Standard", PREMIUM: "Premium" };
 export const planLabel = (p: string) => PLAN_LABELS[p as (typeof PLANS)[number]] ?? p;
