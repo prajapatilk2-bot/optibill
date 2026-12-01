@@ -12,7 +12,7 @@ const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** What the Settings page needs. The API key itself is NEVER returned — only whether one is saved. */
 async function view() {
   const s = await getWhatsappSettings();
-  const shop = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { shopName: true, phone: true, whatsappSessionId: true } });
+  const shop = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { shopName: true, phone: true, whatsappSessionId: true, lowStockAlerts: true, ownerPhone: true } });
   return {
     serverUrl: s.config.serverUrl,
     hasApiKey: !!s.config.apiKey,
@@ -24,6 +24,8 @@ async function view() {
     configured: isConfigured(s.config),
     fromEnv: s.fromEnv,
     shopPhone: shop?.phone ?? null,
+    lowStockAlerts: shop?.lowStockAlerts ?? true,
+    alertPhone: shop?.ownerPhone || shop?.phone || null, // where low-stock alerts are sent
   };
 }
 

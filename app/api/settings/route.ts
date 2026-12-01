@@ -27,7 +27,8 @@ function parseUpiQr(v: unknown, label: string) {
   return parseImageDataUrl(v, label, MAX_UPI_QR_CHARS);
 }
 
-const GST_KEYS = ["gstEnabled", "gstSlabs", "defaultGstRate"];
+// Keys a Manager may change besides the Tax / GST ones: the low-stock WhatsApp alert switch (Managers run WhatsApp too)
+const GST_KEYS = ["gstEnabled", "gstSlabs", "defaultGstRate", "lowStockAlerts"];
 
 /** Validates the GST slabs: 1–40 char name, rate above 0 up to 100, no repeated rate (items store the rate). */
 function parseSlabs(raw: unknown): GstSlab[] {
@@ -47,12 +48,12 @@ function parseSlabs(raw: unknown): GstSlab[] {
 }
 
 // Partial update: send only the fields you want to change.
-// Super Admin: everything. Manager: only the Tax / GST fields.
+// Super Admin: everything. Manager: only the Tax / GST fields and the low-stock alert switch.
 export const PUT = handle(async (req: Request) => {
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const body = await readJson(req);
   if (!isSuperAdmin(user.role) && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
-    throw new HttpError(403, "Managers can only change the Tax / GST settings");
+    throw new HttpError(403, "Managers can only change the Tax / GST settings and the low-stock alerts");
   }
   const data: Record<string, unknown> = {};
 
@@ -89,6 +90,8 @@ export const PUT = handle(async (req: Request) => {
     data.deliveryMinOrder = body.deliveryMinOrder === null || body.deliveryMinOrder === "" ? null : num(body.deliveryMinOrder, "Minimum order amount");
   }
   if ("deliveryNote" in body) data.deliveryNote = optionalText(body.deliveryNote, 1000, "Delivery note");
+
+  if ("lowStockAlerts" in body) data.lowStockAlerts = body.lowStockAlerts === true; // WhatsApp the owner when stock reaches its alert level
 
   // GST (prices are GST-inclusive: the tax is taken out of the price)
   if ("gstEnabled" in body) data.gstEnabled = body.gstEnabled === true;

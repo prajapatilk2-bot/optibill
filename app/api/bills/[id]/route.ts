@@ -8,7 +8,8 @@ import { billInclude } from "@/lib/bills";
 import { getShop } from "@/lib/shop";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
-import { moveBillStock } from "@/lib/billStock";
+import { moveBillStock, type StockChange } from "@/lib/billStock";
+import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { parseDueDate, parseNewBillPayments, paymentColumns } from "@/lib/billPayments";
 import { costsFor, stripCost } from "@/lib/profit";
 import { isSuperAdmin } from "@/lib/roles";
@@ -81,13 +82,14 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const rx = isQuotation ? null : parseBillPrescription(body.prescription);
   if (rx && !custInput.linkedCustomer && !custInput.typedName) throw new HttpError(400, "Enter the customer's name to save a prescription");
 
+  let stockChanges: StockChange[] = [];
   const bill = await prisma.$transaction(async (tx) => {
     const { customer, customerName, customerMobile } = await resolveBillCustomer(tx, custInput, user);
 
     // Stock: put the old items back, then take the new ones out
     if (!isQuotation) {
       await moveBillStock(tx, existing.items, "restore");
-      await moveBillStock(tx, items, "deduct");
+      stockChanges = await moveBillStock(tx, items, "deduct");
     }
 
     await tx.billItem.deleteMany({ where: { billId: id } });
@@ -122,6 +124,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
     }
     return tx.bill.findUniqueOrThrow({ where: { id }, include: billInclude });
   });
+  waitUntil(checkMultipleLowStockAlerts(stockChanges));
   return ok(stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)));
 });
 

@@ -93,6 +93,7 @@ model ShopSettings {
   whatsappSessionId      String? // this shop's id on that server
   whatsappAutoSend       Boolean   @default(false) // message the customer when a bill is created
   whatsappAutoSendStatus Boolean   @default(false) // message the customer when the order status changes
+  lowStockAlerts         Boolean   @default(true) // WhatsApp the owner when a stock line falls to its alert level
   deliveryEnabled        Boolean   @default(false)
   deliveryPerKm          Float     @default(0)
   deliveryMinOrder       Float?

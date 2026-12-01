@@ -16,6 +16,8 @@ type Settings = {
   configured: boolean;
   fromEnv: { serverUrl: boolean; apiKey: boolean };
   shopPhone: string | null;
+  lowStockAlerts: boolean;
+  alertPhone: string | null;
 };
 type Status = {
   connected: boolean;
@@ -53,6 +55,8 @@ export default function WhatsAppPanel() {
   const [sessionId, setSessionId] = useState("");
   const [autoSend, setAutoSend] = useState(false);
   const [autoSendStatus, setAutoSendStatus] = useState(false);
+  const [lowStock, setLowStock] = useState(true);
+  const [savingAlerts, setSavingAlerts] = useState(false);
   const [saving, setSaving] = useState<"" | "server" | "auto">("");
   const [busy, setBusy] = useState<"" | "start" | "disconnect" | "test">("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -64,6 +68,7 @@ export default function WhatsAppPanel() {
     setSessionId(s.sessionIdSaved ? s.sessionId : `${s.suggestedSessionId}-${randomSuffix()}`);
     setAutoSend(s.autoSend);
     setAutoSendStatus(s.autoSendStatus);
+    setLowStock(s.lowStockAlerts);
   }, []);
 
   useEffect(() => {
@@ -125,6 +130,21 @@ export default function WhatsAppPanel() {
       toast.error((err as Error).message);
     } finally {
       setSaving("");
+    }
+  }
+
+  /** The low-stock switch saves straight away (PUT /api/settings) */
+  async function toggleLowStock(on: boolean) {
+    setLowStock(on);
+    setSavingAlerts(true);
+    try {
+      await api("/api/settings", { method: "PUT", json: { lowStockAlerts: on } });
+      toast.success(on ? "Low stock alerts are on" : "Low stock alerts are off");
+    } catch (err) {
+      setLowStock(!on);
+      toast.error((err as Error).message);
+    } finally {
+      setSavingAlerts(false);
     }
   }
 
@@ -264,6 +284,20 @@ export default function WhatsAppPanel() {
           <button type="submit" className="btn-primary" disabled={saving === "auto"}>{saving === "auto" ? "Saving…" : "Save"}</button>
         </div>
       </form>
+
+      {/* Low stock alerts */}
+      <div className="card space-y-2 p-4 sm:p-5" aria-label="Low stock alerts">
+        <Switch
+          checked={lowStock}
+          onChange={toggleLowStock}
+          title="Low Stock WhatsApp Alerts"
+          hint="Get WhatsApp message when product stock falls to alert level"
+        />
+        <p className="text-xs text-gray-500">
+          Set each product&apos;s <b>Low Stock Alert Level</b> in Stock (0 = no alerts for it). The message goes to {settings.alertPhone ? <b>{settings.alertPhone}</b> : "the owner's phone (add your shop phone in Settings → Shop)"}, once when stock reaches the level and once when it runs out.
+          {savingAlerts ? " Saving…" : ""}
+        </p>
+      </div>
 
       {/* 3 — test */}
       <div className="card space-y-3 p-4 sm:p-5">

@@ -3,6 +3,8 @@ import { handle, ok, readJson, parseId, str, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { STOCK_REASONS } from "@/lib/stock";
 import { stockInclude } from "@/lib/stockApi";
+import { waitUntil } from "@vercel/functions";
+import { checkLowStockAlert } from "@/lib/stockAlerts";
 
 export const dynamic = "force-dynamic";
 
@@ -24,12 +26,15 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
   const body = await readJson(req);
-  if (!(await prisma.stockItem.findUnique({ where: { id } }))) throw new HttpError(404, "Stock line not found");
+  const current = await prisma.stockItem.findUnique({ where: { id } });
+  if (!current) throw new HttpError(404, "Stock line not found");
+  const previousStock = current.currentStock;
 
   if (body.delta !== undefined) {
     const delta = Number(body.delta);
     if (!Number.isInteger(delta) || Math.abs(delta) > MAX_STOCK) throw new HttpError(400, "Invalid change");
     await prisma.$executeRaw`UPDATE "StockItem" SET "currentStock" = LEAST(${MAX_STOCK}, GREATEST(0, "currentStock" + ${delta})) WHERE "id" = ${id}`;
+    waitUntil(checkLowStockAlert(id, previousStock)); // WhatsApp the owner if the line just reached its alert level
     return ok(await prisma.stockItem.findUniqueOrThrow({ where: { id }, include: stockInclude }));
   }
 
@@ -45,5 +50,6 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
     });
     return tx.stockItem.update({ where: { id }, data: { currentStock: quantity }, include: stockInclude });
   });
+  waitUntil(checkLowStockAlert(id, previousStock));
   return ok(updated);
 });

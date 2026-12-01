@@ -15,7 +15,7 @@ interface Dashboard {
   today: { sales: number; bills: number };
   month: { sales: number; bills: number; expenses: number | null };
   outstanding: { amount: number; bills: number };
-  lowStock: { id: number; name: string; group: string; currentStock: number; lowStockAlert: number }[];
+  lowStock: { id: number; name: string; group: string; quantity: number; minimumStock: number; unit: string; status: "OUT" | "LOW" }[];
   paymentBreakdown: ModeStat[];
   recentBills: Bill[];
 }
@@ -67,30 +67,34 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {d.lowStock.length > 0 && (
-        <section className="card mb-4 border-orange-200 p-4">
-          <h2 className="mb-3 font-semibold text-gray-800">📉 Low Stock</h2>
-          <ul className="divide-y divide-gray-100">
-            {d.lowStock.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-2 py-2">
-                <span className="min-w-0">
-                  <span className="block truncate font-medium text-gray-800">{c.name}</span>
-                  <span className="block truncate text-xs text-gray-500">{c.group}</span>
-                </span>
-                <span className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-gray-900">{c.currentStock} left</span>
-                  {c.currentStock <= 0 ? (
-                    <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">OUT OF STOCK</span>
-                  ) : (
-                    <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-800">LOW</span>
-                  )}
+      {/* Stock alerts: always shown (green when healthy) */}
+      {d.lowStock.length === 0 ? (
+        <section className="card mb-4 border-green-200 bg-green-50 p-4" aria-label="Stock alerts">
+          <p className="font-semibold text-green-800">✓ All stock levels are healthy</p>
+        </section>
+      ) : (
+        <section className="card mb-4 overflow-hidden border-orange-300 p-0" aria-label="Stock alerts">
+          <h2 className={`px-4 py-2.5 font-semibold ${d.lowStock.some((c) => c.status === "OUT") ? "bg-red-50 text-red-800" : "bg-orange-50 text-orange-800"}`}>
+            ⚠️ Low Stock Alert ({d.lowStock.length} item{d.lowStock.length === 1 ? "" : "s"})
+          </h2>
+          <ul className="divide-y divide-gray-100 px-4">
+            {d.lowStock.slice(0, 5).map((c) => (
+              <li key={c.id} className="flex items-center gap-2 py-2 text-sm">
+                <span aria-hidden="true">{c.status === "OUT" ? "🔴" : "🟡"}</span>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${c.status === "OUT" ? "bg-red-100 text-red-800" : "bg-orange-100 text-orange-800"}`}>{c.status === "OUT" ? "Out of Stock" : "Low Stock"}</span>
+                <span className="min-w-0 flex-1 truncate font-medium text-gray-800">{c.name}</span>
+                <span className="shrink-0 text-gray-600">
+                  {c.quantity} {c.unit} left{c.status === "LOW" ? ` (alert at ${c.minimumStock})` : ""}
                 </span>
               </li>
             ))}
           </ul>
-          {canManageStock(user.role) && (
-            <Link href="/stock" className="mt-2 inline-block text-sm font-medium text-indigo-600 hover:underline">Manage stock →</Link>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            {d.lowStock.length > 5 ? (
+              canManageStock(user.role) ? <Link href="/stock?filter=low" className="text-sm font-medium text-indigo-600 hover:underline">+{d.lowStock.length - 5} more</Link> : <span className="text-sm text-gray-500">+{d.lowStock.length - 5} more</span>
+            ) : <span />}
+            {canManageStock(user.role) && <Link href="/stock?filter=low" className="btn-secondary">View All Stock</Link>}
+          </div>
         </section>
       )}
 

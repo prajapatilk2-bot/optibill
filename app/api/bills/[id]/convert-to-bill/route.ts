@@ -4,6 +4,7 @@ import { handle, ok, parseId, HttpError } from "@/lib/http";
 import { requireUser, scopeFilter } from "@/lib/session";
 import { nextBillNo } from "@/lib/bills";
 import { moveBillStock } from "@/lib/billStock";
+import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { costsFor } from "@/lib/profit";
 import { expireQuotations } from "@/lib/quotations";
 import { quotationState } from "@/lib/quotationDates";
@@ -59,11 +60,12 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
         },
       },
     });
-    await moveBillStock(tx, q.items, "deduct");
+    const stockChanges = await moveBillStock(tx, q.items, "deduct");
     await tx.bill.update({ where: { id }, data: { convertedToBillId: bill.id, quotationStatus: "CONVERTED" } });
-    return bill;
+    return { bill, stockChanges };
   });
 
-  waitUntil(notifyNewBill(created.id, appBaseUrl(req)));
-  return ok({ id: created.id, billNo: created.billNo }, 201);
+  waitUntil(notifyNewBill(created.bill.id, appBaseUrl(req)));
+  waitUntil(checkMultipleLowStockAlerts(created.stockChanges));
+  return ok({ id: created.bill.id, billNo: created.bill.billNo }, 201);
 });

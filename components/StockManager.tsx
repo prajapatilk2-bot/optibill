@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { STOCK_REASONS, stockState } from "@/lib/stock";
 import { formatDateTime } from "@/lib/format";
@@ -72,6 +73,9 @@ type Actions = ReturnType<typeof useStockActions>;
 
 const label = (s: StockItem) => s.productName;
 
+/** Stock count colour: red = out, orange = at or below the alert level, green = healthy */
+const STOCK_TEXT: Record<ReturnType<typeof stockState>, string> = { off: "", ok: "text-green-700", low: "text-orange-600", out: "text-red-600" };
+
 function Stepper({ item, a }: { item: StockItem; a: Actions }) {
   return (
     <div className="flex items-center gap-1">
@@ -79,7 +83,7 @@ function Stepper({ item, a }: { item: StockItem; a: Actions }) {
         −
       </button>
       <input
-        className="input h-10 min-h-0 w-[4.5rem] px-1 text-center font-semibold"
+        className={`input h-10 min-h-0 w-[4.5rem] px-1 text-center font-bold ${STOCK_TEXT[stockState(item)]}`}
         type="number"
         inputMode="numeric"
         min="0"
@@ -155,7 +159,7 @@ function Row({
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <Stepper item={item} a={a} />
           <label className="flex items-center gap-2 text-sm text-gray-600">
-            Alert ≤ <AlertInput item={item} a={a} />
+            Alert level <AlertInput item={item} a={a} />
           </label>
         </div>
         <div className="mt-2 flex justify-end gap-2">
@@ -190,6 +194,9 @@ export default function StockManager() {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<StockItem | null>(null);
   const [busy, setBusy] = useState(false);
+  const params = useSearchParams();
+  const router = useRouter();
+  const onlyLow = params.get("filter") === "low"; // /stock?filter=low shows only low / out-of-stock lines
 
   const load = useCallback(async () => {
     try {
@@ -224,6 +231,7 @@ export default function StockManager() {
 
   if (items === null) return <Spinner />;
 
+  const shown = onlyLow ? items.filter((s) => ["low", "out"].includes(stockState(s))) : items;
   const low = items.filter((s) => stockState(s) === "low").length;
   const out = items.filter((s) => stockState(s) === "out").length;
 
@@ -253,14 +261,25 @@ export default function StockManager() {
         <button type="button" className="btn-primary" onClick={() => setAdding(true)}>+ Add Stock</button>
       </div>
 
+      {items.length > 0 && (
+        <div className="mb-3 inline-flex gap-1 rounded-lg bg-gray-200 p-1" role="tablist" aria-label="Stock filter">
+          {([["", "All"], ["low", `Low / Out (${low + out})`]] as const).map(([v, label]) => (
+            <button key={v || "all"} role="tab" aria-selected={onlyLow === (v === "low")} onClick={() => router.replace(v ? `/stock?filter=${v}` : "/stock")} className={`min-h-[36px] rounded-md px-3 text-sm font-medium ${onlyLow === (v === "low") ? "bg-white text-indigo-700 shadow" : "text-gray-600"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {items.length === 0 ? (
         <div className="card">
           <EmptyState icon="📦" title="No stock tracked yet" hint="Add stock for a category (e.g. Frame) or a subcategory (e.g. Frame › Rimless)." action={<button className="btn-primary" onClick={() => setAdding(true)}>+ Add Stock</button>} />
         </div>
       ) : (
         <>
+          {shown.length === 0 && <div className="card mb-3"><EmptyState icon="✅" title="All stock levels are healthy" hint="Nothing is low or out of stock." /></div>}
           <ul className="space-y-2 md:hidden">
-            {items.map((s) => (
+            {shown.map((s) => (
               <Row key={s.id} variant="card" item={s} onChange={replace} onAdjust={setAdjusting} onRemove={setRemoving} />
             ))}
           </ul>
@@ -272,13 +291,13 @@ export default function StockManager() {
                   <th className="th">SubCategory</th>
                   <th className="th">Product Name</th>
                   <th className="th">Stock Count</th>
-                  <th className="th">Low Alert</th>
+                  <th className="th" title="WhatsApp alert when stock reaches this level. 0 = no alerts for this product.">Low Stock Alert Level</th>
                   <th className="th">Status</th>
                   <th className="th" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {items.map((s) => (
+                {shown.map((s) => (
                   <Row key={s.id} variant="row" item={s} onChange={replace} onAdjust={setAdjusting} onRemove={setRemoving} />
                 ))}
               </tbody>
@@ -390,10 +409,11 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
             <input id="st-count" className="input" type="number" inputMode="numeric" min="0" step="1" value={count} onChange={(e) => setCount(e.target.value)} />
           </div>
           <div>
-            <label className="label" htmlFor="st-alert">Low Alert (≤)</label>
+            <label className="label" htmlFor="st-alert">Low Stock Alert Level</label>
             <input id="st-alert" className="input" type="number" inputMode="numeric" min="0" step="1" value={alert} onChange={(e) => setAlert(e.target.value)} />
           </div>
         </div>
+        <p className="-mt-1 text-xs text-gray-500">Send WhatsApp alert when stock reaches the alert level. Set 0 to disable alerts for this product.</p>
         <div>
           <label className="label" htmlFor="st-cost">Cost Price <span className="font-normal text-gray-500">(per unit, without GST — optional)</span></label>
           <input id="st-cost" className="input" type="number" inputMode="decimal" min="0" step="any" placeholder="0" value={cost} onChange={(e) => setCost(e.target.value)} />

@@ -10,6 +10,7 @@ import { costsFor } from "@/lib/profit";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
 import { moveBillStock } from "@/lib/billStock";
+import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { summarizePayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
 import { isScoped, requireUser, scopeFilter } from "@/lib/session";
@@ -143,12 +144,13 @@ export const POST = handle(async (req: Request) => {
         }
 
         // Stock: deduct what was sold from the tracked stock lines (never below 0)
-        if (!isQuotation) await moveBillStock(tx, items, "deduct");
+        const stockChanges = isQuotation ? [] : await moveBillStock(tx, items, "deduct");
 
-        return { bill, customerCreated, prescriptionId };
+        return { bill, customerCreated, prescriptionId, stockChanges };
       });
       // Auto-send WhatsApp (if switched on) AFTER the response, so a slow / offline WhatsApp server never delays billing.
       if (!isQuotation) waitUntil(notifyNewBill(result.bill.id, appBaseUrl(req)));
+      waitUntil(checkMultipleLowStockAlerts(result.stockChanges)); // WhatsApp the owner if a line reached its alert level
       return ok({ ...result.bill, customerCreated: result.customerCreated, prescriptionId: result.prescriptionId }, 201);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;
