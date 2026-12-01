@@ -21,6 +21,12 @@ export const GET = handle(async (req: NextRequest) => {
     orderBy: { createdAt: "desc" },
     take: limit ? Math.min(limit, 100) : 500,
   });
+  // ?withStats=true adds billCount / totalSpent (real bills only), used by the CSV export
+  if (req.nextUrl.searchParams.get("withStats") === "true" && customers.length > 0) {
+    const sums = await prisma.bill.groupBy({ by: ["customerId"], where: { type: "BILL", customerId: { in: customers.map((c) => c.id) } }, _count: { _all: true }, _sum: { total: true } });
+    const byId = new Map(sums.map((s) => [s.customerId, s]));
+    return ok(customers.map((c) => ({ ...c, billCount: byId.get(c.id)?._count._all ?? 0, totalSpent: Math.round((byId.get(c.id)?._sum.total ?? 0) * 100) / 100 })));
+  }
   return ok(customers);
 });
 

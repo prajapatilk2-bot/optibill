@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { api, qs } from "@/lib/api";
-import { toCsv } from "@/lib/csv";
+import ExportCsvButton from "@/components/ExportCsvButton";
+import { DAILY_COLUMNS, dailyRows, downloadCsv } from "@/lib/csvExport";
 import { formatDate, formatMoney, todayStr } from "@/lib/format";
 import type { Bill } from "@/lib/types";
 import BillList from "@/components/BillList";
@@ -18,6 +19,8 @@ interface Daily {
   cardTotal: number;
   otherTotal: number;
   creditGiven: number;
+  dueCollected: number;
+  receivedTotal: number;
   totalExpenses: number;
   netCash: number;
   totalProfit: number | null; // Super Admin only
@@ -56,32 +59,11 @@ export default function DailySalesPage() {
       ]
     : [];
 
-  function exportCsv() {
-    if (!d) return;
-    const summary = [
-      { Item: "Total Bills", Value: d.totalBills }, { Item: "Revenue", Value: d.totalRevenue }, { Item: "Cash (received)", Value: d.cashTotal }, { Item: "UPI (received)", Value: d.upiTotal },
-      { Item: "Card (received)", Value: d.cardTotal }, { Item: "Other (received)", Value: d.otherTotal }, { Item: "Credit", Value: d.creditGiven }, { Item: "Expenses", Value: d.totalExpenses }, { Item: "Net Cash", Value: d.netCash },
-      ...(d.totalProfit !== null ? [{ Item: "Profit", Value: d.totalProfit }] : []),
-    ];
-    const csv = toCsv(summary, ["Item", "Value"]) + "\r\n" + toCsv(
-      d.bills.map((b) => ({ "Bill No": b.billNo, Customer: b.customerName ?? "Walk-in", Total: b.total, Paid: b.amountPaid, Due: b.amountDue, Status: b.paymentStatus })),
-      ["Bill No", "Customer", "Total", "Paid", "Due", "Status"]
-    ).replace("﻿", "");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `daily-sales-${d.date}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  }
-
   return (
     <>
       <PageHeader title="Daily Sales Summary">
         <button className="btn-secondary no-print" onClick={() => window.print()} disabled={!d}>🖨️ Print</button>
-        <button className="btn-secondary no-print" onClick={exportCsv} disabled={!d}>⬇️ Export CSV</button>
+        <ExportCsvButton disabled={!d} onExport={() => { if (d) downloadCsv("daily-sales", dailyRows(d), [...DAILY_COLUMNS]); }} />
       </PageHeader>
 
       <div className="card no-print mb-4 inline-block p-3">

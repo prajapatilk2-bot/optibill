@@ -6,6 +6,8 @@ import { api, qs } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { Customer } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
+import ExportCsvButton from "@/components/ExportCsvButton";
+import { CUSTOMER_COLUMNS, customerRows, downloadCsv } from "@/lib/csvExport";
 import { customerDeleteMessage, customerDeleteUrl } from "@/lib/customerDelete";
 import { ConfirmDialog, EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -73,6 +75,13 @@ export default function CustomersPage() {
   return (
     <>
       <PageHeader title="Customers">
+        <ExportCsvButton
+          onExport={async () => {
+            // the same search as the list, plus each customer's bill count and total spent
+            const rows = await api<Customer[]>(`/api/customers${qs({ search, withStats: "true" })}`);
+            downloadCsv("customers", customerRows(rows), [...CUSTOMER_COLUMNS]);
+          }}
+        />
         <button className="btn-primary" onClick={() => setAdding(true)}>
           + Add Customer
         </button>

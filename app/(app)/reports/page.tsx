@@ -8,6 +8,10 @@ import { PAYMENT_MODES, type Bill } from "@/lib/types";
 import BillList from "@/components/BillList";
 import GstSummary from "@/components/GstSummary";
 import PaymentBreakdown, { type ModeStat } from "@/components/PaymentBreakdown";
+import ExportCsvButton from "@/components/ExportCsvButton";
+import { PROFIT_COLUMNS, downloadCsv, profitRows } from "@/lib/csvExport";
+import { useUser } from "@/components/SessionContext";
+import { isSuperAdmin } from "@/lib/roles";
 import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 
@@ -27,6 +31,18 @@ export default function ReportsPage() {
   const [bills, setBills] = useState<Bill[] | null>(null);
   const [search, setSearch] = useState("");
   const [mode, setMode] = useState("");
+  const canExportProfit = isSuperAdmin(useUser().role);
+
+  // Profit by product over the selected dates (every real bill in the range, with its items and their cost prices)
+  async function exportProfit() {
+    const all: Bill[] = [];
+    for (let pg = 1; pg <= 40; pg++) {
+      const r = await api<{ bills: Bill[]; totalPages: number }>(`/api/bills${qs({ from, to, type: "BILL", include: "items", page: String(pg), limit: "500" })}`);
+      all.push(...r.bills);
+      if (pg >= r.totalPages) break;
+    }
+    downloadCsv("profit", profitRows(all), [...PROFIT_COLUMNS]);
+  }
 
   // Summary numbers depend only on the date range
   useEffect(() => {
@@ -58,7 +74,10 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Reports" />
+      <PageHeader title="Reports">
+        {/* Cost prices are for the owner only, so the profit export is too */}
+        {canExportProfit && <ExportCsvButton title="Profit by product for the selected dates" onExport={exportProfit} />}
+      </PageHeader>
 
       <div className="card no-print mb-4 grid grid-cols-2 gap-3 p-3 sm:max-w-md">
         <div>

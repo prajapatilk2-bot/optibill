@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { api, qs } from "@/lib/api";
 import { eyeSummary, formatDate } from "@/lib/format";
 import type { Prescription } from "@/lib/types";
+import ExportCsvButton from "@/components/ExportCsvButton";
+import { PRESCRIPTION_COLUMNS, downloadCsv, prescriptionRows } from "@/lib/csvExport";
 import { ConfirmDialog, EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
@@ -84,7 +86,10 @@ export default function PrescriptionsPage() {
 
   return (
     <>
-      <PageHeader title="Prescriptions">{newBtn}</PageHeader>
+      <PageHeader title="Prescriptions">
+        <ExportCsvButton disabled={!list || list.length === 0} onExport={() => downloadCsv("prescriptions", prescriptionRows(list ?? []), [...PRESCRIPTION_COLUMNS])} />
+        {newBtn}
+      </PageHeader>
       <div className="mb-4">
         <SearchInput value={search} onChange={setSearch} placeholder="Search by customer name or mobile" />
       </div>

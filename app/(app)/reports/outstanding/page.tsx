@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, qs } from "@/lib/api";
-import { toCsv } from "@/lib/csv";
+import ExportCsvButton from "@/components/ExportCsvButton";
+import { OUTSTANDING_COLUMNS, downloadCsv, outstandingRows } from "@/lib/csvExport";
 import { formatDate, formatMoney } from "@/lib/format";
 import { whatsappNumber } from "@/lib/whatsapp";
 import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
@@ -66,26 +67,10 @@ export default function OutstandingPage() {
     return `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
   }
 
-  function exportCsv() {
-    if (!data) return;
-    const rows = data.bills.map((r) => ({
-      Customer: r.customerName ?? "", Phone: r.customerPhone ?? "", "Bill No": r.billNo, Date: r.date.slice(0, 10), "Bill Amount": r.totalAmount, Paid: r.paidAmount, Outstanding: r.dueAmount, "Days Overdue": r.daysOverdue,
-    }));
-    const csv = toCsv(rows, ["Customer", "Phone", "Bill No", "Date", "Bill Amount", "Paid", "Outstanding", "Days Overdue"]);
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `outstanding-dues-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  }
-
   return (
     <>
       <PageHeader title="Outstanding Dues">
-        <button className="btn-secondary" onClick={exportCsv} disabled={!data || data.bills.length === 0}>⬇️ Export CSV</button>
+        <ExportCsvButton disabled={!data || data.bills.length === 0} onExport={() => downloadCsv("outstanding-dues", outstandingRows(data?.bills ?? []), [...OUTSTANDING_COLUMNS])} />
       </PageHeader>
 
       <div className="card mb-4 grid gap-3 p-3 sm:grid-cols-2 lg:grid-cols-4">

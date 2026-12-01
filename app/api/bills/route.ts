@@ -6,7 +6,8 @@ import { buildBillWhere, nextBillNo } from "@/lib/bills";
 import { expireQuotations } from "@/lib/quotations";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
 import { parseDueDate, parseNewBillPayments, paymentColumns } from "@/lib/billPayments";
-import { costsFor } from "@/lib/profit";
+import { costsFor, stripCost } from "@/lib/profit";
+import { isSuperAdmin } from "@/lib/roles";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
 import { moveBillStock } from "@/lib/billStock";
@@ -30,6 +31,7 @@ export const GET = handle(async (req: NextRequest) => {
   const sp = req.nextUrl.searchParams;
   const limit = Math.min(500, Math.max(1, Math.floor(Number(sp.get("limit"))) || 20));
   const wantedType = sp.get("type")?.toUpperCase();
+  const withItems = sp.get("include") === "items";
   if (wantedType === "QUOTATION" || wantedType === "ALL") await expireQuotations(); // statuses are right before they are shown
 
   const where = buildBillWhere(req, user);
@@ -43,12 +45,14 @@ export const GET = handle(async (req: NextRequest) => {
   const page = Math.min(totalPages, Math.max(1, Math.floor(Number(sp.get("page"))) || 1));
   const rows = await prisma.bill.findMany({
     where,
-    include: { subStore: { select: { name: true } }, customer: customerDeletedSelect },
+    include: { subStore: { select: { name: true } }, customer: customerDeletedSelect, ...(withItems ? { items: { orderBy: { id: "asc" } } } : {}) },
     orderBy: { date: "desc" },
     take: limit,
     skip: (page - 1) * limit,
   });
-  return ok({ bills: rows.map(maskDeletedCustomer), total, page, totalPages, counts: { all: quotes + real, bills: real, quotations: quotes } });
+  // ?include=items adds each bill's lines (used by the CSV exports); cost prices stay Super Admin only
+  const showCost = isSuperAdmin(user.role);
+  return ok({ bills: rows.map((r) => stripCost(maskDeletedCustomer(r) as typeof r & { items?: { costPrice?: number }[] }, showCost)), total, page, totalPages, counts: { all: quotes + real, bills: real, quotations: quotes } });
 });
 
 export const POST = handle(async (req: Request) => {

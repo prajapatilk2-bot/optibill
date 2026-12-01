@@ -25,6 +25,8 @@ export interface StockItem {
   costPrice?: number; // per unit, without GST (Super Admin / Manager only)
   category?: { name: string };
   subCategory?: { name: string } | null;
+  createdAt?: string;
+  adjustments?: { createdAt: string }[]; // newest manual stock correction
 }
 
 export const GENDERS = ["Male", "Female", "Other"] as const;

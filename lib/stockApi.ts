@@ -6,6 +6,7 @@ const MAX_STOCK = 1_000_000;
 export const stockInclude = {
   category: { select: { name: true } },
   subCategory: { select: { name: true } },
+  adjustments: { select: { createdAt: true }, orderBy: { createdAt: "desc" as const }, take: 1 }, // the latest manual correction ("Last Updated")
 };
 
 /** Cost price per unit (without GST): 0 or more, 2 decimals. Empty = not given. */

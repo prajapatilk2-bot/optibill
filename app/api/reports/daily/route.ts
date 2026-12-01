@@ -31,8 +31,9 @@ export const GET = handle(async (req: NextRequest) => {
       orderBy: { date: "desc" },
       include: { subStore: { select: { name: true } }, customer: { select: { deletedAt: true } }, items: { select: { total: true, quantity: true, costPrice: true, gstRate: true } } },
     }),
-    prisma.$queryRaw<{ mode: string; total: number }[]>(Prisma.sql`
-      SELECT p->>'mode' AS mode, SUM((p->>'amount')::double precision) AS total
+    prisma.$queryRaw<{ mode: string; total: number; older: number }[]>(Prisma.sql`
+      SELECT p->>'mode' AS mode, SUM((p->>'amount')::double precision) AS total,
+             SUM(CASE WHEN b."date" < ${start} THEN (p->>'amount')::double precision ELSE 0 END) AS older
       FROM "Bill" b, jsonb_array_elements(b."payments") AS p
       WHERE COALESCE((p->>'paidAt')::timestamptz, b."date") >= ${start} AND COALESCE((p->>'paidAt')::timestamptz, b."date") < ${end}
       GROUP BY 1`),
@@ -44,6 +45,8 @@ export const GET = handle(async (req: NextRequest) => {
   const upiTotal = mode("UPI");
   const cardTotal = mode("Card");
   const otherTotal = mode("Other");
+  // money received today on bills made on an earlier day = dues collected
+  const dueCollected = round2(received.reduce((s, r) => s + Number(r.older ?? 0), 0));
   const receivedTotal = round2(cashTotal + upiTotal + cardTotal + otherTotal);
 
   let totalProfit: number | null = null;
@@ -67,6 +70,8 @@ export const GET = handle(async (req: NextRequest) => {
     cardTotal,
     otherTotal,
     creditGiven: round2(bills.reduce((s, b) => s + b.dueAmount, 0)),
+    dueCollected,
+    receivedTotal,
     totalExpenses: expenses.total,
     netCash: round2(receivedTotal - expenses.total),
     totalProfit,

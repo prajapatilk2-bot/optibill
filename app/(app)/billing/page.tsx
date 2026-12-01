@@ -6,6 +6,8 @@ import { api, qs } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { PAYMENT_MODES, type Bill } from "@/lib/types";
 import BillList from "@/components/BillList";
+import ExportCsvButton from "@/components/ExportCsvButton";
+import { BILL_COLUMNS, billRows, downloadCsv } from "@/lib/csvExport";
 import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 
@@ -105,9 +107,21 @@ export default function BillingListPage() {
   const first = result && result.total > 0 ? (result.page - 1) * LIMIT + 1 : 0;
   const last = result ? Math.min(result.total, result.page * LIMIT) : 0;
 
+  // Every bill that matches the current search, filters and tab (all pages, with their items), not just the 20 on screen.
+  async function exportBills() {
+    const all: Bill[] = [];
+    for (let pg = 1; pg <= 40; pg++) {
+      const r = await api<Result>(`/api/bills${qs({ search, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, type: applied.type, paymentMode: applied.mode, include: "items", page: String(pg), limit: "500" })}`);
+      all.push(...r.bills);
+      if (pg >= r.totalPages) break;
+    }
+    downloadCsv("bills", billRows(all), [...BILL_COLUMNS]);
+  }
+
   return (
     <>
       <PageHeader title="Billing">
+        <ExportCsvButton disabled={!result || result.total === 0} onExport={exportBills} />
         <Link href="/billing/new-quotation" className="btn-secondary">+ New Quotation</Link>
         <Link href="/billing/new" className="btn-primary">+ New Bill</Link>
       </PageHeader>

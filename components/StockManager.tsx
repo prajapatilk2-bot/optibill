@@ -1,5 +1,7 @@
 "use client";
 
+import ExportCsvButton from "@/components/ExportCsvButton";
+import { STOCK_COLUMNS, downloadCsv, stockRows } from "@/lib/csvExport";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CategorySelect from "@/components/CategorySelect";
@@ -259,7 +261,10 @@ export default function StockManager() {
           Stock is optional. Add a line for a category, or for one of its subcategories. Saving a bill deducts what was sold from the
           matching line (never below 0); out-of-stock items can still be billed.
         </p>
-        <button type="button" className="btn-primary" onClick={() => setAdding(true)}>+ Add Stock</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportCsvButton disabled={shown.length === 0} onExport={() => downloadCsv("stock", stockRows(shown), [...STOCK_COLUMNS])} />
+          <button type="button" className="btn-primary" onClick={() => setAdding(true)}>+ Add Stock</button>
+        </div>
       </div>
 
       {items.length > 0 && (
