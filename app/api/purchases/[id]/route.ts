@@ -1,0 +1,32 @@
+import { prisma } from "@/lib/db";
+import { handle, ok, readJson, HttpError } from "@/lib/http";
+import { requireUser } from "@/lib/session";
+import { movePurchaseStock, parsePurchaseBody } from "@/lib/purchases";
+
+export const dynamic = "force-dynamic";
+
+const include = { items: { orderBy: { createdAt: "asc" as const } }, supplier: true };
+
+export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
+  await requireUser("SUPER_ADMIN", "MANAGER");
+  const purchase = await prisma.purchase.findUnique({ where: { id: params.id }, include });
+  if (!purchase) throw new HttpError(404, "Purchase not found");
+  return ok(purchase);
+});
+
+// Edit a purchase (Super Admin / Manager): items and totals are replaced. If the old version had added stock, that is taken
+// back first, and the new version adds its own (when RECEIVED).
+export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
+  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const existing = await prisma.purchase.findUnique({ where: { id: params.id }, include: { items: true } });
+  if (!existing) throw new HttpError(404, "Purchase not found");
+  const { header, items } = await parsePurchaseBody(await readJson(req));
+  const result = await prisma.$transaction(async (tx) => {
+    if (existing.status === "RECEIVED") await movePurchaseStock(tx, existing.items, "remove", user);
+    await tx.purchaseItem.deleteMany({ where: { purchaseId: existing.id } });
+    const purchase = await tx.purchase.update({ where: { id: existing.id }, data: { ...header, items: { create: items } }, include });
+    const stock = header.status === "RECEIVED" ? await movePurchaseStock(tx, purchase.items, "add", user) : null;
+    return { purchase, stock };
+  });
+  return ok({ ...result.purchase, stock: result.stock });
+});

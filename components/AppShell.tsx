@@ -22,6 +22,8 @@ const NAV: NavItem[] = [
   { href: "/prescriptions", label: "Prescriptions", icon: "👁️" },
   { href: "/categories", label: "Categories", icon: "🏷️" },
   { href: "/stock", label: "Stock", icon: "📦", allow: canManageStock },
+  { href: "/suppliers", label: "Suppliers", icon: "🚚", allow: canSeeFinance },
+  { href: "/purchases", label: "Purchases", icon: "🛒", allow: canSeeFinance },
   { href: "/expenses", label: "Expenses", icon: "💸", allow: canSeeFinance },
   { href: "/reports", label: "Reports", icon: "📈", allow: canSeeFinance },
   { href: "/settings", label: "Settings", icon: "⚙️", allow: canSeeFinance },

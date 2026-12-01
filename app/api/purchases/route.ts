@@ -1,0 +1,41 @@
+import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import { handle, ok, readJson, isDateStr, HttpError } from "@/lib/http";
+import { dayEndExclusive, dayStart } from "@/lib/dates";
+import { requireUser } from "@/lib/session";
+import { movePurchaseStock, parsePurchaseBody } from "@/lib/purchases";
+
+export const dynamic = "force-dynamic";
+
+// ?supplierId= &from= &to= (YYYY-MM-DD, by invoice date)
+export const GET = handle(async (req: NextRequest) => {
+  await requireUser("SUPER_ADMIN", "MANAGER");
+  const sp = req.nextUrl.searchParams;
+  const where: Prisma.PurchaseWhereInput = {};
+  const supplierId = sp.get("supplierId");
+  if (supplierId) where.supplierId = supplierId;
+  const from = sp.get("from");
+  const to = sp.get("to");
+  if ((from && !isDateStr(from)) || (to && !isDateStr(to))) throw new HttpError(400, "Invalid date range");
+  if (from || to) where.invoiceDate = { ...(from ? { gte: dayStart(from) } : {}), ...(to ? { lt: dayEndExclusive(to) } : {}) };
+  const purchases = await prisma.purchase.findMany({
+    where,
+    orderBy: [{ invoiceDate: "desc" }, { createdAt: "desc" }],
+    take: 1000,
+    include: { supplier: { select: { id: true, name: true } }, _count: { select: { items: true } } },
+  });
+  return ok(purchases.map(({ _count, ...p }) => ({ ...p, itemCount: _count.items })));
+});
+
+// Save a purchase. A RECEIVED purchase also adds its quantities to the tracked stock (see movePurchaseStock).
+export const POST = handle(async (req: Request) => {
+  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const { header, items } = await parsePurchaseBody(await readJson(req));
+  const result = await prisma.$transaction(async (tx) => {
+    const purchase = await tx.purchase.create({ data: { ...header, items: { create: items } }, include: { items: true, supplier: true } });
+    const stock = header.status === "RECEIVED" ? await movePurchaseStock(tx, purchase.items, "add", user) : null;
+    return { purchase, stock };
+  });
+  return ok({ ...result.purchase, stock: result.stock }, 201);
+});

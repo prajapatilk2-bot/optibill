@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/format";
 import { monthEndStr, monthStartStr } from "@/lib/dates";
 import { PAYMENT_MODES, type Bill } from "@/lib/types";
 import BillList from "@/components/BillList";
+import GstSummary from "@/components/GstSummary";
 import PaymentBreakdown, { type ModeStat } from "@/components/PaymentBreakdown";
 import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -172,6 +173,8 @@ export default function ReportsPage() {
           <BillList bills={bills} />
         )}
       </section>
+
+      <GstSummary />
     </>
   );
 }

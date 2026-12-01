@@ -75,6 +75,12 @@ npm run dev              # http://localhost:3000
 - **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
   Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
   branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
+- **Suppliers & purchases** (Super Admin / Manager): *Suppliers* (name, GSTIN, contact, bank details; deactivate instead of delete) and
+  *Purchases* (supplier invoice with items, cost price **without** GST, GST % from your billing slabs; GST amount and totals are
+  calculated). A purchase marked **Received** (the default) adds its quantities to the tracked Stock — only for items with a category
+  that has a Stock line and a counting unit (pcs / pairs / boxes / sets); editing a purchase takes the old quantities back first.
+  Purchases have a printable PDF receipt. **Reports → GST Summary** shows Output GST (collected on bills) − Input GST (paid on
+  purchases) = net GST payable, with a per-rate table, for any date range (default: this month).
 - **Subscriptions (vendor use)**: every deployment has a subscription (`TRIAL` → `ACTIVE` / `EXPIRED` / `SUSPENDED`). When it is
   suspended or over, every page and API call is locked and users see a full-page "Your subscription has expired" with a
   *WhatsApp to Renew* button (`VENDOR_WHATSAPP`); within 7 days of the end a yellow banner warns (dismissible for the login).

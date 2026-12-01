@@ -101,23 +101,25 @@ model ShopSettings {
 }
 
 model Category {
-  id            Int           @id @default(autoincrement())
-  name          String        @unique
-  createdAt     DateTime      @default(now())
+  id            Int            @id @default(autoincrement())
+  name          String         @unique
+  createdAt     DateTime       @default(now())
   items         BillItem[]
+  purchaseItems PurchaseItem[]
   subCategories SubCategory[]
   stockItems    StockItem[]
 }
 
 // e.g. Frame -> Rimless, Half Rim, Full Rim. Internal only: never printed on customer-facing bills.
 model SubCategory {
-  id         Int         @id @default(autoincrement())
-  name       String
-  categoryId Int
-  category   Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  createdAt  DateTime    @default(now())
-  items      BillItem[]
-  stockItems StockItem[]
+  id            Int            @id @default(autoincrement())
+  name          String
+  categoryId    Int
+  category      Category       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt     DateTime       @default(now())
+  items         BillItem[]
+  purchaseItems PurchaseItem[]
+  stockItems    StockItem[]
 
   @@unique([categoryId, name])
   @@index([categoryId])
@@ -318,4 +320,64 @@ model ClientLog {
   createdAt DateTime @default(now())
 
   @@index([clientId, createdAt])
+}
+
+// ---- Suppliers and purchases (what the shop buys, with the GST it pays = input tax credit)
+model Supplier {
+  id          String     @id @default(cuid())
+  name        String
+  phone       String?
+  email       String?
+  gstin       String? // Supplier's GST number
+  address     String?
+  city        String?
+  state       String?
+  bankName    String?
+  bankAccount String?
+  bankIFSC    String?
+  notes       String?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  purchases   Purchase[]
+}
+
+model Purchase {
+  id          String         @id @default(cuid())
+  invoiceNo   String? // Supplier's invoice number
+  invoiceDate DateTime       @default(now())
+  supplierId  String
+  supplier    Supplier       @relation(fields: [supplierId], references: [id])
+  items       PurchaseItem[]
+  subtotal    Float          @default(0) // before GST
+  totalGst    Float          @default(0)
+  totalAmount Float          @default(0)
+  notes       String?
+  status      String         @default("RECEIVED") // RECEIVED | PARTIAL | PENDING (stock is added only for RECEIVED)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([supplierId])
+  @@index([invoiceDate])
+}
+
+model PurchaseItem {
+  id            String       @id @default(cuid())
+  purchaseId    String
+  purchase      Purchase     @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productName   String
+  categoryId    Int?
+  category      Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  categoryName  String? // snapshot, like bill items
+  subCategoryId Int?
+  subCategory   SubCategory? @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  qty           Float
+  unit          String?      @default("pcs")
+  costPrice     Float // per unit, without GST
+  gstRate       Float        @default(0)
+  gstAmount     Float        @default(0)
+  totalAmount   Float // costPrice * qty + gstAmount
+  createdAt     DateTime     @default(now())
+
+  @@index([purchaseId])
 }
