@@ -1,7 +1,8 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-const prisma = new PrismaClient();
+// The seed talks to the database directly (DIRECT_URL, a postgres:// address); DATABASE_URL may be a prisma+postgres:// one.
+const prisma = new PrismaClient(process.env.DIRECT_URL ? { datasourceUrl: process.env.DIRECT_URL } : undefined);
 
 const DEFAULT_CATEGORIES = ["Lens", "Frame", "Sunglasses", "Contact Lens", "Accessories", "Other"];
 

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { planLabel } from "@/lib/subscriptionDates";
-import { statusBadge, type ClientRow } from "@/lib/clientTypes";
+import { DEPLOY_IN_PROGRESS, DEPLOY_STEP_LABEL, statusBadge, type ClientRow, type DeploymentStatus } from "@/lib/clientTypes";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 
@@ -16,6 +16,10 @@ export default function ClientsPage() {
   const [dateFor, setDateFor] = useState<{ client: ClientRow; activate: boolean } | null>(null);
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
+  const [deployAsk, setDeployAsk] = useState<ClientRow | null>(null); // "Deploy?" confirmation
+  const [tearAsk, setTearAsk] = useState<ClientRow | null>(null); // teardown: the client's name must be typed
+  const [typed, setTyped] = useState("");
+  const [login, setLogin] = useState<{ shop: string; username: string; password: string } | null>(null); // first login, shown once
 
   const load = useCallback(async () => {
     try {
@@ -43,6 +47,88 @@ export default function ClientsPage() {
       setBusy(false);
     }
   }
+
+  // While any deployment is running, check its status every 5 seconds (each check also looks at the Vercel build)
+  const running = clients?.filter((c) => c.deploymentStatus && DEPLOY_IN_PROGRESS.includes(c.deploymentStatus)).map((c) => c.id).join(",") ?? "";
+  useEffect(() => {
+    if (!running) return;
+    let stopped = false;
+    const tick = async () => {
+      for (const id of running.split(",")) {
+        try {
+          const st = await api<{ deploymentStatus: DeploymentStatus; deploymentUrl: string; deployedAt: string | null; deploymentError: string | null }>(`/api/admin/clients/${id}/deploy/status`);
+          if (stopped) return;
+          setClients((list) => list && list.map((c) => (c.id === id ? { ...c, ...st } : c)));
+          if (st.deploymentStatus === "LIVE") toast.success("Deployment is live");
+          if (st.deploymentStatus === "FAILED") toast.error(st.deploymentError || "Deployment failed");
+        } catch {
+          /* keep polling; a failed check is retried */
+        }
+      }
+    };
+    const t = setInterval(tick, 5000);
+    return () => {
+      stopped = true;
+      clearInterval(t);
+    };
+  }, [running, toast]);
+
+  async function deploy(c: ClientRow) {
+    setBusy(true);
+    try {
+      const r = await api<{ adminLogin: { username: string; password: string } }>(`/api/admin/clients/${c.id}/deploy`, { method: "POST" });
+      setLogin({ shop: c.shopName, ...r.adminLogin });
+      setDeployAsk(null);
+      setClients((list) => list && list.map((x) => (x.id === c.id ? { ...x, deploymentStatus: "CREATING_DB", deploymentError: null } : x)));
+    } catch (e) {
+      toast.error((e as Error).message);
+      setDeployAsk(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function teardown(c: ClientRow) {
+    setBusy(true);
+    try {
+      await api(`/api/admin/clients/${c.id}/deploy`, { method: "DELETE" });
+      toast.success(`${c.shopName}: database and project deleted`);
+      setTearAsk(null);
+      setTyped("");
+      await load();
+    } catch (e) {
+      toast.error((e as Error).message);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const Spin = () => <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-amber-600 border-t-transparent" aria-hidden />;
+  const deployBadge = (c: ClientRow) => {
+    const st = c.deploymentStatus ?? "NOT_DEPLOYED";
+    if (DEPLOY_IN_PROGRESS.includes(st)) return <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800" title={DEPLOY_STEP_LABEL[st]}><Spin />Deploying…</span>;
+    if (st === "LIVE") return <span className="whitespace-nowrap rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800">Live</span>;
+    if (st === "FAILED") return <span className="whitespace-nowrap rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800" title={c.deploymentError ?? undefined}>Failed</span>;
+    return <span className="whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700">Not deployed</span>;
+  };
+  const deployActions = (c: ClientRow) => {
+    const st = c.deploymentStatus ?? "NOT_DEPLOYED";
+    if (DEPLOY_IN_PROGRESS.includes(st)) return <span className="text-xs text-gray-500">{DEPLOY_STEP_LABEL[st]}</span>;
+    if (st === "LIVE")
+      return (
+        <div className="flex items-center gap-x-3 whitespace-nowrap text-sm font-medium">
+          <a href={c.deploymentUrl} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline">🔗 Open</a>
+          <button className="text-red-600 hover:underline" onClick={() => { setTearAsk(c); setTyped(""); }}>🗑 Teardown</button>
+        </div>
+      );
+    return (
+      <div className="text-sm font-medium">
+        <button className="whitespace-nowrap text-indigo-600 hover:underline" onClick={() => setDeployAsk(c)}>🚀 Deploy</button>
+        {st === "FAILED" && c.deploymentError && <p className="mt-0.5 max-w-xs whitespace-normal text-xs font-normal text-red-600">{c.deploymentError}</p>}
+      </div>
+    );
+  };
 
   // Activate: straight away, unless the subscription has ended (then a new expiry date is needed first)
   function activate(c: ClientRow) {
@@ -100,6 +186,10 @@ export default function ClientsPage() {
                     <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${b.className}`}>{b.label}</span>
                   </div>
                   <div className="mt-3">{actions(c)}</div>
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
+                    {deployBadge(c)}
+                    {deployActions(c)}
+                  </div>
                 </li>
               );
             })}
@@ -115,6 +205,7 @@ export default function ClientsPage() {
                   <th className="th">Plan</th>
                   <th className="th">Expiry</th>
                   <th className="th">Status</th>
+                  <th className="th">Deployment</th>
                   <th className="th text-right">Actions</th>
                 </tr>
               </thead>
@@ -129,6 +220,12 @@ export default function ClientsPage() {
                       <td className="td">{planLabel(c.plan)}</td>
                       <td className="td whitespace-nowrap">{formatDate(c.endDate)}</td>
                       <td className="td"><span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${b.className}`}>{b.label}</span></td>
+                      <td className="td">
+                        <div className="space-y-1">
+                          {deployBadge(c)}
+                          {deployActions(c)}
+                        </div>
+                      </td>
                       <td className="td">{actions(c)}</td>
                     </tr>
                   );
@@ -137,6 +234,45 @@ export default function ClientsPage() {
             </table>
           </div>
         </>
+      )}
+
+      {deployAsk && (
+        <ConfirmDialog
+          title="Deploy this client?"
+          message={`This creates a new database and a new Vercel project for ${deployAsk.shopName} (its own web address). It takes a few minutes. You will see their first login once, so be ready to copy it.`}
+          confirmLabel="Deploy"
+          busy={busy}
+          onConfirm={() => deploy(deployAsk)}
+          onCancel={() => setDeployAsk(null)}
+        />
+      )}
+
+      {login && (
+        <Modal title={`${login.shop}: first login`} onClose={() => setLogin(null)}>
+          <p className="mb-3 text-sm text-gray-600">Deployment has started. This is the owner&apos;s first login. <b>It is shown only once</b> and is not stored, so copy it now. (They can change it in Settings → Users, or use &quot;Forgot password&quot; with the email on file.)</p>
+          <div className="space-y-1 rounded-lg bg-gray-50 p-3 font-mono text-sm">
+            <p>Username: <b>{login.username}</b></p>
+            <p>Password: <b>{login.password}</b></p>
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <button className="btn-secondary" onClick={() => navigator.clipboard?.writeText(`Username: ${login.username}\nPassword: ${login.password}`).then(() => toast.success("Copied"))}>Copy</button>
+            <button className="btn-primary" onClick={() => setLogin(null)}>Done</button>
+          </div>
+        </Modal>
+      )}
+
+      {tearAsk && (
+        <Modal title="Teardown deployment?" onClose={() => setTearAsk(null)}>
+          <p className="text-sm text-gray-700">
+            This permanently deletes <b>{tearAsk.shopName}</b>&apos;s database (<b>all their bills, customers and prescriptions</b>) and their Vercel project. It cannot be undone.
+          </p>
+          <label className="label mt-3" htmlFor="tear-name">Type <b>{tearAsk.shopName}</b> to confirm</label>
+          <input id="tear-name" className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoFocus />
+          <div className="mt-4 flex justify-end gap-2">
+            <button className="btn-secondary" onClick={() => setTearAsk(null)} disabled={busy}>Cancel</button>
+            <button className="btn-danger" disabled={busy || typed !== tearAsk.shopName} onClick={() => teardown(tearAsk)}>{busy ? "Deleting…" : "Teardown"}</button>
+          </div>
+        </Modal>
       )}
 
       {suspending && (

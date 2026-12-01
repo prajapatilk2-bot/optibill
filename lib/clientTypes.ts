@@ -19,7 +19,19 @@ export interface ClientRow {
   notes: string | null;
   settingsPrefill?: Record<string, string> | null;
   createdAt: string;
+  deploymentStatus?: DeploymentStatus;
+  deployedAt?: string | null;
+  deploymentError?: string | null;
 }
+
+export type DeploymentStatus = "NOT_DEPLOYED" | "CREATING_DB" | "CREATING_PROJECT" | "DEPLOYING" | "LIVE" | "FAILED";
+export const DEPLOY_IN_PROGRESS: DeploymentStatus[] = ["CREATING_DB", "CREATING_PROJECT", "DEPLOYING"];
+/** Text under the badge while a deployment runs */
+export const DEPLOY_STEP_LABEL: Partial<Record<DeploymentStatus, string>> = {
+  CREATING_DB: "Creating database…",
+  CREATING_PROJECT: "Creating project…",
+  DEPLOYING: "Building…",
+};
 
 export interface ClientLogRow {
   id: number;

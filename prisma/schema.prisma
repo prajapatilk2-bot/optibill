@@ -322,23 +322,41 @@ model Expense {
 
 // ---- Vendor side: every shop that has been deployed (used on the master admin's own deployment)
 model Client {
-  id                String      @id @default(cuid())
-  shopName          String
-  ownerName         String
-  ownerEmail        String
-  ownerPhone        String
-  deploymentUrl     String
-  licenseKey        String      @unique
-  plan              String      @default("BASIC") // BASIC | STANDARD | PREMIUM (labels for now)
-  subscriptionStart DateTime    @default(now())
-  subscriptionEnd   DateTime // first moment the subscription is over
-  status            String      @default("ACTIVE") // TRIAL | ACTIVE | SUSPENDED | EXPIRED
-  notes             String?
+  id                  String           @id @default(cuid())
+  shopName            String
+  ownerName           String
+  ownerEmail          String
+  ownerPhone          String
+  deploymentUrl       String
+  licenseKey          String           @unique
+  plan                String           @default("BASIC") // BASIC | STANDARD | PREMIUM (labels for now)
+  subscriptionStart   DateTime         @default(now())
+  subscriptionEnd     DateTime // first moment the subscription is over
+  status              String           @default("ACTIVE") // TRIAL | ACTIVE | SUSPENDED | EXPIRED
+  notes               String?
   // Store details to pre-fill in the client's Settings the first time that deployment checks in
-  settingsPrefill   Json?
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
-  logs              ClientLog[]
+  settingsPrefill     Json?
+  // ---- Automated deployment (Settings of /admin/clients): a Prisma Postgres database + a Vercel project per client.
+  // The live address goes into `deploymentUrl` (above) when the deployment is ready.
+  deploymentStatus    DeploymentStatus @default(NOT_DEPLOYED)
+  dbProjectId         String? // Prisma Postgres project (deleted on teardown)
+  vercelProjectId     String? // Vercel project (deleted on teardown)
+  vercelDeploymentId  String? // the production deployment being watched
+  deploymentStartedAt DateTime? // when the current deployment run began (to spot a run that never finished)
+  deployedAt          DateTime?
+  deploymentError     String? // why the last run failed
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  logs                ClientLog[]
+}
+
+enum DeploymentStatus {
+  NOT_DEPLOYED
+  CREATING_DB
+  CREATING_PROJECT
+  DEPLOYING
+  LIVE
+  FAILED
 }
 
 // History of a client's status / expiry changes and reminders
