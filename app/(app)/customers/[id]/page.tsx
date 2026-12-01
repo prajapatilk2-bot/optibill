@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { eyeSummary, formatDate, formatMoney } from "@/lib/format";
 import type { Bill, Customer, Prescription } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
+import RxCompareModal from "@/components/RxCompareModal";
 import { ConfirmDialog, EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
@@ -26,6 +27,7 @@ export default function CustomerDetailPage() {
   const [missing, setMissing] = useState(false);
   const [tab, setTab] = useState<"history" | "rx">("history");
   const [editing, setEditing] = useState(false);
+  const [comparing, setComparing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -87,7 +89,7 @@ export default function CustomerDetailPage() {
       <div className="mb-3 flex gap-1 rounded-lg bg-gray-200 p-1">
         {([
           ["history", `Bills (${customer.bills.length})`],
-          ["rx", `Prescriptions (${customer.prescriptions.length})`],
+          ["rx", `Prescription History (${customer.prescriptions.length})`],
         ] as const).map(([key, label]) => (
           <button
             key={key}
@@ -140,25 +142,51 @@ export default function CustomerDetailPage() {
         </div>
       ) : (
         <>
-          <ul className="card divide-y divide-gray-100">
+          <div className="mb-3 flex flex-wrap gap-2">
+            <Link href={`/prescriptions/new?customerId=${customer.id}`} className="btn-secondary">+ New prescription</Link>
+            {customer.prescriptions.length >= 2 && (
+              <button className="btn-primary" onClick={() => setComparing(true)}>📈 Compare Power Change</button>
+            )}
+          </div>
+
+          {/* Mobile cards */}
+          <ul className="space-y-2 md:hidden">
             {customer.prescriptions.map((p) => (
-              <li key={p.id} className="flex items-start justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="font-medium">{formatDate(p.date)}</p>
-                  <p className="text-xs text-gray-600">OD: {eyeSummary(p.odSph, p.odCyl, p.odAxis)}</p>
-                  <p className="text-xs text-gray-600">OS: {eyeSummary(p.osSph, p.osCyl, p.osAxis)}</p>
-                  {p.linkedBill && (
-                    <Link href={`/billing/${p.linkedBill.id}`} className="mt-1 inline-block text-xs font-medium text-indigo-600 hover:underline">
-                      Bill {p.linkedBill.billNo}
-                    </Link>
-                  )}
-                </div>
-                <Link href={`/prescriptions/${p.id}`} className="shrink-0 text-sm font-medium text-indigo-600 hover:underline">View</Link>
+              <li key={p.id} className="card p-4">
+                <p className="font-medium">{formatDate(p.date)}</p>
+                <p className="mt-1 text-xs text-gray-700"><b>OD</b> {eyeSummary(p.odSph, p.odCyl, p.odAxis)}</p>
+                <p className="text-xs text-gray-700"><b>OS</b> {eyeSummary(p.osSph, p.osCyl, p.osAxis)}</p>
+                <p className="mt-1 text-xs text-gray-500">PD {p.pdFar ?? p.pd ?? "—"}{p.lensType ? ` · ${p.lensType}${p.lensCoating ? ` - ${p.lensCoating}` : ""}` : ""}</p>
+                {p.linkedBill && <Link href={`/billing/${p.linkedBill.id}`} className="mt-1 inline-block text-xs font-medium text-indigo-600 hover:underline">Bill {p.linkedBill.billNo}</Link>}
+                <RxActions id={p.id} className="mt-2" />
               </li>
             ))}
           </ul>
-          <Link href={`/prescriptions/new?customerId=${customer.id}`} className="btn-secondary mt-3">+ New prescription</Link>
+
+          <div className="card hidden overflow-x-auto md:block">
+            <table className="w-full" aria-label="Prescription history">
+              <thead className="border-b border-gray-200 bg-gray-50">
+                <tr><th className="th">Date</th><th className="th">OD (SPH / CYL / AXIS)</th><th className="th">OS (SPH / CYL / AXIS)</th><th className="th">PD</th><th className="th">Lens</th><th className="th text-right">Actions</th></tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {customer.prescriptions.map((p) => (
+                  <tr key={p.id} className="hover:bg-gray-50">
+                    <td className="td whitespace-nowrap font-medium">{formatDate(p.date)}{p.linkedBill && <Link href={`/billing/${p.linkedBill.id}`} className="block text-xs font-normal text-indigo-600 hover:underline">Bill {p.linkedBill.billNo}</Link>}</td>
+                    <td className="td whitespace-nowrap text-xs tabular-nums">{triple(p.odSph, p.odCyl, p.odAxis)}</td>
+                    <td className="td whitespace-nowrap text-xs tabular-nums">{triple(p.osSph, p.osCyl, p.osAxis)}</td>
+                    <td className="td whitespace-nowrap text-xs">{p.pdFar ?? p.pd ?? "—"}{p.pdNear ? ` / ${p.pdNear}` : ""}</td>
+                    <td className="td text-xs">{p.lensType ? <>{p.lensType}{p.lensCoating && <span className="block text-gray-500">{p.lensCoating}</span>}</> : "—"}</td>
+                    <td className="td"><RxActions id={p.id} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
+      )}
+
+      {comparing && customer.prescriptions.length >= 2 && (
+        <RxCompareModal latest={customer.prescriptions[0]} previous={customer.prescriptions[1]} onClose={() => setComparing(false)} />
       )}
 
       {deleting && (
@@ -190,6 +218,19 @@ function Info({ label, value }: { label: string; value: React.ReactNode }) {
     <div>
       <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
       <p className="mt-0.5 whitespace-pre-line text-gray-900">{value}</p>
+    </div>
+  );
+}
+
+/** "-2.00 / -0.50 / 90" */
+const triple = (sph?: string | null, cyl?: string | null, axis?: string | null) => (sph || cyl || axis ? [sph, cyl, axis].map((x) => x || "—").join(" / ") : "—");
+
+function RxActions({ id, className = "" }: { id: number; className?: string }) {
+  return (
+    <div className={`flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm font-medium ${className}`}>
+      <Link href={`/prescriptions/${id}`} className="text-indigo-600 hover:underline">View</Link>
+      <Link href={`/prescriptions/${id}?print=1`} target="_blank" className="text-indigo-600 hover:underline">Print</Link>
+      <Link href={`/prescriptions/${id}/edit`} className="text-indigo-600 hover:underline">Edit</Link>
     </div>
   );
 }

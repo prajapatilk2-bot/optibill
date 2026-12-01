@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatMoney, todayStr } from "@/lib/format";
 import { whatsappShareUrl } from "@/lib/whatsapp";
-import { PAYMENT_MODES, type Bill, type Category, type Customer, type PaymentMode, type StockItem } from "@/lib/types";
+import { PAYMENT_MODES, type Bill, type Category, type Customer, type PaymentMode, type Prescription, type StockItem } from "@/lib/types";
 import { readPayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
 import { PAYMENT_STATUS_LABELS, PAYMENT_STATUS_STYLES, round2, summarizePayments } from "@/lib/payments";
@@ -15,6 +15,7 @@ import { categoryOptionLabel, stockFor, stockState, subCategoryOptionLabel } fro
 import { gstBreakdown, halfRate } from "@/lib/gst";
 import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/components/BillCustomer";
 import CollectPayment from "@/components/CollectPayment";
+import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { Modal, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop } from "@/components/SessionContext";
@@ -131,6 +132,8 @@ export default function BillForm({ bill }: { bill?: Bill }) {
   const [dueDate, setDueDate] = useState(bill?.dueDate ? toDateStr(new Date(bill.dueDate)) : "");
   const savedRx = bill?.prescriptions?.[0];
   const [showRx, setShowRx] = useState(!!savedRx);
+  const [pickedRx, setPickedRx] = useState<Prescription | null>(null); // an existing prescription chosen for this bill
+  useEffect(() => setPickedRx(null), [cust.linked?.id]); // a different customer: forget the picked prescription
   const [rx, setRx] = useState<RxForm>(() => {
     if (!savedRx) return RX_BLANK;
     const f = { ...RX_BLANK };
@@ -232,7 +235,7 @@ export default function BillForm({ bill }: { bill?: Bill }) {
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const remove = (key: number) => setRows((rs) => (rs.length === 1 ? [newRow(defaultGst)] : rs.filter((r) => r.key !== key)));
 
-  const rxFilled = showRx && Object.values(rx).some((v) => v.trim());
+  const rxFilled = showRx && !pickedRx && Object.values(rx).some((v) => v.trim());
   const hasName = !!cust.linked || !!cust.name.trim();
 
   function rowError(r: Row, i: number): string | null {
@@ -296,6 +299,7 @@ export default function BillForm({ bill }: { bill?: Bill }) {
             : { cashAmount: Number(cashIn) || 0, upiAmount: Number(upiIn) || 0, cardAmount: Number(cardIn) || 0, dueAmount: pay.amountDue }),
           dueDate: pay.amountDue > 0 && dueDate ? dueDate : undefined,
           prescription: rxFilled ? rx : undefined,
+          prescriptionId: !editing && pickedRx ? pickedRx.id : undefined,
           items: rows
             .filter((r) => r.categoryId || r.description.trim() || r.price)
             .map((r) => ({
@@ -345,6 +349,11 @@ export default function BillForm({ bill }: { bill?: Bill }) {
       <section className="card mb-3 p-3">
         <BillCustomer value={cust} onChange={setCust} />
       </section>
+
+      {/* ---------------- Saved prescriptions of the customer (new bill) ---------------- */}
+      {!editing && cust.linked && (
+        <CustomerRxPanel customerId={cust.linked.id} picked={pickedRx} onPick={setPickedRx} />
+      )}
 
       {/* ---------------- Items table ---------------- */}
       <section className="card mb-3 p-3">
@@ -776,7 +785,12 @@ export default function BillForm({ bill }: { bill?: Bill }) {
           <span className="text-sm font-bold text-gray-800">👁️ {savedRx ? "Prescription" : "Add Prescription"} <span className="text-xs font-normal text-gray-500">(optional)</span></span>
           <span className="text-xs text-gray-500">{showRx ? "▲ Hide" : "▼ Show"}</span>
         </button>
-        {showRx && (
+        {showRx && pickedRx && (
+          <p className="mt-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
+            ✓ The prescription of {pickedRx.date} (picked above) will be linked to this bill. <button type="button" className="font-semibold underline" onClick={() => setPickedRx(null)}>Use a new one instead</button>
+          </p>
+        )}
+        {showRx && !pickedRx && (
           <div className="mt-2 space-y-2">
             <div className="grid grid-cols-[2.25rem_repeat(3,minmax(0,1fr))] items-center gap-1.5">
               <span />

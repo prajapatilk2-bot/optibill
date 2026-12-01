@@ -43,7 +43,10 @@ export const billInclude = {
   deliveryRequests: { orderBy: { requestedAt: "desc" as const } },
   // Prescription(s) entered together with this bill
   prescriptions: {
-    select: { id: true, date: true, odSph: true, odCyl: true, odAxis: true, osSph: true, osCyl: true, osAxis: true, add: true, pd: true, remarks: true },
+    select: {
+      id: true, date: true, odSph: true, odCyl: true, odAxis: true, osSph: true, osCyl: true, osAxis: true, add: true, pd: true, remarks: true,
+      odAdd: true, osAdd: true, odVision: true, osVision: true, pdFar: true, pdNear: true, lensType: true, lensCoating: true, frameSize: true, doctorName: true,
+    },
     orderBy: { id: "asc" as const },
   },
 };

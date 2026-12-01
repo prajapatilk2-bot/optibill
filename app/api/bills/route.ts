@@ -53,7 +53,15 @@ export const POST = handle(async (req: Request) => {
   const custInput = await readBillCustomerInput(body, user);
 
   // ---- optional prescription typed on the bill form
-  const rx = parseBillPrescription(body.prescription);
+  // …or an existing prescription of this customer, picked on the bill form ("Use This Prescription")
+  let existingRxId: number | null = null;
+  if (body.prescriptionId != null && body.prescriptionId !== "") {
+    const found = await prisma.prescription.findFirst({ where: { id: Number(body.prescriptionId), ...scopeFilter(user) }, select: { id: true, customerId: true } });
+    if (!found) throw new HttpError(400, "That prescription no longer exists");
+    if (found.customerId && custInput.linkedCustomer && found.customerId !== custInput.linkedCustomer.id) throw new HttpError(400, "That prescription belongs to a different customer");
+    existingRxId = found.id;
+  }
+  const rx = existingRxId ? null : parseBillPrescription(body.prescription);
   if (rx && !custInput.linkedCustomer && !custInput.typedName) throw new HttpError(400, "Enter the customer's name to save a prescription");
 
   // Bill numbers are per-day counters; retry if two bills are saved at the same instant
@@ -89,7 +97,8 @@ export const POST = handle(async (req: Request) => {
         });
 
         // Prescription linked to this bill (and the customer, when there is one)
-        let prescriptionId: number | null = null;
+        let prescriptionId: number | null = existingRxId;
+        if (existingRxId) await tx.prescription.update({ where: { id: existingRxId }, data: { linkedBillId: bill.id } });
         if (rx) {
           const p = await tx.prescription.create({
             data: {

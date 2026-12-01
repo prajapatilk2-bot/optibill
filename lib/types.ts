@@ -104,6 +104,16 @@ export interface PrescriptionLite {
   add: string | null;
   pd: string | null;
   remarks: string | null;
+  odAdd?: string | null;
+  osAdd?: string | null;
+  odVision?: string | null;
+  osVision?: string | null;
+  pdFar?: string | null;
+  pdNear?: string | null;
+  lensType?: string | null;
+  lensCoating?: string | null;
+  frameSize?: string | null;
+  doctorName?: string | null;
 }
 
 export interface DeliveryRequest {
@@ -131,7 +141,18 @@ export interface Prescription {
   osAxis: string | null;
   add: string | null;
   pd: string | null;
-  remarks: string | null;
+  remarks: string | null; // the notes
+  odAdd: string | null;
+  osAdd: string | null;
+  odVision: string | null;
+  osVision: string | null;
+  pdFar: string | null;
+  pdNear: string | null;
+  lensType: string | null;
+  lensCoating: string | null;
+  frameSize: string | null;
+  doctorName: string | null;
+  customer?: { id: number; name: string; mobile: string; dob: string | null; gender: string | null } | null;
   linkedBillId?: number | null;
   linkedBill?: { id: number; billNo: string; date: string; total: number } | null;
   subStoreId?: number | null;

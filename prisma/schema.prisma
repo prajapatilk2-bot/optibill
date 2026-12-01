@@ -272,6 +272,18 @@ model Prescription {
   osAxis       String?
   add          String?
   pd           String?
+  // Optical details (power values are kept as text such as "-2.25" / "+1.50", checked and normalised by the API).
+  // `add` and `pd` above are the older single values: they are still written (ADD of the right eye, far PD) for older screens.
+  odAdd        String?
+  osAdd        String?
+  odVision     String? // e.g. 6/6
+  osVision     String?
+  pdFar        String? // distance PD (or the single PD), mm
+  pdNear       String? // near PD, mm
+  lensType     String? // Single Vision | Bifocal | Progressive | Contact Lens | No Power | Sunglasses
+  lensCoating  String? // None | AR Coating | Blue Cut | Photochromic | Anti-Scratch | UV Protection
+  frameSize    String? // e.g. 52-18-140
+  doctorName   String?
   remarks      String?
   subStoreId   Int?
   subStore     SubStore? @relation(fields: [subStoreId], references: [id])

@@ -86,7 +86,7 @@ export function parseDiscount(body: Record<string, unknown>, subtotal: number) {
 }
 
 const RX_FIELDS = ["odSph", "odCyl", "odAxis", "osSph", "osCyl", "osAxis", "add", "pd", "remarks"] as const;
-export type BillPrescription = Record<(typeof RX_FIELDS)[number], string | null>;
+export type BillPrescription = Record<(typeof RX_FIELDS)[number], string | null> & { odAdd: string | null; osAdd: string | null; pdFar: string | null };
 
 /** Optional prescription typed on the bill form. Returns null when every field is empty. */
 export function parseBillPrescription(raw: unknown): BillPrescription | null {
@@ -100,6 +100,10 @@ export function parseBillPrescription(raw: unknown): BillPrescription | null {
     data[f] = v;
     if (v) any = true;
   }
+  // the single ADD / PD typed here are also stored in the newer per-eye / far-PD fields
+  data.odAdd = data.add;
+  data.osAdd = data.add;
+  data.pdFar = data.pd;
   return any ? data : null;
 }
 

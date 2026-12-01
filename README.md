@@ -75,6 +75,11 @@ npm run dev              # http://localhost:3000
 - **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
   Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
   branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
+- **Prescriptions** (optical): an Rx-pad form (OD / OS × SPH, CYL, AXIS, ADD, VISION), far / near PD, lens type, coating, frame size,
+  doctor and notes. Values are checked on screen and on the server (SPH ±20 and CYL ±10 in 0.25 steps, AXIS 1–180 and only with a
+  CYL, ADD 0 to +4, PD 50–80 / 45–75) and shown with a + for positive powers. The prescription page is a printable card (Print,
+  Edit, WhatsApp to Customer). A customer's page has a *Prescription History* tab with Print / Edit and **Compare Power Change**
+  (latest vs previous). On the bill form, a saved customer's last 3 prescriptions can be linked to the bill with *Use This Prescription*.
 - **Split payments, dues and profit** (Billing / Reports):
   - A new bill takes **Cash / UPI / Card** amounts (with *Fully Paid - Cash / UPI* shortcuts); whatever is left is the balance due.
     Every bill keeps `cashAmount`, `upiAmount`, `cardAmount` and `dueAmount` next to its payment list. The bill page shows the
