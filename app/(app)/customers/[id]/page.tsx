@@ -8,6 +8,7 @@ import { eyeSummary, formatDate, formatMoney } from "@/lib/format";
 import type { Bill, Customer, Prescription } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
 import RxCompareModal from "@/components/RxCompareModal";
+import { customerDeleteMessage, customerDeleteUrl } from "@/lib/customerDelete";
 import { ConfirmDialog, EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
@@ -28,6 +29,7 @@ export default function CustomerDetailPage() {
   const toast = useToast();
   const canEdit = canEditRecords(useUser().role); // Edit / Delete: Super Admin and Manager only
   const [deleting, setDeleting] = useState(false);
+  const [rxCount, setRxCount] = useState(0); // prescriptions that go with the customer (asked when the dialog opens)
   const [reminding, setReminding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [customer, setCustomer] = useState<Detail | null>(null);
@@ -69,10 +71,20 @@ export default function CustomerDetailPage() {
     }
   }
 
+  async function startDelete() {
+    try {
+      const info = await api<{ prescriptionCount: number }>(`/api/customers/${id}/delete-preview`);
+      setRxCount(info.prescriptionCount);
+      setDeleting(true);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
   async function confirmDelete() {
     setBusy(true);
     try {
-      await api(`/api/customers/${id}`, { method: "DELETE" });
+      await api(customerDeleteUrl(Number(id)), { method: "DELETE" });
       toast.success("Customer deleted");
       router.push("/customers");
     } catch (e) {
@@ -96,7 +108,7 @@ export default function CustomerDetailPage() {
           </button>
         )}
         {canEdit && (
-          <button className="btn-secondary border-red-300 text-red-600 hover:bg-red-50" onClick={() => setDeleting(true)}>🗑️ Delete</button>
+          <button className="btn-secondary border-red-300 text-red-600 hover:bg-red-50" onClick={startDelete}>🗑️ Delete</button>
         )}
         <Link href={`/billing/new?customerId=${customer.id}`} className="btn-primary">+ New Bill</Link>
       </PageHeader>
@@ -233,7 +245,7 @@ export default function CustomerDetailPage() {
       {deleting && (
         <ConfirmDialog
           title="Delete customer?"
-          message={`Delete ${customer.name}? Their bills will remain.`}
+          message={customerDeleteMessage(customer.name, rxCount)}
           busy={busy}
           onConfirm={confirmDelete}
           onCancel={() => setDeleting(false)}

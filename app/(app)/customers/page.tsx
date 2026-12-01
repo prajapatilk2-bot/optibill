@@ -6,6 +6,7 @@ import { api, qs } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { Customer } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
+import { customerDeleteMessage, customerDeleteUrl } from "@/lib/customerDelete";
 import { ConfirmDialog, EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
@@ -20,7 +21,7 @@ export default function CustomersPage() {
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
-  const [deleting, setDeleting] = useState<Customer | null>(null);
+  const [deleting, setDeleting] = useState<{ customer: Customer; prescriptionCount: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
 
@@ -44,12 +45,22 @@ export default function CustomersPage() {
     };
   }, [search, reload, toast]);
 
+  // Ask the server how many prescriptions go with the customer, then show the confirmation.
+  async function startDelete(c: Customer) {
+    try {
+      const info = await api<{ prescriptionCount: number }>(`/api/customers/${c.id}/delete-preview`);
+      setDeleting({ customer: c, prescriptionCount: info.prescriptionCount });
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
   async function confirmDelete() {
     if (!deleting) return;
     setBusy(true);
     try {
-      await api(`/api/customers/${deleting.id}`, { method: "DELETE" });
-      toast.success(`${deleting.name} deleted`);
+      await api(customerDeleteUrl(deleting.customer.id), { method: "DELETE" });
+      toast.success(`${deleting.customer.name} deleted`);
       setDeleting(null);
       setReload((n) => n + 1);
     } catch (e) {
@@ -101,7 +112,7 @@ export default function CustomersPage() {
                 {canEdit && (
                   <div className="mt-3 flex gap-2">
                     <button className="btn-secondary min-h-[40px] flex-1 text-sm" onClick={() => setEditing(c)}>✏️ Edit</button>
-                    <button className="btn-secondary min-h-[40px] flex-1 border-red-300 text-sm text-red-600 hover:bg-red-50" onClick={() => setDeleting(c)}>🗑️ Delete</button>
+                    <button className="btn-secondary min-h-[40px] flex-1 border-red-300 text-sm text-red-600 hover:bg-red-50" onClick={() => startDelete(c)}>🗑️ Delete</button>
                   </div>
                 )}
               </li>
@@ -139,7 +150,7 @@ export default function CustomersPage() {
                       {canEdit && (
                         <>
                           <button className="ml-4 font-medium text-indigo-600 hover:underline" onClick={() => setEditing(c)}>Edit</button>
-                          <button className="ml-4 font-medium text-red-600 hover:underline" onClick={() => setDeleting(c)}>Delete</button>
+                          <button className="ml-4 font-medium text-red-600 hover:underline" onClick={() => startDelete(c)}>Delete</button>
                         </>
                       )}
                     </td>
@@ -165,7 +176,7 @@ export default function CustomersPage() {
       {deleting && (
         <ConfirmDialog
           title="Delete customer?"
-          message={`Delete ${deleting.name}? Their bills will remain.`}
+          message={customerDeleteMessage(deleting.customer.name, deleting.prescriptionCount)}
           busy={busy}
           onConfirm={confirmDelete}
           onCancel={() => setDeleting(null)}

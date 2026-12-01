@@ -29,3 +29,13 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const updated = await prisma.prescription.update({ where: { id }, data: data as Prisma.PrescriptionUncheckedUpdateInput });
   return ok(updated);
 });
+
+// Delete one prescription: Super Admin and Manager only (a branch manager only reaches their own branch's).
+export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
+  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const id = parseId(params.id);
+  const existing = await prisma.prescription.findFirst({ where: { id, ...scopeFilter(user) }, select: { id: true } });
+  if (!existing) throw new HttpError(404, "Prescription not found");
+  await prisma.prescription.delete({ where: { id } });
+  return ok({ deleted: true });
+});

@@ -272,7 +272,7 @@ model BillItem {
 model Prescription {
   id           Int       @id @default(autoincrement())
   customerId   Int?
-  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
   name         String
   mobile       String?
   date         String // YYYY-MM-DD
