@@ -21,7 +21,7 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
     prisma.bill.findUnique({ where: { trackingToken: params.token.toLowerCase() } }),
     getShop(),
   ]);
-  if (!bill) throw new HttpError(404, "Order not found");
+  if (!bill || bill.type !== "BILL") throw new HttpError(404, "Order not found");
   if (!shop.deliveryEnabled) throw new HttpError(400, "Home delivery is not available");
   if (bill.orderStatus !== "READY_FOR_PICKUP") throw new HttpError(400, "Delivery can be requested once the order is ready");
   if (shop.deliveryMinOrder != null && bill.total < shop.deliveryMinOrder) {

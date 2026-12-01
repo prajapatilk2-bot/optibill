@@ -8,9 +8,18 @@ import { modesLabel, readPayments } from "@/lib/payments";
 import { useUser } from "@/components/SessionContext";
 import { canSeeFinance } from "@/lib/roles";
 import OrderStatusSelect from "@/components/OrderStatusSelect";
+import { QuotationStatusBadge, QuotationTag, isQuotation } from "@/components/QuotationBadge";
 
 /** Total on top, then (smaller) what was paid in green and what is still due in red. */
 function AmountCell({ bill, align = "right" }: { bill: Bill; align?: "left" | "right" }) {
+  if (isQuotation(bill)) {
+    return (
+      <div className={`whitespace-nowrap leading-tight ${align === "right" ? "text-right" : ""}`}>
+        <p className="font-semibold text-gray-900">{formatMoney(bill.total)}</p>
+        <p className="text-xs text-gray-500">estimate</p>
+      </div>
+    );
+  }
   return (
     <div className={`whitespace-nowrap leading-tight ${align === "right" ? "text-right" : ""}`}>
       <p className="font-semibold text-gray-900">{formatMoney(bill.total)}</p>
@@ -31,7 +40,7 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
             <Link href={`/billing/${b.id}`} className="block">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold text-indigo-700">{b.billNo}</p>
+                  <p className="font-semibold text-indigo-700">{b.billNo} {isQuotation(b) && <QuotationTag />}</p>
                   <p className="truncate text-sm text-gray-700">{b.customerName || "Walk-in"}</p>
                   <p className="text-xs text-gray-500">
                     {formatDate(b.date)} · {formatTime(b.date)}
@@ -40,15 +49,13 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
                 </div>
                 <div className="text-right">
                   <AmountCell bill={b} />
-                  <div className="mt-1">
-                    <PaymentStatusBadge status={b.paymentStatus} />
-                  </div>
+                  <div className="mt-1">{isQuotation(b) ? <QuotationStatusBadge bill={b} /> : <PaymentStatusBadge status={b.paymentStatus} />}</div>
                 </div>
               </div>
             </Link>
             {/* outside the link, so using the dropdown never opens the bill */}
             <div className="mt-2 flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
-              <OrderStatusSelect billId={b.id} status={b.orderStatus} onChanged={onStatusChange} />
+              {isQuotation(b) ? <span className="text-xs text-gray-500">Quotation</span> : <OrderStatusSelect billId={b.id} status={b.orderStatus} onChanged={onStatusChange} />}
               <Link href={`/billing/${b.id}`} className="text-sm font-medium text-indigo-600">
                 View
               </Link>
@@ -75,7 +82,7 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
           <tbody className="divide-y divide-gray-100">
             {bills.map((b) => (
               <tr key={b.id} className="hover:bg-gray-50">
-                <td className="td font-medium text-gray-900">{b.billNo}</td>
+                <td className="td font-medium text-gray-900">{b.billNo}{isQuotation(b) && <span className="ml-1.5"><QuotationTag /></span>}</td>
                 <td className="td">
                   {formatDate(b.date)} {formatTime(b.date)}
                 </td>
@@ -88,16 +95,14 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
                   <AmountCell bill={b} />
                 </td>
                 <td className="td">
-                  {b.primaryPaymentMode ? <ModeBadge mode={b.primaryPaymentMode} /> : <span className="text-gray-400">—</span>}
+                  {isQuotation(b) ? <span className="text-gray-400">—</span> : b.primaryPaymentMode ? <ModeBadge mode={b.primaryPaymentMode} /> : <span className="text-gray-400">—</span>}
                   {readPayments(b.payments).length > 1 && (
                     <span className="ml-1 text-xs text-gray-500">{modesLabel(readPayments(b.payments)).replace(/^[A-Za-z]+/, "")}</span>
                   )}
                 </td>
+                <td className="td">{isQuotation(b) ? <QuotationStatusBadge bill={b} /> : <PaymentStatusBadge status={b.paymentStatus} />}</td>
                 <td className="td">
-                  <PaymentStatusBadge status={b.paymentStatus} />
-                </td>
-                <td className="td">
-                  <OrderStatusSelect billId={b.id} status={b.orderStatus} onChanged={onStatusChange} />
+                  {isQuotation(b) ? <span className="text-gray-400">—</span> : <OrderStatusSelect billId={b.id} status={b.orderStatus} onChanged={onStatusChange} />}
                 </td>
                 <td className="td text-right">
                   <Link href={`/billing/${b.id}`} className="font-medium text-indigo-600 hover:underline">

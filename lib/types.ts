@@ -89,6 +89,14 @@ export interface Bill {
   subStoreId?: number | null;
   subStore?: ({ name: string } & Partial<SubStoreBranding>) | null;
   deliveryRequests?: DeliveryRequest[];
+  /** BILL (default) or QUOTATION (an estimate: no payments, no stock) */
+  type?: string;
+  quotationValidDays?: number | null;
+  quotationStatus?: string | null; // OPEN | CONVERTED | EXPIRED
+  convertedToBillId?: number | null;
+  createdAt?: string;
+  /** for a bill made from a quotation: where it came from */
+  convertedFrom?: { id: number; billNo: string } | null;
 }
 
 /** A prescription as shown on a bill / the public tracking page (no customer details). */

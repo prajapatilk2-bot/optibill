@@ -17,7 +17,7 @@ export const GET = handle(async () => {
     salesBetween(monthStartStr(), monthEndStr(), scope),
     // Expenses are only visible to Super Admin / Manager
     canSeeFinance(user.role) ? expensesBetween(monthStartStr(), monthEndStr()) : Promise.resolve(null),
-    prisma.bill.findMany({ where: scope, orderBy: { date: "desc" }, take: 10, include: { customer: customerDeletedSelect } }),
+    prisma.bill.findMany({ where: { type: "BILL", ...scope }, orderBy: { date: "desc" }, take: 10, include: { customer: customerDeletedSelect } }),
     outstandingDues(scope),
     prisma.stockItem.findMany({ include: { category: { select: { name: true } }, subCategory: { select: { name: true } } } }),
   ]);

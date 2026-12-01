@@ -7,19 +7,19 @@ import { subStoreBrandingSelect } from "@/lib/branding";
 import { customerDeletedSelect } from "@/lib/billCustomerMask";
 import { scopeFilter, type SessionUser } from "@/lib/session";
 
-/** Next bill number for today: YYYYMMDD-0001, 0002, ... (per-day counter). */
-export async function nextBillNo(tx: Prisma.TransactionClient, now = new Date()): Promise<string> {
-  // Serialise bill creation: concurrent saves wait here (lock is released when the transaction ends),
-  // so two bills can never be given the same number.
+/** Next number for today: bills YYYYMMDD-0001, 0002, ... ; quotations QT-YYYYMMDD-0001 ... (a counter per kind and day). */
+export async function nextBillNo(tx: Prisma.TransactionClient, now = new Date(), kind: "BILL" | "QUOTATION" = "BILL"): Promise<string> {
+  // Serialise creation: concurrent saves wait here (lock is released when the transaction ends),
+  // so two documents can never be given the same number.
   await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(481516)) AS l`;
-  const prefix = toDateStr(now).replace(/-/g, "");
+  const prefix = `${kind === "QUOTATION" ? "QT-" : ""}${toDateStr(now).replace(/-/g, "")}-`;
   const last = await tx.bill.findFirst({
-    where: { billNo: { startsWith: `${prefix}-` } },
+    where: { billNo: { startsWith: prefix } },
     orderBy: { billNo: "desc" },
     select: { billNo: true },
   });
-  const n = last ? parseInt(last.billNo.split("-")[1], 10) + 1 : 1;
-  return `${prefix}-${String(n).padStart(4, "0")}`;
+  const n = last ? parseInt(last.billNo.slice(prefix.length), 10) + 1 : 1;
+  return `${prefix}${String(n).padStart(4, "0")}`;
 }
 
 /** Prisma `date` filter from optional from/to (YYYY-MM-DD, inclusive). */
@@ -51,18 +51,27 @@ export const billInclude = {
   },
 };
 
-/** The `where` clause for the bill list (and its stat cards) from the query string: search, dates, mode, status. */
-export function buildBillWhere(req: NextRequest, user: SessionUser): Prisma.BillWhereInput {
+/**
+ * The `where` clause for the bill list (and its stat cards) from the query string:
+ * search (customer name / mobile / bill no), startDate / endDate (or from / to), paymentMode, paymentStatus
+ * (PAID | PARTIAL | DUE, or UNPAID), type (BILL | QUOTATION | ALL; bills only when it is missing).
+ * `ignoreType` leaves the type out (used for the tab counts).
+ */
+export function buildBillWhere(req: NextRequest, user: SessionUser, opts: { ignoreType?: boolean } = {}): Prisma.BillWhereInput {
   const sp = req.nextUrl.searchParams;
   const search = sp.get("search")?.trim();
   const paymentMode = sp.get("paymentMode")?.trim();
-  const paymentStatus = sp.get("paymentStatus")?.trim();
+  const rawStatus = sp.get("paymentStatus")?.trim().toUpperCase();
+  const paymentStatus = rawStatus === "DUE" ? "UNPAID" : rawStatus; // "DUE" = nothing paid yet
+  const type = sp.get("type")?.trim().toUpperCase();
 
   const where: Prisma.BillWhereInput = { ...scopeFilter(user) };
-  const date = dateRangeFilter(sp.get("from"), sp.get("to"));
+  if (!opts.ignoreType && type !== "ALL") where.type = type === "QUOTATION" ? "QUOTATION" : "BILL";
+  const date = dateRangeFilter(sp.get("startDate") ?? sp.get("from"), sp.get("endDate") ?? sp.get("to"));
   if (date) where.date = date;
   // Any bill that received a payment in this mode (split payments count under each mode used)
   if (paymentMode && PAYMENT_MODE_LIST.includes(paymentMode)) where.payments = { array_contains: [{ mode: paymentMode }] };
+  if (paymentStatus && !isPaymentStatus(paymentStatus)) throw new HttpError(400, "paymentStatus must be PAID, PARTIAL or DUE");
   if (isPaymentStatus(paymentStatus)) where.paymentStatus = paymentStatus;
   if (search) {
     where.OR = [

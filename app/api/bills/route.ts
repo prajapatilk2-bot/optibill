@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, str, round2, HttpError } from "@/lib/http";
 import { buildBillWhere, nextBillNo } from "@/lib/bills";
+import { expireQuotations } from "@/lib/quotations";
+import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
 import { parseDueDate, parseNewBillPayments, paymentColumns } from "@/lib/billPayments";
 import { costsFor } from "@/lib/profit";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
@@ -19,20 +21,45 @@ import { appBaseUrl, notifyNewBill } from "@/lib/whatsappNotify";
 
 export const dynamic = "force-dynamic";
 
+// Bill list: search, startDate / endDate, paymentStatus (PAID | PARTIAL | DUE), type (BILL | QUOTATION | ALL), page, limit.
+// Returns { bills, total, page, totalPages, counts: { all, bills, quotations } } — the counts ignore `type` (they feed the tabs).
+// Without `type` only real bills are listed, so older callers never see quotations by accident.
 export const GET = handle(async (req: NextRequest) => {
   const user = await requireUser();
-  const bills = await prisma.bill.findMany({
-    where: buildBillWhere(req, user),
+  const sp = req.nextUrl.searchParams;
+  const limit = Math.min(500, Math.max(1, Math.floor(Number(sp.get("limit"))) || 20));
+  const wantedType = sp.get("type")?.toUpperCase();
+  if (wantedType === "QUOTATION" || wantedType === "ALL") await expireQuotations(); // statuses are right before they are shown
+
+  const where = buildBillWhere(req, user);
+  const whereAnyType = buildBillWhere(req, user, { ignoreType: true });
+  const [total, quotes, real] = await Promise.all([
+    prisma.bill.count({ where }),
+    prisma.bill.count({ where: { ...whereAnyType, type: "QUOTATION" } }),
+    prisma.bill.count({ where: { ...whereAnyType, type: "BILL" } }),
+  ]);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const page = Math.min(totalPages, Math.max(1, Math.floor(Number(sp.get("page"))) || 1));
+  const rows = await prisma.bill.findMany({
+    where,
     include: { subStore: { select: { name: true } }, customer: customerDeletedSelect },
     orderBy: { date: "desc" },
-    take: 500,
+    take: limit,
+    skip: (page - 1) * limit,
   });
-  return ok(bills.map(maskDeletedCustomer));
+  return ok({ bills: rows.map(maskDeletedCustomer), total, page, totalPages, counts: { all: quotes + real, bills: real, quotations: quotes } });
 });
 
 export const POST = handle(async (req: Request) => {
   const user = await requireUser();
   const body = await readJson(req);
+  // A quotation (estimate): same document, but no payments, no stock change, its own numbering and a validity period.
+  const isQuotation = body.type === "QUOTATION";
+  let validDays: number | null = null;
+  if (isQuotation) {
+    validDays = body.quotationValidDays === undefined || body.quotationValidDays === "" ? DEFAULT_VALID_DAYS : Number(body.quotationValidDays);
+    if (!Number.isInteger(validDays) || validDays < 1 || validDays > MAX_VALID_DAYS) throw new HttpError(400, `Valid for must be a whole number of days, 1 to ${MAX_VALID_DAYS}`);
+  }
 
   // ---- items, discount, total
   const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
@@ -45,8 +72,8 @@ export const POST = handle(async (req: Request) => {
   const total = round2(subtotal - discount.discountAmount);
 
   // ---- payments (the advance is simply the first payment entry)
-  const payments = parseNewBillPayments(body, total);
-  const paySummary = summarizePayments(total, payments);
+  const payments = isQuotation ? [] : parseNewBillPayments(body, total);
+  const paySummary = isQuotation ? { amountPaid: 0, amountDue: 0, paymentStatus: "UNPAID" as const, primaryPaymentMode: null } : summarizePayments(total, payments); // a quotation owes nothing
   const dueDate = paySummary.amountDue > 0 ? parseDueDate(body.dueDate) : null;
 
   // ---- customer: pick a saved one, or use what was typed (name + mobile => saved automatically)
@@ -55,13 +82,13 @@ export const POST = handle(async (req: Request) => {
   // ---- optional prescription typed on the bill form
   // …or an existing prescription of this customer, picked on the bill form ("Use This Prescription")
   let existingRxId: number | null = null;
-  if (body.prescriptionId != null && body.prescriptionId !== "") {
+  if (!isQuotation && body.prescriptionId != null && body.prescriptionId !== "") {
     const found = await prisma.prescription.findFirst({ where: { id: Number(body.prescriptionId), ...scopeFilter(user) }, select: { id: true, customerId: true } });
     if (!found) throw new HttpError(400, "That prescription no longer exists");
     if (found.customerId && custInput.linkedCustomer && found.customerId !== custInput.linkedCustomer.id) throw new HttpError(400, "That prescription belongs to a different customer");
     existingRxId = found.id;
   }
-  const rx = existingRxId ? null : parseBillPrescription(body.prescription);
+  const rx = existingRxId || isQuotation ? null : parseBillPrescription(body.prescription);
   if (rx && !custInput.linkedCustomer && !custInput.typedName) throw new HttpError(400, "Enter the customer's name to save a prescription");
 
   // Bill numbers are per-day counters; retry if two bills are saved at the same instant
@@ -73,10 +100,11 @@ export const POST = handle(async (req: Request) => {
         // Branch staff always tag their own branch; others inherit the branch of the linked customer (if any).
         const subStoreId = isScoped(user) ? user.subStoreId : customer?.subStoreId ?? null;
 
-        const billNo = await nextBillNo(tx);
+        const billNo = await nextBillNo(tx, new Date(), isQuotation ? "QUOTATION" : "BILL");
         const bill = await tx.bill.create({
           data: {
             billNo,
+            ...(isQuotation ? { type: "QUOTATION", quotationValidDays: validDays, quotationStatus: "OPEN" } : {}),
             customerId: customer?.id ?? null,
             customerName,
             customerMobile,
@@ -115,12 +143,12 @@ export const POST = handle(async (req: Request) => {
         }
 
         // Stock: deduct what was sold from the tracked stock lines (never below 0)
-        await moveBillStock(tx, items, "deduct");
+        if (!isQuotation) await moveBillStock(tx, items, "deduct");
 
         return { bill, customerCreated, prescriptionId };
       });
       // Auto-send WhatsApp (if switched on) AFTER the response, so a slow / offline WhatsApp server never delays billing.
-      waitUntil(notifyNewBill(result.bill.id, appBaseUrl(req)));
+      if (!isQuotation) waitUntil(notifyNewBill(result.bill.id, appBaseUrl(req)));
       return ok({ ...result.bill, customerCreated: result.customerCreated, prescriptionId: result.prescriptionId }, 201);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;

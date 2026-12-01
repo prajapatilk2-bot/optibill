@@ -11,6 +11,8 @@ import { trackingUrl } from "@/lib/trackingUrl";
 import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
 import { canEditRecords, canSeeFinance, isSuperAdmin } from "@/lib/roles";
 import { billProfit } from "@/lib/profit-math";
+import { quotationState } from "@/lib/quotationDates";
+import { QuotationStatusBadge, QuotationTag } from "@/components/QuotationBadge";
 import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
@@ -38,6 +40,7 @@ function BillView() {
   const router = useRouter();
   const canEdit = canEditRecords(user.role); // edit / delete a bill: Super Admin and Manager only
   const [deleting, setDeleting] = useState(false);
+  const [converting, setConverting] = useState(false); // "Convert to Bill" confirmation
   const [bill, setBill] = useState<Bill | null>(null);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,12 +63,26 @@ function BillView() {
     }
   }
 
+  async function convert() {
+    if (!bill) return;
+    setBusy(true);
+    try {
+      const nb = await api<{ id: number; billNo: string }>(`/api/bills/${bill.id}/convert-to-bill`, { method: "POST" });
+      toast.success(`Converted to bill ${nb.billNo}`);
+      router.push(`/billing/${nb.id}`);
+    } catch (e) {
+      toast.error((e as Error).message);
+      setBusy(false);
+      setConverting(false);
+    }
+  }
+
   async function deleteBill() {
     if (!bill) return;
     setBusy(true);
     try {
       await api(`/api/bills/${bill.id}`, { method: "DELETE" });
-      toast.success(`Bill ${bill.billNo} deleted`);
+      toast.success(`${bill.type === "QUOTATION" ? "Quotation" : "Bill"} ${bill.billNo} deleted`);
       router.push("/billing");
     } catch (e) {
       toast.error((e as Error).message);
@@ -145,24 +162,28 @@ function BillView() {
       </div>
     );
   if (!bill) return <Spinner />;
+  const quotation = bill.type === "QUOTATION";
+  const qState = quotation ? quotationState(bill) : null;
   const payments = readPayments(bill.payments);
   const otherPaid = round2(bill.amountPaid - (bill.cashAmount ?? 0) - (bill.upiAmount ?? 0) - (bill.cardAmount ?? 0));
   // Profit (Super Admin only: the server sends cost prices to nobody else)
-  const profit = isSuperAdmin(user.role) && bill.items?.some((it) => it.costPrice !== undefined) ? billProfit(bill.items.map((it) => ({ ...it, costPrice: it.costPrice ?? 0 })), bill.total) : null;
+  const profit = !quotation && isSuperAdmin(user.role) && bill.items?.some((it) => it.costPrice !== undefined) ? billProfit(bill.items.map((it) => ({ ...it, costPrice: it.costPrice ?? 0 })), bill.total) : null;
   const amounts = billAmounts(bill);
-  const hasGst = billHasGst(bill.items);
+  const hasGst = !quotation && billHasGst(bill.items); // a quotation is an estimate: no tax breakdown
   const gst = gstBreakdown(bill.items ?? [], bill.total); // GST is inclusive: already inside the prices
   // A branch bill is branded with that branch's logo, name, address, phone and GST
   const brand = resolveBranding(shop, bill.subStore);
 
   return (
     <>
-      <PageHeader title={`Bill ${bill.billNo}`}>
+      <PageHeader title={`${quotation ? "Quotation" : "Bill"} ${bill.billNo}`}>
         <Link href="/billing" className="btn-secondary">← Back</Link>
         <button className="btn-primary" onClick={pdf}>🖨️ Print PDF</button>
-        <a href={`/receipt/${bill.id}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">
-          🧾 Print Receipt
-        </a>
+        {!quotation && (
+          <a href={`/receipt/${bill.id}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+            🧾 Print Receipt
+          </a>
+        )}
         <a
           href={whatsappShareUrl(bill, shop)}
           target="_blank"
@@ -172,14 +193,14 @@ function BillView() {
           <WhatsAppIcon />
           Share on WhatsApp
         </a>
-        {canEdit && (
+        {canEdit && qState?.status !== "CONVERTED" && (
           <Link href={`/billing/${bill.id}/edit`} className="btn border border-blue-600 bg-white text-blue-700 hover:bg-blue-50">
-            ✏️ Edit Bill
+            ✏️ Edit {quotation ? "Quotation" : "Bill"}
           </Link>
         )}
         {canEdit && (
           <button type="button" className="btn border border-red-600 bg-white text-red-600 hover:bg-red-50" onClick={() => setDeleting(true)}>
-            🗑️ Delete Bill
+            🗑️ Delete {quotation ? "Quotation" : "Bill"}
           </button>
         )}
         <button type="button" className="btn bg-green-700 text-white hover:bg-green-800 active:bg-green-900" onClick={() => setSendingWa(true)}>
@@ -187,7 +208,39 @@ function BillView() {
         </button>
       </PageHeader>
 
-      {/* Order status (staff + admin) */}
+      {/* Quotation: status, validity and the way to turn it into a bill */}
+      {quotation && qState && (
+        <section className="card no-print mb-4 p-4" aria-label="Quotation status">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <QuotationTag />
+              <QuotationStatusBadge bill={bill} />
+              {qState.status === "EXPIRED" ? (
+                <span className="text-sm font-semibold text-red-600">Expired {qState.expiredDaysAgo} day{qState.expiredDaysAgo === 1 ? "" : "s"} ago</span>
+              ) : qState.validUntil ? (
+                <span className="text-sm text-gray-700">Valid until <b>{formatDate(qState.validUntil)}</b></span>
+              ) : null}
+            </div>
+            {qState.canConvert && (
+              <button type="button" className="btn-primary" disabled={busy} onClick={() => setConverting(true)}>➡️ Convert to Bill</button>
+            )}
+            {qState.status === "CONVERTED" && bill.convertedToBillId && (
+              <Link href={`/billing/${bill.convertedToBillId}`} className="btn-secondary">View the bill →</Link>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-gray-500">This is an estimate: no payment is taken and no stock is used until it is converted to a bill.</p>
+        </section>
+      )}
+
+      {/* A bill made from a quotation says so */}
+      {!quotation && bill.convertedFrom && (
+        <section className="card no-print mb-4 flex flex-wrap items-center justify-between gap-2 p-4 text-sm" aria-label="Converted from quotation">
+          <span>Converted from Quotation <Link href={`/billing/${bill.convertedFrom.id}`} className="font-semibold text-indigo-700 hover:underline">#{bill.convertedFrom.billNo}</Link></span>
+        </section>
+      )}
+
+      {!quotation && (
+        <>
       <section className="card no-print mb-4 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -282,6 +335,9 @@ function BillView() {
         </section>
       )}
 
+        </>
+      )}
+
       <div className="card print-area p-4 sm:p-6">
         <div className="mb-4 hidden text-center print:block">
           {brand.logo && (
@@ -296,7 +352,7 @@ function BillView() {
 
         <div className="mb-4 grid gap-3 text-sm sm:grid-cols-2">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Bill No</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{quotation ? "Quotation No" : "Bill No"}</p>
             <p className="font-semibold">{bill.billNo}</p>
             <p className="mt-2 text-xs font-medium uppercase tracking-wide text-gray-500">Date</p>
             <p>{formatDate(bill.date)} · {formatTime(bill.date)}</p>
@@ -463,6 +519,7 @@ function BillView() {
           </section>
         )}
 
+        {!quotation && (
         <section className="mt-5 rounded-lg border border-gray-200 p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold text-gray-800">Payment</h2>
@@ -538,6 +595,7 @@ function BillView() {
             </button>
           )}
         </section>
+        )}
 
         {profit && (
           <section className="no-print mt-5 rounded-lg border border-indigo-100 bg-indigo-50/50 p-4" aria-label="Profit">
@@ -556,11 +614,22 @@ function BillView() {
 
       {deleting && (
         <ConfirmDialog
-          title="Delete bill?"
-          message={`Delete Bill #${bill.billNo}? This cannot be undone.`}
+          title={quotation ? "Delete quotation?" : "Delete bill?"}
+          message={`Delete ${quotation ? "Quotation" : "Bill"} #${bill.billNo}? This cannot be undone.`}
           busy={busy}
           onConfirm={deleteBill}
           onCancel={() => setDeleting(false)}
+        />
+      )}
+
+      {converting && (
+        <ConfirmDialog
+          title="Convert to bill?"
+          message={`A new bill with the same customer, items and prices will be created and the stock will be deducted. Quotation #${bill.billNo} is then marked as converted.`}
+          confirmLabel="Convert to Bill"
+          busy={busy}
+          onConfirm={convert}
+          onCancel={() => setConverting(false)}
         />
       )}
 

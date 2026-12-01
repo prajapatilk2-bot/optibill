@@ -29,12 +29,13 @@ async function loadBill(billId: number) {
       amountPaid: true,
       amountDue: true,
       orderStatus: true,
+      type: true,
       trackingToken: true,
       subStore: { select: subStoreBrandingSelect },
       customer: { select: { deletedAt: true } },
     },
   });
-  if (!bill?.customerMobile || bill.customer?.deletedAt) return null; // walk-in customer without a number: nobody to message
+  if (!bill?.customerMobile || bill.customer?.deletedAt || bill.type !== "BILL") return null; // quotations send nothing automatically // walk-in customer without a number: nobody to message
   const shop = resolveBranding(await getShop(), bill.subStore); // a branch bill is sent under the branch's name
   return { bill, shopName: shop.shopName };
 }

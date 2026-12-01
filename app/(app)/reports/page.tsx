@@ -41,7 +41,7 @@ export default function ReportsPage() {
     let cancelled = false;
     setBills(null);
     const t = setTimeout(() => {
-      api<Bill[]>(`/api/bills${qs({ from, to, search, paymentMode: mode })}`)
+      api<{ bills: Bill[] }>(`/api/bills${qs({ from, to, search, paymentMode: mode, limit: "500" })}`).then((r) => r.bills)
         .then((b) => !cancelled && setBills(b))
         .catch((e) => {
           if (!cancelled) {

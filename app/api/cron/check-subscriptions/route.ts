@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, HttpError } from "@/lib/http";
 import { logClient, sendRenewalReminder } from "@/lib/clients";
 import { WARN_DAYS, daysLeftUntil } from "@/lib/subscriptionDates";
+import { expireQuotations } from "@/lib/quotations";
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +16,15 @@ function authorized(req: Request): boolean {
   return given.length === want.length && crypto.timingSafeEqual(given, want);
 }
 
-// Runs daily (vercel.json). For every client: ends that have passed -> EXPIRED; ends exactly 7 days away -> a WhatsApp + email reminder.
+// Runs daily (vercel.json). First: open quotations past their validity -> EXPIRED. Then, for every client: ends that have passed -> EXPIRED; ends exactly 7 days away -> a WhatsApp + email reminder.
 export const GET = handle(async (req: Request) => {
   if (!authorized(req)) throw new HttpError(401, "Unauthorized");
+  // Quotations past their validity become EXPIRED (every deployment has quotations; only the vendor's has clients)
+  const expiredQuotations = await expireQuotations();
+  console.log(`[quotations] ${expiredQuotations} expired`);
   const now = new Date();
   const clients = await prisma.client.findMany({ where: { status: { in: ["ACTIVE", "TRIAL"] } } });
-  const summary = { checked: clients.length, expired: [] as string[], reminded: [] as string[], failed: [] as string[] };
+  const summary = { checked: clients.length, expiredQuotations, expired: [] as string[], reminded: [] as string[], failed: [] as string[] };
 
   for (const c of clients) {
     try {

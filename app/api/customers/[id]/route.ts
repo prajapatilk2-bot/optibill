@@ -13,7 +13,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
     where: { id, ...scope, deletedAt: null },
     include: {
       subStore: { select: { name: true } },
-      bills: { where: scope, orderBy: { date: "desc" }, include: { prescriptions: { select: { id: true }, take: 1 } } },
+      bills: { where: { type: "BILL", ...scope }, orderBy: { date: "desc" }, include: { prescriptions: { select: { id: true }, take: 1 } } },
       prescriptions: {
         where: scope,
         orderBy: [{ date: "desc" }, { id: "desc" }],

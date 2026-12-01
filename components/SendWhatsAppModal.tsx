@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { buildWhatsAppMessage } from "@/lib/whatsapp";
+import { buildQuotationMessage, buildWhatsAppMessage } from "@/lib/whatsapp";
 import { newBillMessage } from "@/lib/whatsappTemplates";
 import { resolveBranding } from "@/lib/branding";
 import { trackingUrl } from "@/lib/trackingUrl";
@@ -15,7 +15,7 @@ export default function SendWhatsAppModal({ bill, shop, onClose }: { bill: Bill;
   const toast = useToast();
   const shopName = resolveBranding(shop, bill.subStore).shopName;
   const short = () =>
-    newBillMessage({
+    bill.type === "QUOTATION" ? buildQuotationMessage(bill, shop) : newBillMessage({
       customerName: bill.customerName,
       billNumber: bill.billNo,
       shopName,

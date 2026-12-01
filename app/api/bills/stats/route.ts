@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // Stat cards for the top of the billing list. Same filters as GET /api/bills, so they follow the filters.
 export const GET = handle(async (req: NextRequest) => {
   const user = await requireUser();
-  const where = buildBillWhere(req, user);
+  const where = { ...buildBillWhere(req, user), type: "BILL" }; // quotations are not orders
   const [pending, outstanding] = await Promise.all([
     prisma.bill.count({ where: { ...where, orderStatus: { not: "DELIVERED" } } }),
     prisma.bill.aggregate({ where: { ...where, amountDue: { gt: 0 } }, _sum: { amountDue: true }, _count: { _all: true } }),

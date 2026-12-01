@@ -105,7 +105,7 @@ export default function PrescriptionForm({ existing }: { existing?: Prescription
     let cancelled = false;
     billTimer.current = setTimeout(async () => {
       try {
-        const list = await api<Bill[]>(`/api/bills${qs({ search: no })}`);
+        const list = (await api<{ bills: Bill[] }>(`/api/bills${qs({ search: no, limit: "20" })}`)).bills;
         const hit = list.find((b) => b.billNo.toLowerCase() === no.toLowerCase());
         if (!cancelled) setBillInfo(hit ? { state: "found", bill: hit } : { state: "missing" });
       } catch {

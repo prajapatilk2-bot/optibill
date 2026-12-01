@@ -180,6 +180,11 @@ model Customer {
 model Bill {
   id                 Int       @id @default(autoincrement())
   billNo             String    @unique // YYYYMMDD-XXXX
+  // A quotation (estimate) is a Bill with type QUOTATION: no payments, no stock change, numbered QT-YYYYMMDD-0001.
+  type               String    @default("BILL") // BILL | QUOTATION
+  quotationValidDays Int? // valid for this many days from creation
+  quotationStatus    String? // OPEN | CONVERTED | EXPIRED
+  convertedToBillId  Int? // the bill a quotation was turned into
   date               DateTime  @default(now())
   customerId         Int?
   customer           Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -215,6 +220,8 @@ model Bill {
   prescriptions    Prescription[] // prescriptions entered together with this bill
 
   @@index([date])
+  @@index([type, date])
+  @@index([convertedToBillId])
   @@index([customerId])
   @@index([subStoreId])
   @@index([paymentStatus])

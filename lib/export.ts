@@ -9,6 +9,7 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export async function billsCsv(): Promise<string> {
   const bills = await prisma.bill.findMany({
+    where: { type: "BILL" },
     orderBy: { date: "desc" },
     select: {
       billNo: true, date: true, customerName: true, customerMobile: true, total: true, amountPaid: true, amountDue: true, paymentStatus: true,
@@ -33,7 +34,7 @@ export async function billsCsv(): Promise<string> {
 export async function customersCsv(): Promise<string> {
   const [customers, stats] = await Promise.all([
     prisma.customer.findMany({ where: { deletedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, mobile: true, address: true } }),
-    prisma.bill.groupBy({ by: ["customerId"], where: { customerId: { not: null } }, _count: { _all: true }, _sum: { total: true }, _max: { date: true } }),
+    prisma.bill.groupBy({ by: ["customerId"], where: { type: "BILL", customerId: { not: null } }, _count: { _all: true }, _sum: { total: true }, _max: { date: true } }),
   ]);
   const byId = new Map(stats.map((s) => [s.customerId, s]));
   const rows = customers.map((c) => {

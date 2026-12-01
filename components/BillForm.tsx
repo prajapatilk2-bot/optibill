@@ -16,6 +16,7 @@ import { gstBreakdown, halfRate } from "@/lib/gst";
 import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/components/BillCustomer";
 import CollectPayment from "@/components/CollectPayment";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
+import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
 import { Modal, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop } from "@/components/SessionContext";
@@ -106,8 +107,11 @@ const RX_FIELDS = ["odSph", "odCyl", "odAxis", "osSph", "osCyl", "osAxis", "add"
  * The bill form, shared by "New Bill" (/billing/new) and "Edit Bill" (/billing/[id]/edit).
  * Pass `bill` to edit it: every field starts filled in and "Save Changes" replaces the bill with PUT /api/bills/[id].
  */
-export default function BillForm({ bill }: { bill?: Bill }) {
+export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: "BILL" | "QUOTATION" }) {
   const editing = !!bill;
+  // A quotation (estimate): no payment, no prescription, no stock; it is valid for a number of days instead
+  const quotation = (bill?.type ?? mode) === "QUOTATION";
+  const [validDays, setValidDays] = useState(String(bill?.quotationValidDays ?? DEFAULT_VALID_DAYS));
   const router = useRouter();
   const toast = useToast();
   const params = useSearchParams();
@@ -145,7 +149,7 @@ export default function BillForm({ bill }: { bill?: Bill }) {
 
   useEffect(() => {
     api<Category[]>("/api/categories").then(setCategories).catch((e) => toast.error(e.message));
-    api<StockItem[]>("/api/stock").then(setStock).catch(() => {}); // stock hints are a convenience
+    if (!quotation) api<StockItem[]>("/api/stock").then(setStock).catch(() => {}); // stock hints are a convenience (a quotation uses no stock)
   }, [toast]);
 
   // Arriving from a customer page (?customerId=) links that customer straight away
@@ -248,6 +252,10 @@ export default function BillForm({ bill }: { bill?: Bill }) {
   }
 
   function validate(): string | null {
+    if (quotation) {
+      const d = Number(validDays);
+      if (!Number.isInteger(d) || d < 1 || d > MAX_VALID_DAYS) return `Valid for must be a whole number of days, 1 to ${MAX_VALID_DAYS}`;
+    }
     const used = rows.filter((r) => r.categoryId || r.description.trim() || r.price);
     if (used.length === 0) return "Add at least one item";
     for (const [i, r] of used.entries()) {
@@ -293,8 +301,11 @@ export default function BillForm({ bill }: { bill?: Bill }) {
           customerGender: cust.gender || undefined,
           discountAmount: discAmount,
           discountPercent: discPercent,
+          ...(quotation ? { type: "QUOTATION", quotationValidDays: Number(validDays) } : {}),
           // new bill: the Cash / UPI / Card split (the balance is what is still due); editing: the full payments list
-          ...(editing
+          ...(quotation
+            ? {}
+            : editing
             ? { payments: payEntries.map((p) => ({ mode: p.mode, amount: p.amount, note: p.note, paidAt: p.paidAt })) }
             : { cashAmount: Number(cashIn) || 0, upiAmount: Number(upiIn) || 0, cardAmount: Number(cardIn) || 0, dueAmount: pay.amountDue }),
           dueDate: pay.amountDue > 0 && dueDate ? dueDate : undefined,
@@ -314,8 +325,13 @@ export default function BillForm({ bill }: { bill?: Bill }) {
             })),
         },
       });
+      if (!bill && quotation) {
+        toast.success(`Quotation ${created.billNo} saved`);
+        router.push(`/billing/${created.id}`);
+        return;
+      }
       if (bill) {
-        toast.success(`Bill ${created.billNo} updated`);
+        toast.success(`${quotation ? "Quotation" : "Bill"} ${created.billNo} updated`);
         router.push(`/billing/${bill.id}`);
         return;
       }
@@ -343,7 +359,7 @@ export default function BillForm({ bill }: { bill?: Bill }) {
 
   return (
     <div className="pb-28 md:pb-0">
-      <PageHeader title={bill ? `Edit Bill ${bill.billNo}` : "New Bill"} />
+      <PageHeader title={bill ? `Edit ${quotation ? "Quotation" : "Bill"} ${bill.billNo}` : quotation ? "Create Quotation" : "New Bill"} />
 
       {/* ---------------- Customer: Mobile | Name | Gender ---------------- */}
       <section className="card mb-3 p-3">
@@ -351,7 +367,7 @@ export default function BillForm({ bill }: { bill?: Bill }) {
       </section>
 
       {/* ---------------- Saved prescriptions of the customer (new bill) ---------------- */}
-      {!editing && cust.linked && (
+      {!editing && !quotation && cust.linked && (
         <CustomerRxPanel customerId={cust.linked.id} picked={pickedRx} onPick={setPickedRx} />
       )}
 
@@ -638,7 +654,7 @@ export default function BillForm({ bill }: { bill?: Bill }) {
       </section>
 
       {/* ---------------- Payment collection (new bill): Cash / UPI / Card ---------------- */}
-      {!editing && (
+      {!quotation && !editing && (
         <section className="card mb-3 p-3" aria-label="Payment collection">
           <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-gray-800">Payment Collection</h2>
           <p className="mb-3 text-sm text-gray-700">Total Bill: <b className="text-base tabular-nums">{formatMoney(total)}</b></p>
@@ -680,7 +696,7 @@ export default function BillForm({ bill }: { bill?: Bill }) {
         </section>
       )}
 
-      {editing && (
+      {!quotation && editing && (
       <section className="card mb-3 p-3">
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
           <div>
@@ -779,7 +795,7 @@ export default function BillForm({ bill }: { bill?: Bill }) {
       </section>
       )}
 
-      {/* ---------------- Prescription (collapsible) ---------------- */}
+      {!quotation && (
       <section className="card mb-3 p-3">
         <button type="button" className="flex min-h-[40px] w-full items-center justify-between gap-2 text-left" aria-expanded={showRx} onClick={() => setShowRx((v) => !v)}>
           <span className="text-sm font-bold text-gray-800">👁️ {savedRx ? "Prescription" : "Add Prescription"} <span className="text-xs font-normal text-gray-500">(optional)</span></span>
@@ -837,12 +853,25 @@ export default function BillForm({ bill }: { bill?: Bill }) {
           </div>
         )}
       </section>
+      )}
 
       {/* ---------------- Collect payment: the shop's UPI QR(s) to show the customer ---------------- */}
-      {total > 0 && (
+      {!quotation && total > 0 && (
         <div className="mb-3">
           <CollectPayment shop={shop} amountDue={pay.amountDue} billNo={bill?.billNo} note="Show this to customer to collect payment" />
         </div>
+      )}
+
+      {/* ---------------- Quotation: how long the price holds ---------------- */}
+      {quotation && (
+        <section className="card mb-3 p-3" aria-label="Quotation validity">
+          <label className={LABEL} htmlFor="q-days">Valid for</label>
+          <div className="flex items-center gap-2">
+            <input id="q-days" className="input-sm w-24 text-right" type="number" inputMode="numeric" min="1" max={MAX_VALID_DAYS} step="1" value={validDays} onFocus={selectAll} onChange={(e) => setValidDays(e.target.value)} />
+            <span className="text-sm text-gray-700">days</span>
+          </div>
+          <p className="mt-1 text-xs text-gray-500">A quotation is an estimate: no payment is taken and no stock is used until you convert it to a bill.</p>
+        </section>
       )}
 
       {/* ---------------- Save buttons: sticky above the tab bar on phones ---------------- */}
@@ -855,6 +884,13 @@ export default function BillForm({ bill }: { bill?: Bill }) {
               </Link>
               <button className="btn-primary min-h-[46px]" disabled={saving || overpaid > 0} onClick={() => save(false)}>
                 {saving ? "Saving…" : "Save Changes"}
+              </button>
+            </>
+          ) : quotation ? (
+            <>
+              <Link href="/billing" className="btn-secondary min-h-[46px]">Cancel</Link>
+              <button className="btn-primary min-h-[46px]" disabled={saving} onClick={() => save(false)}>
+                {saving ? "Saving…" : "Save Quotation"}
               </button>
             </>
           ) : (

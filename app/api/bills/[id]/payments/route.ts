@@ -28,9 +28,9 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
   }
   const entry = parsePaymentEntry(body, "Payment", paidAt);
 
-  if (!(await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, select: { id: true } }))) {
-    throw new HttpError(404, "Bill not found");
-  }
+  const target = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, select: { id: true, type: true } });
+  if (!target) throw new HttpError(404, "Bill not found");
+  if (target.type === "QUOTATION") throw new HttpError(400, "A quotation takes no payment. Convert it to a bill first.");
 
   const bill = await prisma.$transaction(async (tx) => {
     // Lock the bill so two people recording payments at once can't overwrite each other.

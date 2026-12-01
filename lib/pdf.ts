@@ -6,6 +6,7 @@ import { billAmounts } from "@/lib/discount";
 import { resolveBranding } from "@/lib/branding";
 import { imageFormat, upiConfigured, upiLink, upiQrAmount, upiShown, upiSlots } from "@/lib/upi";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
+import { quotationExpiry } from "@/lib/quotationDates";
 
 /** What the PDF needs from a bill (the public tracking page supplies exactly this, without private fields). */
 export type PdfBill = Pick<
@@ -24,6 +25,8 @@ export type PdfBill = Pick<
   | "dueDate"
   | "payments"
   | "subStore"
+  | "type"
+  | "quotationValidDays"
 > & {
   // Customers only ever see the description. (categoryName is only a fallback for old bills that have no description.)
   items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "categoryName" | "itemDiscount" | "itemDiscountType" | "gstRate">>)[];
@@ -118,14 +121,17 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
   doc.line(margin, y, right, y);
 
   // ---------- "TAX INVOICE" (GST on) or "INVOICE", centred between two lines
+  // A quotation is an estimate: titled QUOTATION, no GST breakdown, no payment / QR / prescription / tracking parts
+  const quotation = bill.type === "QUOTATION";
+  const validTill = quotation ? quotationExpiry({ date: bill.date, quotationValidDays: bill.quotationValidDays }) : null;
   const items = bill.items ?? [];
-  const taxed = billHasGst(items);
+  const taxed = !quotation && billHasGst(items);
   const gst = gstBreakdown(items.map((it) => ({ total: it.total, gstRate: it.gstRate })), bill.total);
   y += 7;
   doc.setFont(F, "bold");
   doc.setFontSize(13);
   doc.setTextColor(30, 30, 30);
-  doc.text(shop.gstEnabled || taxed ? "TAX INVOICE" : "INVOICE", pageW / 2, y, { align: "center" });
+  doc.text(quotation ? "QUOTATION" : shop.gstEnabled || taxed ? "TAX INVOICE" : "INVOICE", pageW / 2, y, { align: "center" });
   y += 3.5;
   doc.setDrawColor(180);
   doc.line(margin, y, right, y);
@@ -273,14 +279,18 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
     rule();
     y += 1;
   }
-  row(`${paidLabel(bill.amountDue)}:`, money(bill.amountPaid), { color: GREEN });
-  row("Balance Due:", money(bill.amountDue), { bold: bill.amountDue > 0, color: bill.amountDue > 0 ? RED : [30, 30, 30] });
-  if (bill.amountDue > 0 && bill.dueDate) row("Due by:", formatDate(bill.dueDate), { size: 8.5, color: GRAY });
-  row("Payment Status:", (PAYMENT_STATUS_LABELS[bill.paymentStatus as PaymentStatus] ?? bill.paymentStatus).toUpperCase(), { bold: true });
+  if (quotation) {
+    if (validTill) row("Valid till:", formatDate(validTill), { bold: true });
+  } else {
+    row(`${paidLabel(bill.amountDue)}:`, money(bill.amountPaid), { color: GREEN });
+    row("Balance Due:", money(bill.amountDue), { bold: bill.amountDue > 0, color: bill.amountDue > 0 ? RED : [30, 30, 30] });
+    if (bill.amountDue > 0 && bill.dueDate) row("Due by:", formatDate(bill.dueDate), { size: 8.5, color: GRAY });
+    row("Payment Status:", (PAYMENT_STATUS_LABELS[bill.paymentStatus as PaymentStatus] ?? bill.paymentStatus).toUpperCase(), { bold: true });
+  }
   doc.setTextColor(0);
 
   // ---------- Payment summary: money received per mode, total paid, balance due
-  {
+  if (!quotation) {
     const byMode = (m: string) => bill.payments.filter((p) => p.mode === m).reduce((t, p) => t + p.amount, 0);
     const other = bill.payments.filter((p) => p.mode !== "Cash" && p.mode !== "UPI" && p.mode !== "Card").reduce((t, p) => t + p.amount, 0);
     const body: string[][] = [["Cash", money(byMode("Cash"))], ["UPI", money(byMode("UPI"))], ["Card", money(byMode("Card"))]];
@@ -312,7 +322,7 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
   }
 
   // ---------- UPI: the shop's own QR image(s) — "Scan to Pay", 35 × 35 mm each, side by side
-  const uploaded = upiShown(shop) ? upiSlots(shop).filter((s) => s.qr) : [];
+  const uploaded = !quotation && upiShown(shop) ? upiSlots(shop).filter((s) => s.qr) : [];
   if (uploaded.length > 0) {
     try {
       const SIZE = 35;
@@ -355,7 +365,7 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
 
   // ---------- UPI QR generated for the amount: scan to pay the balance (or the UPI amount) — only when no QR image was uploaded
   const qrAmount = upiQrAmount({ amountDue: bill.amountDue, payments: bill.payments });
-  if (uploaded.length === 0 && upiConfigured(shop) && shop.upiId && qrAmount > 0) {
+  if (!quotation && uploaded.length === 0 && upiConfigured(shop) && shop.upiId && qrAmount > 0) {
     try {
       const QR = await import("qrcode");
       const dataUrl = await (QR.default ?? QR).toDataURL(upiLink({ upiId: shop.upiId, upiName: shop.upiName, amount: qrAmount, billNo: bill.billNo }), {
@@ -382,7 +392,7 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
   }
 
   // ---------- Prescription (when the bill has one)
-  const rx = bill.prescriptions?.[0];
+  const rx = quotation ? undefined : bill.prescriptions?.[0];
   if (rx) {
     y += 8;
     ensureSpace(48);
@@ -418,16 +428,18 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
   }
 
   // ---------- One link: track the order and download the bill
-  const link = trackingUrl(bill.trackingToken);
-  y += 9;
-  ensureSpace(10);
-  doc.setFont(F, "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(...GRAY);
-  doc.text("Track & Download:", margin, y);
-  doc.setTextColor(37, 99, 235);
-  doc.textWithLink(link, margin + doc.getTextWidth("Track & Download: ") + 0.5, y, { url: link });
-  doc.setTextColor(0);
+  if (!quotation) {
+    const link = trackingUrl(bill.trackingToken);
+    y += 9;
+    ensureSpace(10);
+    doc.setFont(F, "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...GRAY);
+    doc.text("Track & Download:", margin, y);
+    doc.setTextColor(37, 99, 235);
+    doc.textWithLink(link, margin + doc.getTextWidth("Track & Download: ") + 0.5, y, { url: link });
+    doc.setTextColor(0);
+  }
 
   // ---------- Footer on every page
   for (let i = 1; i <= doc.getNumberOfPages(); i++) {
@@ -438,7 +450,13 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
     doc.setFont(F, "normal");
     doc.setFontSize(10);
     doc.setTextColor(...GRAY);
-    doc.text("Thank you for your visit", pageW / 2, 277, { align: "center" });
+    if (quotation) {
+      doc.setFontSize(9);
+      const note = `This is a quotation, not a final invoice.${validTill ? ` Valid till ${formatDate(validTill)}.` : ""}`;
+      doc.text(note, pageW / 2, 277, { align: "center", maxWidth: right - margin });
+    } else {
+      doc.text("Thank you for your visit", pageW / 2, 277, { align: "center" });
+    }
   }
 
   return doc;

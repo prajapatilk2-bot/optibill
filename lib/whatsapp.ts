@@ -5,6 +5,7 @@ import { paidLabel, type PaymentEntry } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
 import { resolveBranding } from "@/lib/branding";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
+import { quotationExpiry } from "@/lib/quotationDates";
 
 // Country code added to 10-digit local numbers (India by default).
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
@@ -38,8 +39,26 @@ function paymentLine(payments: PaymentEntry[]): string {
   return [...byMode].map(([mode, amount]) => `${mode} ${rupees(amount)}`).join(", ");
 }
 
-/** The bill as WhatsApp-formatted text (*bold* markers are rendered by WhatsApp). */
+/** The quotation as WhatsApp text: items with prices, the total, how long it is valid and who to call. */
+export function buildQuotationMessage(bill: Bill, mainShop: ShopInfo): string {
+  const shop = resolveBranding(mainShop, bill.subStore);
+  const items = (bill.items ?? []).map((it) => `- ${it.description || it.categoryName || "Item"} × ${it.quantity} — ${rupees(it.total)}`);
+  const until = quotationExpiry(bill);
+  return [
+    `Dear ${bill.customerName?.trim() || "Customer"}, your quotation from ${shop.shopName}:`,
+    "",
+    ...items,
+    "",
+    `Total (incl. GST): ${rupees(bill.total)}`,
+    ...(until ? [`Valid until: ${formatDate(until.toISOString())}`] : []),
+    "",
+    `Call us to confirm your order: ${shop.phone || shop.shopName}`,
+  ].join("\n");
+}
+
+/** The bill as WhatsApp-formatted text (*bold* markers are rendered by WhatsApp). A quotation gets its own wording. */
 export function buildWhatsAppMessage(bill: Bill, mainShop: ShopInfo): string {
+  if (bill.type === "QUOTATION") return buildQuotationMessage(bill, mainShop);
   const shop = resolveBranding(mainShop, bill.subStore); // a branch bill is sent under the branch's name
   const items = (bill.items ?? []).map((it) => {
     // Customers see only what was typed (category / sub-category are internal)

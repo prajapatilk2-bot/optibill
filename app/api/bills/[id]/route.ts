@@ -12,6 +12,7 @@ import { moveBillStock } from "@/lib/billStock";
 import { parseDueDate, parseNewBillPayments, paymentColumns } from "@/lib/billPayments";
 import { costsFor, stripCost } from "@/lib/profit";
 import { isSuperAdmin } from "@/lib/roles";
+import { MAX_VALID_DAYS } from "@/lib/quotationDates";
 import { summarizePayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
 import { waitUntil } from "@vercel/functions";
@@ -24,7 +25,9 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
   const id = parseId(params.id);
   const bill = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, include: billInclude });
   if (!bill) throw new HttpError(404, "Bill not found");
-  return ok(stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)));
+  // A bill made by converting a quotation says where it came from
+  const convertedFrom = bill.type === "BILL" ? await prisma.bill.findFirst({ where: { convertedToBillId: id }, select: { id: true, billNo: true } }) : null;
+  return ok({ ...stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)), convertedFrom });
 });
 
 // Update the order status (all roles may do this).
@@ -33,8 +36,9 @@ export const PATCH = handle(async (req: Request, { params }: { params: { id: str
   const id = parseId(params.id);
   const { orderStatus } = await readJson(req);
   if (!isOrderStatus(orderStatus)) throw new HttpError(400, "Invalid order status");
-  const existing = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, select: { id: true, orderStatus: true } });
+  const existing = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, select: { id: true, orderStatus: true, type: true } });
   if (!existing) throw new HttpError(404, "Bill not found");
+  if (existing.type === "QUOTATION") throw new HttpError(400, "A quotation has no order status. Convert it to a bill first.");
   const bill = await prisma.bill.update({
     where: { id },
     data: existing.orderStatus === orderStatus ? {} : { orderStatus, statusUpdatedAt: new Date() },
@@ -52,6 +56,13 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const body = await readJson(req);
   const existing = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, include: { items: true, prescriptions: { orderBy: { id: "asc" }, take: 1 } } });
   if (!existing) throw new HttpError(404, "Bill not found");
+  const isQuotation = existing.type === "QUOTATION";
+  if (isQuotation && existing.quotationStatus === "CONVERTED") throw new HttpError(400, "This quotation was converted to a bill. Edit the bill instead.");
+  let validDays = existing.quotationValidDays;
+  if (isQuotation && body.quotationValidDays !== undefined && body.quotationValidDays !== "") {
+    validDays = Number(body.quotationValidDays);
+    if (!Number.isInteger(validDays) || validDays < 1 || validDays > MAX_VALID_DAYS) throw new HttpError(400, `Valid for must be a whole number of days, 1 to ${MAX_VALID_DAYS}`);
+  }
 
   const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
   const shopSettings = await getShop();
@@ -62,20 +73,22 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const discount = parseDiscount(body, subtotal);
   const total = round2(subtotal - discount.discountAmount);
 
-  const payments = parseNewBillPayments(body, total, new Date(), true); // payments keep the time they were received
-  const paySummary = summarizePayments(total, payments);
+  const payments = isQuotation ? [] : parseNewBillPayments(body, total, new Date(), true); // payments keep the time they were received
+  const paySummary = isQuotation ? { amountPaid: 0, amountDue: 0, paymentStatus: "UNPAID" as const, primaryPaymentMode: null } : summarizePayments(total, payments);
   const dueDate = paySummary.amountDue > 0 ? parseDueDate(body.dueDate) : null;
 
   const custInput = await readBillCustomerInput(body, user);
-  const rx = parseBillPrescription(body.prescription);
+  const rx = isQuotation ? null : parseBillPrescription(body.prescription);
   if (rx && !custInput.linkedCustomer && !custInput.typedName) throw new HttpError(400, "Enter the customer's name to save a prescription");
 
   const bill = await prisma.$transaction(async (tx) => {
     const { customer, customerName, customerMobile } = await resolveBillCustomer(tx, custInput, user);
 
     // Stock: put the old items back, then take the new ones out
-    await moveBillStock(tx, existing.items, "restore");
-    await moveBillStock(tx, items, "deduct");
+    if (!isQuotation) {
+      await moveBillStock(tx, existing.items, "restore");
+      await moveBillStock(tx, items, "deduct");
+    }
 
     await tx.billItem.deleteMany({ where: { billId: id } });
     await tx.bill.update({
@@ -94,6 +107,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
         paymentStatus: paySummary.paymentStatus,
         payments: payments as unknown as Prisma.InputJsonValue,
         dueDate,
+        ...(isQuotation ? { quotationValidDays: validDays } : {}),
         items: { create: items },
       },
     });
@@ -119,7 +133,7 @@ export const DELETE = handle(async (_req: Request, { params }: { params: { id: s
   const existing = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, include: { items: true } });
   if (!existing) throw new HttpError(404, "Bill not found");
   await prisma.$transaction(async (tx) => {
-    await moveBillStock(tx, existing.items, "restore");
+    if (existing.type !== "QUOTATION") await moveBillStock(tx, existing.items, "restore"); // a quotation never took any stock
     await tx.bill.delete({ where: { id } }); // BillItems and delivery requests are removed with it
   });
   return ok({ deleted: true, billNo: existing.billNo });

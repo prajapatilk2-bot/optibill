@@ -29,8 +29,8 @@ export async function generateMetadata({ params }: { params: { token: string } }
   };
 }
 
-function loadBill(token: string) {
-  return prisma.bill.findUnique({
+async function loadBill(token: string) {
+  const found = await prisma.bill.findUnique({
     where: { trackingToken: token.toLowerCase() },
     include: {
       // Items: only what the customer may see (no prices)
@@ -43,6 +43,7 @@ function loadBill(token: string) {
       prescriptions: { orderBy: { id: "asc" }, take: 1 },
     },
   });
+  return found && found.type === "BILL" ? found : null; // a quotation has no tracking page
 }
 type LoadedBill = NonNullable<Awaited<ReturnType<typeof loadBill>>>;
 

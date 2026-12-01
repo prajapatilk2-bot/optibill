@@ -75,6 +75,15 @@ npm run dev              # http://localhost:3000
 - **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
   Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
   branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
+- **Bill search & quotations** (Billing): search by customer, phone or bill number (typing waits 400 ms), a collapsible filter panel
+  (dates, payment status, type, payment mode; applied with *Apply Filters*), All / Bills / Quotations tabs with counts and pages of 20.
+  `GET /api/bills` returns `{ bills, total, page, totalPages, counts }` (`startDate`, `endDate`, `paymentStatus=PAID|PARTIAL|DUE`,
+  `type=BILL|QUOTATION|ALL`, `page`, `limit`; without `type` only bills).
+  A **quotation** is an estimate: *+ New Quotation* (valid for N days, default 7), numbered `QT-YYYYMMDD-0001`, no payment, no stock
+  change, no GST breakdown on its PDF ("This is a quotation, not a final invoice. Valid till …"). It is kept out of every sales,
+  dues, GST, dashboard and export figure. **Convert to Bill** (while OPEN and valid) creates a real bill, deducts the stock and marks
+  the quotation CONVERTED; the bill says "Converted from Quotation #…". Open quotations past their validity become EXPIRED (daily cron,
+  and whenever quotations are listed).
 - **Prescriptions** (optical): an Rx-pad form (OD / OS × SPH, CYL, AXIS, ADD, VISION), far / near PD, lens type, coating, frame size,
   doctor and notes. Values are checked on screen and on the server (SPH ±20 and CYL ±10 in 0.25 steps, AXIS 1–180 and only with a
   CYL, ADD 0 to +4, PD 50–80 / 45–75) and shown with a + for positive powers. The prescription page is a printable card (Print,

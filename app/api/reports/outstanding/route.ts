@@ -25,7 +25,7 @@ export const GET = handle(async (req: NextRequest) => {
   if (!Number.isFinite(min) || min < 0) throw new HttpError(400, "Invalid minimum amount");
   const search = sp.get("search")?.trim();
 
-  const where: Prisma.BillWhereInput = { amountDue: min > 0 ? { gte: min } : { gt: 0 } };
+  const where: Prisma.BillWhereInput = { type: "BILL", amountDue: min > 0 ? { gte: min } : { gt: 0 } };
   if (start || end) where.date = { ...(start ? { gte: dayStart(start) } : {}), ...(end ? { lt: dayEndExclusive(end) } : {}) };
   if (search) {
     where.OR = [

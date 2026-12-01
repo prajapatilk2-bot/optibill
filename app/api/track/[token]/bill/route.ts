@@ -19,7 +19,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
       subStore: { select: subStoreBrandingSelect }, // the branch's own name / logo / GST, when the bill belongs to one
     },
   });
-  if (!bill) throw new HttpError(404, "Order not found");
+  if (!bill || bill.type !== "BILL") throw new HttpError(404, "Order not found"); // a quotation has no tracking page
 
   return ok({
     shop: await getShop(),
