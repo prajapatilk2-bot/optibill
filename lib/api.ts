@@ -9,6 +9,9 @@ export async function api<T = unknown>(url: string, init?: RequestInit & { json?
   if (res.status === 401 && typeof window !== "undefined" && !url.startsWith("/api/auth/")) {
     window.location.href = "/login";
   }
+  if (res.status === 402 && typeof window !== "undefined") {
+    window.location.href = "/subscription-expired"; // subscription ended while the page was open
+  }
   let data: unknown = null;
   try {
     data = await res.json();

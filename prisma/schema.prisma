@@ -58,38 +58,46 @@ model PasswordResetToken {
 
 // Single row (id = 1): shop profile + delivery options.
 model ShopSettings {
-  id                     Int      @id @default(1)
-  shopName               String   @default("Optical Shop")
-  tagline                String?
-  phone                  String?
-  address                String?
-  logo                   String? // image as a base64 data URL
-  gstNumber              String?
+  id             Int     @id @default(1)
+  shopName       String  @default("Optical Shop")
+  tagline        String?
+  phone          String?
+  address        String?
+  logo           String? // image as a base64 data URL
+  gstNumber      String?
   // GST (tax): prices are GST-INCLUSIVE — tax is extracted from the price, never added on top
-  gstEnabled             Boolean  @default(false)
-  gstSlabs               Json     @default("[{\"name\":\"GST 5%\",\"rate\":5},{\"name\":\"GST 12%\",\"rate\":12},{\"name\":\"GST 18%\",\"rate\":18}]")
-  defaultGstRate         Float? // pre-selected on new bill items (must be one of the slab rates)
-  faviconBase64          String? // browser tab icon, base64 data URL
+  gstEnabled     Boolean @default(false)
+  gstSlabs       Json    @default("[{\"name\":\"GST 5%\",\"rate\":5},{\"name\":\"GST 12%\",\"rate\":12},{\"name\":\"GST 18%\",\"rate\":18}]")
+  defaultGstRate Float? // pre-selected on new bill items (must be one of the slab rates)
+  faviconBase64  String? // browser tab icon, base64 data URL
   // Payments: free UPI QR codes on bills
-  upiId                  String?
-  upiName                String?
-  upiQrEnabled           Boolean  @default(false)
+  upiId          String?
+  upiName        String?
+  upiQrEnabled   Boolean @default(false)
   // Second UPI slot + the shop's own QR images (data URLs, JPG/PNG up to 300 KB). Slot 1 = upiId / upiName / upiQr1Base64.
-  upiId2                 String?
-  upiName2               String?
-  upiQr1Base64           String?  @db.Text
-  upiQr2Base64           String?  @db.Text
+  upiId2         String?
+  upiName2       String?
+  upiQr1Base64   String? @db.Text
+  upiQr2Base64   String? @db.Text
+
+  // Subscription (managed by the vendor from the master admin's /admin panel; the deployment follows its LICENSE_KEY)
+  subscriptionStatus     String    @default("TRIAL") // TRIAL | ACTIVE | EXPIRED | SUSPENDED
+  subscriptionEnd        DateTime? // first moment the subscription is over (the end date's last day is still covered)
+  trialDays              Int       @default(14)
+  ownerEmail             String?
+  ownerPhone             String?
+  licenseKey             String?   @unique
   // WhatsApp (optional): the cloud server (see /whatsapp-bridge) that sends messages from the shop's own number
   whatsappServerUrl      String? // e.g. https://optibill-whatsapp.onrender.com
   whatsappApiKey         String? // the server's MASTER_API_KEY, stored ENCRYPTED, never sent back to the browser
   whatsappSessionId      String? // this shop's id on that server
-  whatsappAutoSend       Boolean  @default(false) // message the customer when a bill is created
-  whatsappAutoSendStatus Boolean  @default(false) // message the customer when the order status changes
-  deliveryEnabled        Boolean  @default(false)
-  deliveryPerKm          Float    @default(0)
+  whatsappAutoSend       Boolean   @default(false) // message the customer when a bill is created
+  whatsappAutoSendStatus Boolean   @default(false) // message the customer when the order status changes
+  deliveryEnabled        Boolean   @default(false)
+  deliveryPerKm          Float     @default(0)
   deliveryMinOrder       Float?
   deliveryNote           String?
-  updatedAt              DateTime @updatedAt
+  updatedAt              DateTime  @updatedAt
 }
 
 model Category {
@@ -277,4 +285,37 @@ model Expense {
   createdAt DateTime @default(now())
 
   @@index([date])
+}
+
+// ---- Vendor side: every shop that has been deployed (used on the master admin's own deployment)
+model Client {
+  id                String      @id @default(cuid())
+  shopName          String
+  ownerName         String
+  ownerEmail        String
+  ownerPhone        String
+  deploymentUrl     String
+  licenseKey        String      @unique
+  plan              String      @default("BASIC") // BASIC | STANDARD | PREMIUM (labels for now)
+  subscriptionStart DateTime    @default(now())
+  subscriptionEnd   DateTime // first moment the subscription is over
+  status            String      @default("ACTIVE") // TRIAL | ACTIVE | SUSPENDED | EXPIRED
+  notes             String?
+  // Store details to pre-fill in the client's Settings the first time that deployment checks in
+  settingsPrefill   Json?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  logs              ClientLog[]
+}
+
+// History of a client's status / expiry changes and reminders
+model ClientLog {
+  id        Int      @id @default(autoincrement())
+  clientId  String
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  action    String // CREATED | SUSPENDED | ACTIVATED | EXTENDED | EXPIRED | REMINDER | UPDATED
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([clientId, createdAt])
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { SessionProvider } from "@/components/SessionContext";
-import { ROLE_LABELS, canManageStock, canSeeFinance, type Role } from "@/lib/roles";
+import { ROLE_LABELS, canManageStock, canSeeFinance, isMasterAdmin, type Role } from "@/lib/roles";
 import type { SessionUser } from "@/lib/session-types";
 import type { ShopInfo } from "@/lib/types";
 
@@ -25,6 +25,7 @@ const NAV: NavItem[] = [
   { href: "/expenses", label: "Expenses", icon: "💸", allow: canSeeFinance },
   { href: "/reports", label: "Reports", icon: "📈", allow: canSeeFinance },
   { href: "/settings", label: "Settings", icon: "⚙️", allow: canSeeFinance },
+  { href: "/admin/clients", label: "Clients", icon: "🏢", allow: isMasterAdmin },
 ];
 
 export default function AppShell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; children: React.ReactNode }) {

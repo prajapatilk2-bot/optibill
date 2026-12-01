@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { ROLES, ROLE_LABELS, type Role } from "@/lib/roles";
+import { ASSIGNABLE_ROLES, ROLE_LABELS, type Role } from "@/lib/roles";
 import type { SubStore, UserRow } from "@/lib/types";
 import { ConfirmDialog, EmptyState, Modal, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -164,7 +164,7 @@ export default function UsersPanel() {
             <div>
               <label className="label" htmlFor="u-role">Role *</label>
               <select id="u-role" className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-                {ROLES.map((r) => (
+                {ASSIGNABLE_ROLES.map((r) => (
                   <option key={r} value={r}>{ROLE_LABELS[r]}</option>
                 ))}
               </select>

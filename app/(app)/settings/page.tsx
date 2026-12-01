@@ -11,6 +11,7 @@ import SubStoresPanel from "@/components/settings/SubStoresPanel";
 import CategoriesPanel from "@/components/settings/CategoriesPanel";
 import WhatsAppPanel from "@/components/settings/WhatsAppPanel";
 import { useUser } from "@/components/SessionContext";
+import { isSuperAdmin } from "@/lib/roles";
 
 const TABS = [
   { key: "shop", label: "🏪 Shop", adminOnly: true },
@@ -27,7 +28,7 @@ type TabKey = (typeof TABS)[number]["key"];
 export default function SettingsPage() {
   const user = useUser();
   // Super Admin sees every tab. A Manager only gets Tax / GST (the server enforces this too).
-  const tabs = TABS.filter((t) => !t.adminOnly || user.role === "SUPER_ADMIN");
+  const tabs = TABS.filter((t) => !t.adminOnly || isSuperAdmin(user.role));
   const [tab, setTab] = useState<TabKey>(tabs[0].key);
   return (
     <>

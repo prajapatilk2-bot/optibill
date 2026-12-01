@@ -7,8 +7,9 @@ import { needsEmail, parseEmail, parsePassword, parseRoleAndStore, parseUsername
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async () => {
-  await requireUser("SUPER_ADMIN");
+  const me = await requireUser("SUPER_ADMIN");
   const users = await prisma.user.findMany({
+    where: me.role === "MASTER_ADMIN" ? {} : { role: { not: "MASTER_ADMIN" } }, // the vendor's login isn't listed for shop owners
     select: { id: true, name: true, username: true, email: true, role: true, subStoreId: true, subStore: { select: { name: true } }, isActive: true, createdAt: true },
     orderBy: [{ isActive: "desc" }, { createdAt: "asc" }],
   });

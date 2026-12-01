@@ -1,5 +1,5 @@
 import { HttpError, requiredStr, str } from "@/lib/http";
-import { isRole, type Role } from "@/lib/roles";
+import { ASSIGNABLE_ROLES, type Role } from "@/lib/roles";
 import { prisma } from "@/lib/db";
 
 export const MIN_PASSWORD = 6;
@@ -19,12 +19,13 @@ export function parsePassword(raw: unknown): string {
 
 /** Validates role + branch together: only SUB_STORE_STAFF has (and requires) a sub-store. */
 export async function parseRoleAndStore(roleRaw: unknown, subStoreRaw: unknown): Promise<{ role: Role; subStoreId: number | null }> {
-  if (!isRole(roleRaw)) throw new HttpError(400, "Choose a valid role");
-  if (roleRaw !== "SUB_STORE_STAFF") return { role: roleRaw, subStoreId: null };
+  if (typeof roleRaw !== "string" || !(ASSIGNABLE_ROLES as readonly string[]).includes(roleRaw)) throw new HttpError(400, "Choose a valid role");
+  const role = roleRaw as Role;
+  if (role !== "SUB_STORE_STAFF") return { role, subStoreId: null };
   const id = Number(subStoreRaw);
   if (!subStoreRaw || !Number.isInteger(id)) throw new HttpError(400, "Choose a sub-store for Sub-Store Staff");
   if (!(await prisma.subStore.findUnique({ where: { id } }))) throw new HttpError(400, "That sub-store doesn't exist");
-  return { role: roleRaw, subStoreId: id };
+  return { role, subStoreId: id };
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

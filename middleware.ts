@@ -6,6 +6,9 @@ const isPublic = (p: string) =>
   p === "/login" ||
   p === "/api/auth/login" ||
   p === "/api/auth/logout" ||
+  p === "/subscription-expired" || // shown to a locked-out shop (no navigation on it)
+  p === "/api/license/check" || // called by client deployments with their licence key
+  p === "/api/cron/check-subscriptions" || // protected by CRON_SECRET
   p === "/manifest.webmanifest" || // PWA files are fetched without a login (the browser asks for the manifest without cookies)
   p === "/sw.js" ||
   p === "/icon-192.png" ||
@@ -18,6 +21,8 @@ const isPublic = (p: string) =>
   p.startsWith("/api/track/");
 
 const SUPER_ADMIN_ONLY = ["/api/users", "/api/sub-stores"];
+// The vendor's client panel
+const MASTER_ONLY = ["/admin", "/api/admin"];
 // Super Admin + Manager. (/settings: a Manager sees only the Tax / GST tab; the API enforces the rest)
 const FINANCE_ONLY = ["/expenses", "/reports", "/stock", "/settings", "/api/expenses", "/api/reports", "/api/whatsapp"];
 
@@ -46,8 +51,9 @@ export async function middleware(req: NextRequest) {
   }
 
   const forbidden =
-    (matches(pathname, SUPER_ADMIN_ONLY) && role !== "SUPER_ADMIN") ||
-    (matches(pathname, FINANCE_ONLY) && role !== "SUPER_ADMIN" && role !== "MANAGER");
+    (matches(pathname, MASTER_ONLY) && role !== "MASTER_ADMIN") ||
+    (matches(pathname, SUPER_ADMIN_ONLY) && role !== "SUPER_ADMIN" && role !== "MASTER_ADMIN") ||
+    (matches(pathname, FINANCE_ONLY) && role !== "SUPER_ADMIN" && role !== "MASTER_ADMIN" && role !== "MANAGER");
   if (forbidden) {
     if (isApi) return NextResponse.json({ error: "You don't have permission to do this" }, { status: 403 });
     return NextResponse.redirect(new URL("/dashboard", req.url));

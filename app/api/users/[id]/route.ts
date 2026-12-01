@@ -10,7 +10,8 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const id = parseId(params.id);
   const body = await readJson(req);
   const target = await prisma.user.findUnique({ where: { id } });
-  if (!target) throw new HttpError(404, "User not found");
+  if (!target || (target.role === "MASTER_ADMIN" && me.role !== "MASTER_ADMIN")) throw new HttpError(404, "User not found");
+  if (target.role === "MASTER_ADMIN") throw new HttpError(400, "The Master Admin login can't be changed here");
 
   const name = body.name !== undefined ? requiredStr(body.name, "Name") : target.name;
   const { role, subStoreId } =

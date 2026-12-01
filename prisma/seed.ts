@@ -27,6 +27,26 @@ async function main() {
     // only fills a missing email; never overwrites anything the owner has set
     await prisma.user.update({ where: { id: existing.id }, data: { email: adminEmail } }).catch(() => {});
   }
+  // The vendor's own deployment: MASTER_USERNAME / MASTER_PASSWORD create the MASTER_ADMIN login (access to /admin) and
+  // exempt this deployment from the subscription clock. Never overwrites an existing login.
+  const masterName = process.env.MASTER_USERNAME?.trim().toLowerCase();
+  const masterPass = process.env.MASTER_PASSWORD;
+  if (masterName && masterPass) {
+    const found = await prisma.user.findFirst({ where: { username: { equals: masterName, mode: "insensitive" } } });
+    if (!found) {
+      await prisma.user.create({
+        data: {
+          name: "Master Admin",
+          username: masterName,
+          email: process.env.MASTER_EMAIL?.trim().toLowerCase() || null,
+          passwordHash: await bcrypt.hash(masterPass, 10),
+          role: "MASTER_ADMIN",
+        },
+      });
+      console.log(`Created MASTER_ADMIN user "${masterName}"`);
+    }
+    await prisma.shopSettings.update({ where: { id: 1 }, data: { subscriptionStatus: "ACTIVE", subscriptionEnd: null } });
+  }
   console.log("Seed complete");
 }
 

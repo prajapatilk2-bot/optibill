@@ -1,0 +1,48 @@
+import crypto from "crypto";
+import { prisma } from "@/lib/db";
+import { handle, ok, HttpError } from "@/lib/http";
+import { logClient, sendRenewalReminder } from "@/lib/clients";
+import { WARN_DAYS, daysLeftUntil } from "@/lib/subscriptionDates";
+
+export const dynamic = "force-dynamic";
+
+/** Vercel Cron sends "Authorization: Bearer <CRON_SECRET>". Without CRON_SECRET set, the route stays closed. */
+function authorized(req: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const given = Buffer.from(req.headers.get("authorization") ?? "");
+  const want = Buffer.from(`Bearer ${secret}`);
+  return given.length === want.length && crypto.timingSafeEqual(given, want);
+}
+
+// Runs daily (vercel.json). For every client: ends that have passed -> EXPIRED; ends exactly 7 days away -> a WhatsApp + email reminder.
+export const GET = handle(async (req: Request) => {
+  if (!authorized(req)) throw new HttpError(401, "Unauthorized");
+  const now = new Date();
+  const clients = await prisma.client.findMany({ where: { status: { in: ["ACTIVE", "TRIAL"] } } });
+  const summary = { checked: clients.length, expired: [] as string[], reminded: [] as string[], failed: [] as string[] };
+
+  for (const c of clients) {
+    try {
+      const left = daysLeftUntil(c.subscriptionEnd, now) ?? 0;
+      if (left === 0) {
+        await prisma.client.update({ where: { id: c.id }, data: { status: "EXPIRED" } });
+        await logClient(c.id, "EXPIRED", "Subscription ended");
+        console.log(`[subscriptions] ${c.shopName} expired`);
+        summary.expired.push(c.shopName);
+      } else if (left === WARN_DAYS) {
+        // once per approach (guards against the cron firing twice in a day)
+        const recent = await prisma.clientLog.findFirst({ where: { clientId: c.id, action: "REMINDER", createdAt: { gt: new Date(now.getTime() - 3 * 86_400_000) } } });
+        if (recent) continue;
+        const r = await sendRenewalReminder(c);
+        await logClient(c.id, "REMINDER", `Automatic (7 days) · WhatsApp ${r.whatsapp}, email ${r.email}`);
+        console.log(`[subscriptions] reminded ${c.shopName}: WhatsApp ${r.whatsapp}, email ${r.email}`);
+        summary.reminded.push(c.shopName);
+      }
+    } catch (e) {
+      console.error(`[subscriptions] ${c.shopName}:`, e instanceof Error ? e.message : e);
+      summary.failed.push(c.shopName);
+    }
+  }
+  return ok(summary);
+});

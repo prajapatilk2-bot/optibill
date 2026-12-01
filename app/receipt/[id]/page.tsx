@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getSessionUser, scopeFilter } from "@/lib/session";
 import { getShop } from "@/lib/shop";
+import { getSubscription } from "@/lib/subscription";
 import { resolveBranding, subStoreBrandingSelect } from "@/lib/branding";
 import { customerDeletedSelect, maskDeletedCustomer } from "@/lib/billCustomerMask";
 import type { Bill } from "@/lib/types";
@@ -15,6 +16,7 @@ export const metadata: Metadata = { title: "Receipt", robots: { index: false, fo
 export default async function ReceiptPage({ params }: { params: { id: string } }) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (user.role !== "MASTER_ADMIN" && (await getSubscription()).blocked) redirect("/subscription-expired");
   const id = Number(params.id);
   if (!Number.isInteger(id) || id <= 0) notFound();
 

@@ -75,6 +75,18 @@ npm run dev              # http://localhost:3000
 - **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
   Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
   branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
+- **Subscriptions (vendor use)**: every deployment has a subscription (`TRIAL` → `ACTIVE` / `EXPIRED` / `SUSPENDED`). When it is
+  suspended or over, every page and API call is locked and users see a full-page "Your subscription has expired" with a
+  *WhatsApp to Renew* button (`VENDOR_WHATSAPP`); within 7 days of the end a yellow banner warns (dismissible for the login).
+  Existing shops are not affected (they are migrated as `ACTIVE`, no end date); only brand-new deployments start a 14-day trial.
+  - **Vendor deployment**: set `MASTER_USERNAME` / `MASTER_PASSWORD` (the seed creates a Master Admin and exempts that deployment),
+    `VENDOR_WHATSAPP`, `CRON_SECRET`, and connect WhatsApp in Settings. Master Admin has all Super Admin powers plus **Clients**
+    (`/admin/clients`): create a client (licence key = UUID), suspend / activate, edit expiry, send a renewal reminder, notes and history.
+  - **Client deployment**: set `LICENSE_KEY` and `LICENSE_SERVER_URL` (the vendor app's address). It then copies its status and end
+    date from `/api/license/check` (re-checked every 10 minutes, every minute while locked) and applies the store details you
+    pre-filled the first time it links.
+  - A daily Vercel cron (`/api/cron/check-subscriptions`, 09:00 UTC, protected by `CRON_SECRET`) marks ended clients `EXPIRED` and
+    sends the 7-day WhatsApp + email reminder.
 - **Install as an app (PWA)**: open the site in Chrome / Edge on a PC, tablet or phone and choose *Install OptiBill* (or, on iPhone,
   Share → Add to Home Screen). It then opens in its own window with shortcuts for New Bill, Customers and Dashboard. The service
   worker (`public/sw.js`) only keeps static files; pages and `/api/` data are never cached, so nothing private stays on a shared

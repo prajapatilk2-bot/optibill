@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, round2, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
+import { isSuperAdmin } from "@/lib/roles";
 import { getShop } from "@/lib/shop";
 import { optionalText } from "@/lib/users";
 import { MAX_FAVICON_CHARS, MAX_LOGO_CHARS, MAX_UPI_QR_CHARS, parseImageDataUrl } from "@/lib/imageInput";
@@ -50,7 +51,7 @@ function parseSlabs(raw: unknown): GstSlab[] {
 export const PUT = handle(async (req: Request) => {
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const body = await readJson(req);
-  if (user.role !== "SUPER_ADMIN" && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
+  if (!isSuperAdmin(user.role) && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
     throw new HttpError(403, "Managers can only change the Tax / GST settings");
   }
   const data: Record<string, unknown> = {};

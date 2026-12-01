@@ -3,5 +3,13 @@
   "framework": "nextjs",
   "installCommand": "npm install",
   "buildCommand": "npm run build && npm run db:seed",
-  "regions": ["sin1"]
+  "regions": [
+    "sin1"
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/check-subscriptions",
+      "schedule": "0 9 * * *"
+    }
+  ]
 }
