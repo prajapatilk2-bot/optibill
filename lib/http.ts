@@ -8,6 +8,13 @@ export class HttpError extends Error {
 
 export const ok = <T>(data: T, status = 200) => NextResponse.json(data, { status });
 
+/**
+ * A read-only list the browser may keep for a moment: it can show the cached copy while it re-checks in the background
+ * (up to 30 s). Private (never a shared cache) and keyed by the login cookie, so another user's login never sees it.
+ */
+export const okCached = <T>(data: T) =>
+  NextResponse.json(data, { headers: { "Cache-Control": "private, s-maxage=0, stale-while-revalidate=30", Vary: "Cookie" } });
+
 /** Wrap a route handler so thrown HttpErrors / unexpected errors become JSON responses. */
 export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {

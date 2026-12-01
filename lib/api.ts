@@ -4,11 +4,24 @@ import { beginAction } from "@/lib/pending";
  * Small client-side fetch wrapper: throws Error(message) for non-2xx responses.
  * A request that changes data also puts the clicked button into its loading state (see lib/pending.ts).
  */
+// The read-only lists may be cached by the browser for a few seconds (Cache-Control: stale-while-revalidate=30). So that a
+// change made here never comes back looking un-done, reads skip that cache for a little longer than the window after any change.
+const HTTP_CACHE_WINDOW_MS = 35_000;
+let lastChange = 0;
+
 export async function api<T = unknown>(url: string, init?: RequestInit & { json?: unknown }): Promise<T> {
   const { json, ...rest } = init ?? {};
+  const method = (rest.method ?? "GET").toUpperCase();
+  const isRead = method === "GET" || method === "HEAD";
+  if (isRead && !rest.cache && Date.now() - lastChange < HTTP_CACHE_WINDOW_MS) rest.cache = "no-store";
   const end = beginAction(rest.method);
   try {
-    return await request<T>(url, json, rest);
+    const result = await request<T>(url, json, rest);
+    if (!isRead) lastChange = Date.now();
+    return result;
+  } catch (e) {
+    if (!isRead) lastChange = Date.now(); // it may have half-worked: don't trust cached lists
+    throw e;
   } finally {
     end();
   }

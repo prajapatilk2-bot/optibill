@@ -2,14 +2,17 @@
 
 import ExportCsvButton from "@/components/ExportCsvButton";
 import { STOCK_COLUMNS, downloadCsv, stockRows } from "@/lib/csvExport";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CategorySelect from "@/components/CategorySelect";
 import { api } from "@/lib/api";
 import { STOCK_REASONS, stockState } from "@/lib/stock";
 import { formatDateTime } from "@/lib/format";
 import type { Category, StockItem } from "@/lib/types";
-import { ConfirmDialog, EmptyState, Modal, Spinner } from "@/components/ui";
+import { ConfirmDialog, EmptyState, Modal } from "@/components/ui";
+import { RowsSkeleton, StatCardsSkeleton } from "@/components/Skeleton";
+import useSWR from "swr";
+import { fresh } from "@/lib/swr";
 import { useToast } from "@/components/Toast";
 
 interface Adjustment {
@@ -281,8 +284,6 @@ function Row({
 /** The Stock Management screen: report cards + one row per tracked category / sub-category. */
 export default function StockManager() {
   const toast = useToast();
-  const [items, setItems] = useState<StockItem[] | null>(null);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [adjusting, setAdjusting] = useState<StockItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<StockItem | null>(null);
@@ -291,21 +292,18 @@ export default function StockManager() {
   const router = useRouter();
   const onlyLow = params.get("filter") === "low"; // /stock?filter=low shows only low / out-of-stock lines
 
-  const load = useCallback(async () => {
-    try {
-      const [s, c] = await Promise.all([api<StockItem[]>("/api/stock"), api<Category[]>("/api/categories")]);
-      setItems(s);
-      setCategories(c);
-    } catch (e) {
-      toast.error((e as Error).message);
-      setItems([]);
-    }
-  }, [toast]);
+  // Cached lists (SWR): opening Stock again shows the last result at once and refreshes it quietly.
+  const { data: stockData, error, mutate: mutateItems } = useSWR<StockItem[]>("/api/stock");
+  const { data: categoryData, mutate: mutateCategories } = useSWR<Category[]>("/api/categories");
+  const items = stockData ?? (error ? [] : undefined);
+  const categories = categoryData ?? [];
   useEffect(() => {
-    load();
-  }, [load]);
+    if (error) toast.error((error as Error).message);
+  }, [error, toast]);
+  /** Refetch both lists (past the browser cache) after something was added / removed */
+  const load = () => Promise.all([mutateItems(fresh<StockItem[]>("/api/stock"), { revalidate: false }), mutateCategories(fresh<Category[]>("/api/categories"), { revalidate: false })]);
 
-  const replace = (s: StockItem) => setItems((list) => (list ? list.map((x) => (x.id === s.id ? { ...x, ...s } : x)) : list));
+  const replace = (s: StockItem) => mutateItems((list) => (list ? list.map((x) => (x.id === s.id ? { ...x, ...s } : x)) : list), { revalidate: false });
 
   async function remove() {
     if (!removing) return;
@@ -322,7 +320,12 @@ export default function StockManager() {
     }
   }
 
-  if (items === null) return <Spinner />;
+  if (items === undefined) return (
+    <>
+      <StatCardsSkeleton count={3} />
+      <RowsSkeleton rows={7} cols={6} />
+    </>
+  );
 
   const shown = onlyLow ? items.filter((s) => ["low", "out"].includes(stockState(s))) : items;
   const low = items.filter((s) => stockState(s) === "low").length;

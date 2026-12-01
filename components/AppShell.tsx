@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { AppSWRProvider } from "@/lib/swr";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -112,6 +113,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
 
   return (
     <SessionProvider user={user} shop={shop}>
+      <AppSWRProvider>
       <div className="min-h-screen md:flex">
         {/* Desktop / tablet sidebar */}
         <aside className="no-print hidden w-60 shrink-0 flex-col border-r border-gray-200 bg-white md:fixed md:inset-y-0 md:flex">
@@ -119,7 +121,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
             <ShopMark shop={shop} />
           </div>
           <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-            <Link href="/billing/new" className="btn-primary mb-3 w-full">
+            <Link prefetch href="/billing/new" className="btn-primary mb-3 w-full">
               + New Bill
             </Link>
             {nav.map((n) =>
@@ -139,7 +141,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
                   {groupOpen(n) && (
                     <div id={`nav-group-${n.label}`} className="ml-4 space-y-0.5 border-l border-gray-200 pl-2">
                       {n.children.map((c) => (
-                        <Link
+                        <Link prefetch
                           key={c.href}
                           href={c.href}
                           className={`flex min-h-[40px] items-center gap-2 rounded-lg px-3 text-sm font-medium ${childActive(c.href) ? "bg-indigo-50 text-indigo-700" : "text-gray-600 hover:bg-gray-100"}`}
@@ -152,7 +154,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
                   )}
                 </div>
               ) : (
-                <Link
+                <Link prefetch
                   key={n.href}
                   href={n.href}
                   className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-sm font-medium ${
@@ -218,7 +220,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
                   .filter((n) => !["/dashboard", "/customers"].includes(n.href))
                   .flatMap((n) => (n.children ? n.children.map((c) => ({ ...c, href: c.href, label: c.label, icon: c.icon, child: true })) : [n]))
                   .map((n) => (
-                    <Link
+                    <Link prefetch
                       key={n.href}
                       href={n.href}
                       onClick={() => setDrawer(false)}
@@ -245,6 +247,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
           </div>
         )}
       </div>
+      </AppSWRProvider>
     </SessionProvider>
   );
 }
@@ -265,7 +268,7 @@ function ShopMark({ shop, small }: { shop: ShopInfo; small?: boolean }) {
 
 function Tab({ href, icon, label, active }: { href: string; icon: string; label: string; active: boolean }) {
   return (
-    <Link
+    <Link prefetch
       href={href}
       className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium ${
         active ? "text-indigo-600" : "text-gray-500"

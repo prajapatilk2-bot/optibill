@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
+import { handle, ok, okCached, readJson, requiredStr, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { activeStock } from "@/lib/categoryDelete";
 import { canSeeFinance } from "@/lib/roles";
@@ -16,7 +16,7 @@ export const GET = handle(async () => {
     orderBy: [{ category: { name: "asc" } }, { subCategory: { name: "asc" } }, { id: "asc" }],
   });
   // Cost prices are for Super Admin / Manager (staff only need the counts)
-  return ok(canSeeFinance(user.role) ? rows : rows.map(({ costPrice: _c, ...r }) => r));
+  return okCached(canSeeFinance(user.role) ? rows : rows.map(({ costPrice: _c, ...r }) => r));
 });
 
 // Start tracking stock for a category, or for one of its sub-categories.

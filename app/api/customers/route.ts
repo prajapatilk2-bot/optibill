@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, HttpError } from "@/lib/http";
+import { handle, ok, okCached, readJson, HttpError } from "@/lib/http";
 import { parseCustomerBody } from "@/lib/customers";
 import { isScoped, requireUser, scopeFilter } from "@/lib/session";
 
@@ -25,9 +25,9 @@ export const GET = handle(async (req: NextRequest) => {
   if (req.nextUrl.searchParams.get("withStats") === "true" && customers.length > 0) {
     const sums = await prisma.bill.groupBy({ by: ["customerId"], where: { type: "BILL", customerId: { in: customers.map((c) => c.id) } }, _count: { _all: true }, _sum: { total: true } });
     const byId = new Map(sums.map((s) => [s.customerId, s]));
-    return ok(customers.map((c) => ({ ...c, billCount: byId.get(c.id)?._count._all ?? 0, totalSpent: Math.round((byId.get(c.id)?._sum.total ?? 0) * 100) / 100 })));
+    return okCached(customers.map((c) => ({ ...c, billCount: byId.get(c.id)?._count._all ?? 0, totalSpent: Math.round((byId.get(c.id)?._sum.total ?? 0) * 100) / 100 })));
   }
-  return ok(customers);
+  return okCached(customers);
 });
 
 export const POST = handle(async (req: Request) => {

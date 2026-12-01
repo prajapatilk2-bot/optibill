@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, str, round2, HttpError } from "@/lib/http";
+import { handle, ok, okCached, readJson, str, round2, HttpError } from "@/lib/http";
 import { buildBillWhere, nextBillNo } from "@/lib/bills";
 import { expireQuotations } from "@/lib/quotations";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
@@ -52,7 +52,7 @@ export const GET = handle(async (req: NextRequest) => {
   });
   // ?include=items adds each bill's lines (used by the CSV exports); cost prices stay Super Admin only
   const showCost = isSuperAdmin(user.role);
-  return ok({ bills: rows.map((r) => stripCost(maskDeletedCustomer(r) as typeof r & { items?: { costPrice?: number }[] }, showCost)), total, page, totalPages, counts: { all: quotes + real, bills: real, quotations: quotes } });
+  return okCached({ bills: rows.map((r) => stripCost(maskDeletedCustomer(r) as typeof r & { items?: { costPrice?: number }[] }, showCost)), total, page, totalPages, counts: { all: quotes + real, bills: real, quotations: quotes } });
 });
 
 export const POST = handle(async (req: Request) => {

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { useEffect } from "react";
 import { formatMoney, formatTime } from "@/lib/format";
 import type { Bill } from "@/lib/types";
 import PaymentBreakdown, { type ModeStat } from "@/components/PaymentBreakdown";
-import { EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
+import { EmptyState, PageHeader, PaymentStatusBadge } from "@/components/ui";
+import { DashboardSkeleton } from "@/components/Skeleton";
+import useSWR from "swr";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
 import { canManageStock } from "@/lib/roles";
@@ -23,18 +24,17 @@ interface Dashboard {
 export default function DashboardPage() {
   const toast = useToast();
   const user = useUser();
-  const [d, setD] = useState<Dashboard | null>(null);
-  const [due, setDue] = useState(0); // customers due for the annual checkup (Manager and above)
-
-  useEffect(() => {
-    api<Dashboard>("/api/dashboard").then(setD).catch((e) => toast.error(e.message));
-  }, [toast]);
+  // Cached (SWR): coming back to the dashboard shows the last numbers at once and refreshes them quietly.
+  // The two requests start together, not one after the other.
   const sees = canManageStock(user.role); // Super Admin / Manager (same people who may open the Reminders page)
+  const { data: d, error } = useSWR<Dashboard>("/api/dashboard");
+  const { data: dueData } = useSWR<{ count: number }>(sees ? "/api/reminders/count" : null); // customers due for the annual checkup
+  const due = dueData?.count ?? 0;
   useEffect(() => {
-    if (sees) api<{ count: number }>("/api/reminders/count").then((r) => setDue(r.count)).catch(() => {});
-  }, [sees]);
+    if (error) toast.error((error as Error).message);
+  }, [error, toast]);
 
-  if (!d) return <Spinner />;
+  if (!d) return <DashboardSkeleton />;
 
   const stats = [
     { label: "Today's Sales", value: formatMoney(d.today.sales), icon: "💰", tone: "text-indigo-700" },

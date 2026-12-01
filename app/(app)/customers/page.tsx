@@ -11,7 +11,10 @@ import ExportCsvButton from "@/components/ExportCsvButton";
 import { restoreIds, withoutIds } from "@/lib/optimistic";
 import { CUSTOMER_COLUMNS, customerRows, downloadCsv } from "@/lib/csvExport";
 import { customerDeleteMessage, customerDeleteUrl } from "@/lib/customerDelete";
-import { ConfirmDialog, EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
+import { ConfirmDialog, EmptyState, PageHeader, SearchInput } from "@/components/ui";
+import { RowsSkeleton } from "@/components/Skeleton";
+import useSWR from "swr";
+import { fresh } from "@/lib/swr";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
 import { canEditRecords, canSeeFinance } from "@/lib/roles";
@@ -21,32 +24,19 @@ export default function CustomersPage() {
   const role = useUser().role;
   const showBranch = canSeeFinance(role);
   const canEdit = canEditRecords(role); // Edit / Delete: Super Admin and Manager only
-  const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
   const [deleting, setDeleting] = useState<{ customer: Customer; prescriptionCount: number } | null>(null);
-  const [reload, setReload] = useState(0);
 
+  // Cached list (SWR): opening the page again shows the last result at once and refreshes it quietly.
+  const key = `/api/customers${qs({ search: debouncedSearch })}`;
+  const { data: customers, error, mutate } = useSWR<Customer[]>(key);
   useEffect(() => {
-    // Debounce typing; ignore stale responses.
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await api<Customer[]>(`/api/customers${qs({ search: debouncedSearch })}`);
-        if (!cancelled) setCustomers(data);
-      } catch (e) {
-        if (!cancelled) {
-          toast.error((e as Error).message);
-          setCustomers([]);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch, reload, toast]);
+    if (error) toast.error((error as Error).message);
+  }, [error, toast]);
+  const reload = () => mutate(fresh<Customer[]>(key), { revalidate: false }); // after an add / edit: refetch past the HTTP cache
 
   // Ask the server how many prescriptions go with the customer, then show the confirmation.
   async function startDelete(c: Customer) {
@@ -63,11 +53,11 @@ export default function CustomersPage() {
     if (!deleting) return;
     const { customer } = deleting;
     const before = customers ?? [];
-    setCustomers((list) => (list ? withoutIds(list, [customer.id]) : list));
+    mutate((list) => (list ? withoutIds(list, [customer.id]) : list), { revalidate: false });
     setDeleting(null);
     toast.success(`${customer.name} deleted`);
     api(customerDeleteUrl(customer.id), { method: "DELETE" }).catch((e) => {
-      setCustomers((list) => (list ? restoreIds(list, before, [customer.id]) : before));
+      mutate((list) => (list ? restoreIds(list, before, [customer.id]) : before), { revalidate: false });
       toast.error(`${customer.name} was not deleted: ${(e as Error).message}`);
     });
   }
@@ -91,8 +81,8 @@ export default function CustomersPage() {
         <SearchInput value={search} onChange={setSearch} placeholder="Search by name or mobile" />
       </div>
 
-      {customers === null ? (
-        <Spinner />
+      {customers === undefined ? (
+        <RowsSkeleton rows={8} cols={5} />
       ) : customers.length === 0 ? (
         <div className="card">
           <EmptyState
@@ -177,7 +167,7 @@ export default function CustomersPage() {
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            setReload((n) => n + 1);
+            reload();
           }}
         />
       )}
@@ -196,7 +186,7 @@ export default function CustomersPage() {
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
-            setReload((n) => n + 1);
+            reload();
           }}
         />
       )}

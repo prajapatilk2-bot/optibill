@@ -8,7 +8,11 @@ import { PAYMENT_MODES, type Bill } from "@/lib/types";
 import BillList from "@/components/BillList";
 import ExportCsvButton from "@/components/ExportCsvButton";
 import { BILL_COLUMNS, billRows, downloadCsv } from "@/lib/csvExport";
-import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
+import { EmptyState, PageHeader, SearchInput } from "@/components/ui";
+import { RowsSkeleton } from "@/components/Skeleton";
+import useSWR from "swr";
+import { fresh } from "@/lib/swr";
+import { useDebounce } from "@/hooks/useDebounce";
 import { useToast } from "@/components/Toast";
 
 const LIMIT = 20;
@@ -32,61 +36,37 @@ interface Result {
 
 export default function BillingListPage() {
   const toast = useToast();
-  const [result, setResult] = useState<Result | null>(null);
-  const [search, setSearch] = useState(""); // what is typed; the list follows it after 400 ms
+  const [search, setSearch] = useState(""); // what is typed; the list follows it 300 ms after typing stops
+  const debouncedSearch = useDebounce(search, 300);
   const [applied, setApplied] = useState<Filters>(NO_FILTERS); // what the list uses
   const [draft, setDraft] = useState<Filters>(NO_FILTERS); // what the filter panel shows until "Apply Filters"
   const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
-  const [stats, setStats] = useState<{ pendingOrders: number; outstandingBalance: number; billsWithDue: number } | null>(null);
-  const [tick, setTick] = useState(0); // bump to refresh (e.g. after an order status changes)
 
   // A new search or filter starts again from page 1
-  useEffect(() => setPage(1), [search, applied]);
+  useEffect(() => setPage(1), [debouncedSearch, applied]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const t = setTimeout(async () => {
-      try {
-        const data = await api<Result>(
-          `/api/bills${qs({ search, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, type: applied.type, paymentMode: applied.mode, page: String(page), limit: String(LIMIT) })}`
-        );
-        if (!cancelled) {
-          setResult(data);
-          if (data.page !== page) setPage(data.page); // the page no longer exists (e.g. after a delete)
-        }
-      } catch (e) {
-        if (!cancelled) {
-          toast.error((e as Error).message);
-          setResult({ bills: [], total: 0, page: 1, totalPages: 1, counts: { all: 0, bills: 0, quotations: 0 } });
-        }
-      }
-    }, search ? 400 : 0); // typing is debounced; filters, tabs and pages load straight away
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [search, applied, page, tick, toast]);
-
+  // Cached lists (SWR): opening the page again shows the last result at once and refreshes it quietly.
+  const listKey = `/api/bills${qs({ search: debouncedSearch, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, type: applied.type, paymentMode: applied.mode, page: String(page), limit: String(LIMIT) })}`;
+  const { data, error, mutate: refreshList } = useSWR<Result>(listKey);
   // Stat cards follow the same search and filters (they only ever count real bills)
+  const statsKey = `/api/bills/stats${qs({ search: debouncedSearch, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, paymentMode: applied.mode })}`;
+  const { data: stats, mutate: refreshStats } = useSWR<{ pendingOrders: number; outstandingBalance: number; billsWithDue: number }>(statsKey);
+  const result: Result | undefined = data ?? (error ? { bills: [], total: 0, page: 1, totalPages: 1, counts: { all: 0, bills: 0, quotations: 0 } } : undefined);
   useEffect(() => {
-    let cancelled = false;
-    const t = setTimeout(() => {
-      api<{ pendingOrders: number; outstandingBalance: number; billsWithDue: number }>(
-        `/api/bills/stats${qs({ search, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, paymentMode: applied.mode })}`
-      )
-        .then((d) => !cancelled && setStats(d))
-        .catch(() => {});
-    }, search ? 400 : 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(t);
-    };
-  }, [search, applied, tick]);
+    if (error) toast.error((error as Error).message);
+  }, [error, toast]);
+  useEffect(() => {
+    if (data && data.page !== page) setPage(data.page); // the page no longer exists (e.g. after a delete)
+  }, [data, page]);
+  const tickRefresh = () => {
+    refreshList(fresh<Result>(listKey), { revalidate: false }); // after an order status changes
+    refreshStats();
+  };
 
   const activeFilters = [applied.from, applied.to, applied.status, applied.mode].filter(Boolean).length + (applied.type !== "ALL" ? 1 : 0);
   const filtered = !!search || activeFilters > 0;
-  const bills = result?.bills ?? null;
+  const bills = result?.bills;
   const counts = result?.counts;
 
   const setType = (type: Filters["type"]) => {
@@ -207,8 +187,8 @@ export default function BillingListPage() {
         ))}
       </div>
 
-      {bills === null ? (
-        <Spinner />
+      {bills === undefined ? (
+        <RowsSkeleton rows={8} cols={6} />
       ) : bills.length === 0 ? (
         <div className="card">
           <EmptyState
@@ -221,7 +201,7 @@ export default function BillingListPage() {
       ) : (
         <>
           <p className="mb-2 text-sm text-gray-600" aria-live="polite">Showing {first === last ? last : `${first}–${last}`} of {result!.total} result{result!.total === 1 ? "" : "s"}</p>
-          <BillList bills={bills} onStatusChange={() => setTick((n) => n + 1)} />
+          <BillList bills={bills} onStatusChange={tickRefresh} />
 
           {result!.totalPages > 1 && (
             <nav className="mt-4 flex items-center justify-center gap-3" aria-label="Pagination">

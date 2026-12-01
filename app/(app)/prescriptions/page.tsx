@@ -9,7 +9,9 @@ import type { Prescription } from "@/lib/types";
 import ExportCsvButton from "@/components/ExportCsvButton";
 import { restoreIds, withoutIds } from "@/lib/optimistic";
 import { PRESCRIPTION_COLUMNS, downloadCsv, prescriptionRows } from "@/lib/csvExport";
-import { ConfirmDialog, EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
+import { ConfirmDialog, EmptyState, PageHeader, SearchInput } from "@/components/ui";
+import { RowsSkeleton } from "@/components/Skeleton";
+import useSWR from "swr";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
 import { canEditRecords, canSeeFinance } from "@/lib/roles";
@@ -19,38 +21,26 @@ export default function PrescriptionsPage() {
   const role = useUser().role;
   const showBranch = canSeeFinance(role);
   const canDelete = canEditRecords(role); // Manager and above
-  const [list, setList] = useState<Prescription[] | null>(null);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
-  const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [confirm, setConfirm] = useState<{ ids: number[]; bulk: boolean } | null>(null); // what the open confirm dialog will delete
 
+  // Cached list (SWR): opening the page again shows the last result at once and refreshes it quietly.
+  const key = `/api/prescriptions${qs({ search: debouncedSearch })}`;
+  const { data: list, error, mutate } = useSWR<Prescription[]>(key);
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const data = await api<Prescription[]>(`/api/prescriptions${qs({ search: debouncedSearch })}`);
-        if (!cancelled) {
-          setList(data);
-          // only rows that are still on screen can stay selected (a search or a delete may have removed some)
-          setSelected((prev) => {
-            const visible = new Set(data.map((p) => p.id));
-            const next = new Set(Array.from(prev).filter((id) => visible.has(id)));
-            return next.size === prev.size ? prev : next;
-          });
-        }
-      } catch (e) {
-        if (!cancelled) {
-          toast.error((e as Error).message);
-          setList([]);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSearch, reload, toast]);
+    if (error) toast.error((error as Error).message);
+  }, [error, toast]);
+  // only rows that are still on screen can stay selected (a search or a delete may have removed some)
+  useEffect(() => {
+    if (!list) return;
+    setSelected((prev) => {
+      const visible = new Set(list.map((p) => p.id));
+      const next = new Set(Array.from(prev).filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [list]);
 
   const allSelected = !!list && list.length > 0 && list.every((p) => selected.has(p.id));
   const toggle = (id: number) =>
@@ -67,13 +57,13 @@ export default function PrescriptionsPage() {
     if (!confirm) return;
     const { ids, bulk } = confirm;
     const before = list ?? [];
-    setList((l) => (l ? withoutIds(l, ids) : l));
+    mutate((l) => (l ? withoutIds(l, ids) : l), { revalidate: false });
     setSelected((prev) => new Set(Array.from(prev).filter((id) => !ids.includes(id))));
     setConfirm(null);
     toast.success(bulk ? `${ids.length} prescription(s) deleted` : "Prescription deleted");
     const call = bulk ? api("/api/prescriptions/bulk-delete", { method: "POST", json: { ids: ids.map(String) } }) : api(`/api/prescriptions/${ids[0]}`, { method: "DELETE" });
     call.catch((e) => {
-      setList((l) => (l ? restoreIds(l, before, ids) : before));
+      mutate((l) => (l ? restoreIds(l, before, ids) : before), { revalidate: false });
       toast.error(`Not deleted: ${(e as Error).message}`);
     });
   }
@@ -104,8 +94,8 @@ export default function PrescriptionsPage() {
         </div>
       )}
 
-      {list === null ? (
-        <Spinner />
+      {list === undefined ? (
+        <RowsSkeleton rows={8} cols={6} />
       ) : list.length === 0 ? (
         <div className="card">
           <EmptyState
