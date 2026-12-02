@@ -4,7 +4,7 @@ import { getShop } from "@/lib/shop";
 import { isTrackingToken } from "@/lib/tracking";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { iconMetadata } from "@/lib/favicon";
-import { upiQrOptions, upiShown } from "@/lib/upi";
+import { paymentUpi } from "@/lib/upi";
 import { whatsappNumber } from "@/lib/whatsapp";
 import { DELIVERY_STATUS_LABELS, deliveryOffered, type DeliveryStatus } from "@/lib/delivery";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
@@ -97,8 +97,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
   // Home delivery is offered when the shop has it on and this bill reaches the shop's minimum order. The minimum itself is internal:
   // it is only compared with here and never shown (nor passed to the form).
   const canRequestDelivery = !bill.deliveryRequested && deliveryOffered(shop, bill.total) && status !== "OUT_FOR_DELIVERY" && status !== "DELIVERED";
-  const uses = shop.upiQrEnabled && upiShown(shop);
-  const upiForDelivery = uses ? { id: shop.upiId, name: shop.upiName, qrImage: upiQrOptions(shop)[0]?.image ?? null } : null;
+  const upiForDelivery = paymentUpi(shop); // null = the shop has no UPI ID / QR at all (then only cash options are shown)
   const dStatus = (bill.deliveryStatus ?? "REQUESTED") as DeliveryStatus;
   const combinedPending = bill.balancePaidWithDelivery && bill.balancePaymentStatus === "PENDING"; // balance + delivery asked as one payment
 

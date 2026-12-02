@@ -57,3 +57,31 @@ export function upiQrOptions(shop: { upiQr1?: string | null; upiQr2?: string | n
   const list = shop.upiQrPrimary === 2 ? [two, one] : [one, two];
   return list.filter((x): x is QrOption => x !== null);
 }
+
+/**
+ * The UPI details used to take a payment on the public tracking page (balance / delivery): the shop's primary slot, else the other one.
+ * null = the shop has no UPI ID and no QR image, so UPI isn't offered. This does NOT depend on the "Show UPI on bills" switch: that
+ * switch only controls the QR printed on bills; a shop that has entered a UPI ID can be paid by it from the tracking page.
+ */
+export function paymentUpi(shop: UpiShop & { upiQrPrimary?: 1 | 2; upiQr1Label?: string | null; upiQr2Label?: string | null }): { id: string | null; name: string | null; qrImage: string | null } | null {
+  const id = (shop.upiQrPrimary === 2 ? shop.upiId2 || shop.upiId : shop.upiId || shop.upiId2) || null;
+  const name = (shop.upiQrPrimary === 2 ? shop.upiName2 || shop.upiName : shop.upiName || shop.upiName2) || null;
+  const qrImage = upiQrOptions(shop)[0]?.image ?? null;
+  return id || qrImage ? { id, name, qrImage } : null;
+}
+
+/**
+ * Android deep links that open one named UPI app directly. A plain upi:// link can be grabbed by whichever app registered for it
+ * (WhatsApp Business does on some phones), so these name the app's package. `query` = pa=…&pn=…&am=…&cu=INR&tn=… (same as upi://pay?).
+ * (The QR code keeps the plain upi:// link: that is what scanner apps expect.)
+ */
+export function upiAppLinks(upiLinkUrl: string): { phonepe: string; gpay: string; paytm: string; other: string } {
+  const query = upiLinkUrl.slice(upiLinkUrl.indexOf("?") + 1);
+  const intent = (scheme: string, pkg: string) => `intent://pay?${query}#Intent;scheme=${scheme};package=${pkg};end`;
+  return {
+    phonepe: intent("upi", "com.phonepe.app"),
+    gpay: intent("upi", "com.google.android.apps.nbu.paisa.user"),
+    paytm: intent("paytm", "net.one97.paytm"),
+    other: upiLinkUrl,
+  };
+}

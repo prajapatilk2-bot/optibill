@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, readJson, HttpError } from "@/lib/http";
 import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
-import { upiShown } from "@/lib/upi";
+import { paymentUpi } from "@/lib/upi";
 import { createNotification, N_PAYMENT_CLAIM } from "@/lib/whatsappAlerts";
 import { balanceToCollect, upiReference } from "@/lib/balance";
 import { waitUntil } from "@vercel/functions";
@@ -26,7 +26,7 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
   const balance = balanceToCollect(bill);
   if (bill.amountDue <= 0) throw new HttpError(400, "This bill has no balance due");
   if (balance <= 0) throw new HttpError(409, "Your balance payment is already waiting for the shop");
-  if (method === "UPI" && !(shop.upiQrEnabled && upiShown(shop))) throw new HttpError(400, "UPI payment is not available. Please pay at the shop.");
+  if (method === "UPI" && !paymentUpi(shop)) throw new HttpError(400, "UPI payment is not available. Please pay at the shop.");
 
   // the first request wins (two taps at once can't make two); a rejected claim may be made again
   const claimed = await prisma.bill.updateMany({

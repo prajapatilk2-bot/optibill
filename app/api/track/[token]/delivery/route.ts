@@ -3,7 +3,7 @@ import { handle, ok, readJson, requiredStr, round2, HttpError } from "@/lib/http
 import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { deliveryChargeFor, deliveryOffered, isDeliveryPaymentMethod } from "@/lib/delivery";
-import { upiShown } from "@/lib/upi";
+import { paymentUpi } from "@/lib/upi";
 import { createNotification, N_DELIVERY_REQUEST, N_PAYMENT_AND_DELIVERY } from "@/lib/whatsappAlerts";
 import { balanceToCollect, upiReference } from "@/lib/balance";
 import { waitUntil } from "@vercel/functions";
@@ -27,7 +27,7 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
   if (!bill || bill.type !== "BILL") throw new HttpError(404, "Order not found");
   if (!deliveryOffered(shop, bill.total)) throw new HttpError(400, "Home delivery is not available for this order");
   if (bill.orderStatus === "OUT_FOR_DELIVERY" || bill.orderStatus === "DELIVERED") throw new HttpError(400, "Delivery can no longer be requested: the order is already out for delivery or delivered");
-  if (body.paymentMethod === "UPI" && !(shop.upiQrEnabled && upiShown(shop))) throw new HttpError(400, "UPI payment is not available. Please choose cash on delivery.");
+  if (body.paymentMethod === "UPI" && !paymentUpi(shop)) throw new HttpError(400, "UPI payment is not available. Please choose cash on delivery.");
 
   let distanceKm: number | null = null;
   if (shop.deliveryChargeType === "per_km") {

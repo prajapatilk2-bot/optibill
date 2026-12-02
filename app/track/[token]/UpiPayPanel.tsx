@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatMoney } from "@/lib/format";
-import { upiLink } from "@/lib/upi";
+import { upiAppLinks, upiLink } from "@/lib/upi";
 
 export interface UpiPayProps {
   shopName: string;
@@ -25,6 +25,11 @@ export interface UpiPayProps {
 export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, rows, shopWhatsapp }: UpiPayProps) {
   const [qr, setQr] = useState<string | null>(null);
   const link = upiId && amount != null ? upiLink({ upiId, upiName: shopName, amount, note }) : null;
+  const apps = link ? upiAppLinks(link) : null;
+  // The named-app buttons are Android intents: they do nothing on iPhones and computers, which get the plain "Other UPI App" link
+  // (and the QR). Until the phone is known the buttons are shown (the server renders them too).
+  const [android, setAndroid] = useState(true);
+  useEffect(() => setAndroid(/android/i.test(navigator.userAgent)), []);
   useEffect(() => {
     let cancelled = false;
     if (!link) return setQr(null);
@@ -66,10 +71,22 @@ export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, ro
             // eslint-disable-next-line @next/next/no-img-element
             <img src={img} alt="UPI QR code" width={208} height={208} className="mx-auto mb-3 h-52 w-52 rounded-lg border border-gray-200 bg-white object-contain" />
           )}
-          {link && (
-            <a href={link} className="mb-3 inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-bold text-white hover:bg-green-700">
-              Open in PhonePe / GPay / Paytm
-            </a>
+          {apps && (
+            <div className="mb-3">
+              {android && (
+                <>
+                  <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">Pay with</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <a href={apps.phonepe} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#5f259f] px-2 text-sm font-bold text-white hover:opacity-90">PhonePe</a>
+                    <a href={apps.gpay} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#1a73e8] px-2 text-sm font-bold text-white hover:opacity-90">GPay</a>
+                    <a href={apps.paytm} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#00b9f1] px-2 text-sm font-bold text-white hover:opacity-90">Paytm</a>
+                  </div>
+                </>
+              )}
+              <a href={apps.other} className={android ? "mt-2 inline-block text-xs font-semibold text-gray-600 underline" : "inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-bold text-white hover:bg-green-700"}>
+                Other UPI App
+              </a>
+            </div>
           )}
           <p className="text-sm font-medium text-gray-800">Scan QR or click to pay {formatMoney(amount)} via UPI</p>
           <p className="mt-1 text-xs text-gray-600">The shop will verify your payment automatically in their UPI app.</p>
