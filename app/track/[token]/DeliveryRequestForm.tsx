@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMoney } from "@/lib/format";
-import { upiLink } from "@/lib/upi";
-import { deliveryChargeFor, deliveryPaymentRef } from "@/lib/delivery";
+import { deliveryChargeFor } from "@/lib/delivery";
+import { upiReference } from "@/lib/balance";
+import UpiPayPanel from "./UpiPayPanel";
 
 export interface DeliveryFormProps {
   token: string;
@@ -16,6 +17,8 @@ export interface DeliveryFormProps {
   fixedCharge: number | null;
   perKm: number;
   note: string | null;
+  /** the balance still due on the bill, read on the server: it is paid together with the delivery (0 = nothing to add) */
+  balance: number;
   /** null = the shop takes no UPI payments here (only cash on delivery is offered) */
   upi: { id: string | null; name: string | null; qrImage: string | null } | null;
 }
@@ -29,21 +32,13 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
   const [method, setMethod] = useState<"COD" | "UPI">("COD");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [qr, setQr] = useState<string | null>(null);
 
   const distance = Number(km);
   const charge = deliveryChargeFor({ deliveryEnabled: true, deliveryChargeType: p.chargeType, deliveryFixedCharge: p.fixedCharge, deliveryPerKm: p.perKm, deliveryMinOrder: null }, p.chargeType === "per_km" ? distance : null);
 
-  // UPI: the deep link opens PhonePe / GPay / Paytm on a phone; the QR is for people on a computer (scan with a phone)
-  const link = p.upi?.id && charge != null ? upiLink({ upiId: p.upi.id, upiName: p.shopName, amount: charge, note: deliveryPaymentRef(p.billNo) }) : null;
-  useEffect(() => {
-    let cancelled = false;
-    if (!link) return setQr(null);
-    import("qrcode").then((m) => (m.default ?? m).toDataURL(link, { margin: 1, width: 416 })).then((url) => !cancelled && setQr(url)).catch(() => !cancelled && setQr(null));
-    return () => {
-      cancelled = true;
-    };
-  }, [link]);
+  // Balance + delivery are paid as one amount; the UPI note says so, so the shop can match it to the bill
+  const total = charge != null ? Math.round((charge + p.balance) * 100) / 100 : null;
+  const note = upiReference(p.billNo, { balance: p.balance > 0, delivery: true });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -83,7 +78,6 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
   }
 
   const chargeText = charge != null ? formatMoney(charge) : "—";
-  const wa = p.shopWhatsapp ? `https://wa.me/${p.shopWhatsapp}` : null;
   return (
     <section className="card border-2 border-indigo-200 p-4" aria-label="Home delivery request">
       <h2 className="mb-3 text-lg font-bold text-indigo-800">🛵 Request Home Delivery</h2>
@@ -99,10 +93,18 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
             <input id="dr-km" className="input" type="number" inputMode="decimal" min="0" step="any" value={km} onChange={(e) => setKm(e.target.value)} placeholder="e.g. 4.5" />
           </div>
         )}
-        <div className="flex items-center justify-between gap-3 rounded-lg bg-indigo-50 px-3 py-2 text-sm">
-          <span className="text-indigo-900">{p.chargeType === "per_km" ? `Delivery charge (${formatMoney(p.perKm)} per km)` : "Delivery charge"}</span>
-          <span className="shrink-0 text-lg font-bold text-indigo-700">{chargeText}</span>
-        </div>
+        {p.balance > 0 ? (
+          <dl className="space-y-1 rounded-lg bg-indigo-50 px-3 py-2 text-sm" aria-label="Amount to pay">
+            <div className="flex justify-between gap-3"><dt className="text-indigo-900">💳 Pay Balance</dt><dd className="font-semibold text-indigo-900">{formatMoney(p.balance)}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-indigo-900">🛵 Delivery{p.chargeType === "per_km" ? ` (${formatMoney(p.perKm)} per km)` : ""}</dt><dd className="font-semibold text-indigo-900">{chargeText}</dd></div>
+            <div className="flex justify-between gap-3 border-t border-indigo-200 pt-1"><dt className="font-bold text-indigo-900">Total</dt><dd className="text-lg font-extrabold text-indigo-700">{total != null ? formatMoney(total) : "—"}</dd></div>
+          </dl>
+        ) : (
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-indigo-50 px-3 py-2 text-sm">
+            <span className="text-indigo-900">{p.chargeType === "per_km" ? `Delivery charge (${formatMoney(p.perKm)} per km)` : "Delivery charge"}</span>
+            <span className="shrink-0 text-lg font-bold text-indigo-700">{chargeText}</span>
+          </div>
+        )}
 
         <fieldset>
           <legend className="label">Payment method</legend>
@@ -120,44 +122,26 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
           </div>
         </fieldset>
 
-        {method === "COD" && charge != null && <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">You will pay <b>{formatMoney(charge)}</b> in cash when your order is delivered.</p>}
+        {method === "COD" && total != null && (
+          <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
+            You will pay <b>{formatMoney(total)}</b> in cash when your order is delivered{p.balance > 0 ? " (balance and delivery together)" : ""}.
+          </p>
+        )}
 
         {method === "UPI" && p.upi && (
-          <div className="rounded-xl border border-gray-200 p-3 text-center">
-            {charge == null ? (
-              <p className="text-sm text-gray-600">Enter the distance above to see the amount to pay.</p>
-            ) : (
-              <>
-                {/* Who the money goes to, BEFORE the QR / button: the customer checks it is the shop they ordered from */}
-                <div className="mb-3 rounded-lg border-2 border-green-600 bg-green-50 px-3 py-2 text-left">
-                  <p className="text-base font-extrabold text-green-900">✅ Paying to: {p.shopName}</p>
-                  {p.upi.id && <p className="text-base font-extrabold text-green-900">UPI ID: <span className="break-all">{p.upi.id}</span></p>}
-                  <p className="mt-0.5 text-xs text-green-800">Check that this is the shop you ordered from before you pay.</p>
-                </div>
-                {/* the QR asks for exactly the delivery charge; without a UPI ID the shop's own QR image is shown instead */}
-                {(link ? qr : p.upi.qrImage) && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={(link ? qr : p.upi.qrImage) ?? ""} alt="UPI QR code" width={208} height={208} className="mx-auto mb-3 h-52 w-52 rounded-lg border border-gray-200 bg-white object-contain" />
-                )}
-                {link && (
-                  <a href={link} className="mb-3 inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-bold text-white hover:bg-green-700">
-                    Open in PhonePe / GPay / Paytm
-                  </a>
-                )}
-                <p className="text-sm font-medium text-gray-800">Scan QR or click to pay {formatMoney(charge)} via UPI</p>
-                <p className="mt-1 text-xs text-gray-600">The shop will verify your payment automatically in their UPI app.</p>
-                {wa && (
-                  <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-semibold text-green-700 underline">
-                    💬 Questions? WhatsApp the shop{p.shopWhatsapp ? ` (+${p.shopWhatsapp})` : ""}
-                  </a>
-                )}
-              </>
-            )}
-          </div>
+          <UpiPayPanel
+            shopName={p.shopName}
+            upiId={p.upi.id}
+            qrImage={p.upi.qrImage}
+            amount={total}
+            note={note}
+            rows={p.balance > 0 && charge != null ? [{ label: "Balance due", amount: p.balance }, { label: "Delivery charge", amount: charge }] : undefined}
+            shopWhatsapp={p.shopWhatsapp}
+          />
         )}
 
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <button type="submit" className="btn-primary min-h-[48px] w-full" disabled={busy || (method === "UPI" && charge == null)}>
+        <button type="submit" className="btn-primary min-h-[48px] w-full" disabled={busy || (method === "UPI" && total == null)}>
           {busy ? "Sending…" : method === "UPI" ? "I have paid, submit request" : "Submit delivery request"}
         </button>
         <button type="button" className="w-full text-center text-sm text-gray-500 underline" onClick={() => setOpen(false)} disabled={busy}>Not now</button>

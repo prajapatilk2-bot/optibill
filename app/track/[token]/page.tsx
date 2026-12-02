@@ -4,13 +4,14 @@ import { getShop } from "@/lib/shop";
 import { isTrackingToken } from "@/lib/tracking";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { iconMetadata } from "@/lib/favicon";
-import { upiConfigured, upiLink, upiQrOptions, upiShown } from "@/lib/upi";
+import { upiQrOptions, upiShown } from "@/lib/upi";
 import { whatsappNumber } from "@/lib/whatsapp";
 import { DELIVERY_STATUS_LABELS, deliveryOffered, type DeliveryStatus } from "@/lib/delivery";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
-import QRCode from "qrcode";
 import { STATUS_LABELS, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
 import DeliveryRequestForm from "./DeliveryRequestForm";
+import BalancePaymentCard from "./BalancePaymentCard";
+import { balanceToCollect } from "@/lib/balance";
 import DownloadBillButton from "./DownloadBillButton";
 
 export const dynamic = "force-dynamic";
@@ -99,13 +100,14 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
   const uses = shop.upiQrEnabled && upiShown(shop);
   const upiForDelivery = uses ? { id: shop.upiId, name: shop.upiName, qrImage: upiQrOptions(shop)[0]?.image ?? null } : null;
   const dStatus = (bill.deliveryStatus ?? "REQUESTED") as DeliveryStatus;
+  const combinedPending = bill.balancePaidWithDelivery && bill.balancePaymentStatus === "PENDING"; // balance + delivery asked as one payment
 
-  // Pay Now: UPI QR for exactly the balance that is still due (free, no gateway)
-  let payNow: { qr: string; link: string } | null = null;
-  if (bill.amountDue > 0 && upiConfigured(shop) && shop.upiId) {
-    const link = upiLink({ upiId: shop.upiId, upiName: shop.upiName, amount: bill.amountDue, billNo: bill.billNo });
-    payNow = { link, qr: await QRCode.toDataURL(link, { margin: 1, width: 416 }) };
-  }
+  // Balance still due: read from the bill here, on the server (the browser never sends an amount)
+  const balanceDue = bill.amountDue > 0 ? bill.amountDue : 0;
+  const balanceStatus = (bill.balancePaymentStatus ?? null) as "PENDING" | "CONFIRMED" | "REJECTED" | null;
+  const balanceMethod = (bill.balancePaymentMethod ?? null) as "UPI" | "COD" | "STORE" | null;
+  // the part of the balance a new delivery request would pay together with the delivery
+  const balanceForDelivery = balanceToCollect(bill);
 
   return (
     <div className="space-y-4">
@@ -127,6 +129,20 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
         )}
       </section>
 
+      {balanceDue > 0 && (
+        <BalancePaymentCard
+          token={bill.trackingToken}
+          billNo={bill.billNo}
+          shopName={shop.shopName}
+          shopWhatsapp={whatsappNumber(shop.phone)}
+          balance={balanceStatus === "PENDING" && bill.balancePaymentAmount != null ? Math.min(bill.balancePaymentAmount, balanceDue) : balanceDue}
+          status={balanceStatus}
+          method={balanceMethod}
+          withDelivery={bill.balancePaidWithDelivery}
+          upi={upiForDelivery ? { id: upiForDelivery.id, qrImage: upiForDelivery.qrImage } : null}
+        />
+      )}
+
       {canRequestDelivery && (
         <DeliveryRequestForm
           token={bill.trackingToken}
@@ -137,6 +153,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
           fixedCharge={shop.deliveryFixedCharge}
           perKm={shop.deliveryPerKm}
           note={shop.deliveryNote}
+          balance={balanceForDelivery}
           upi={upiForDelivery}
         />
       )}
@@ -234,19 +251,6 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
         </section>
       )}
 
-      {payNow && (
-        <section className="card p-4 text-center">
-          <h2 className="mb-1 font-semibold text-gray-800">💳 Pay Now</h2>
-          <p className="text-sm text-gray-600">Balance due</p>
-          <p className="text-3xl font-extrabold text-red-600">{formatMoney(bill.amountDue)}</p>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={payNow.qr} alt="UPI QR code" width={208} height={208} className="mx-auto my-3 rounded-lg border border-gray-200" />
-          <p className="text-sm font-medium text-gray-800">Scan to pay {formatMoney(bill.amountDue)}</p>
-          <a href={payNow.link} className="mt-2 inline-block text-sm font-medium text-indigo-600 underline">Or click here to pay on your phone</a>
-          <p className="mt-3 text-xs text-gray-500">Pay with any UPI app. The shop will mark your bill as paid once the payment reaches them.</p>
-        </section>
-      )}
-
       <section id="download-bill" className="card scroll-mt-4 p-4">
         <h2 className="mb-2 font-semibold text-gray-800">Your bill</h2>
         <div className="mb-3 flex items-baseline justify-between">
@@ -272,7 +276,17 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
           {bill.deliveryAddress && <p className="whitespace-pre-line text-gray-700">{bill.deliveryAddress}</p>}
           {bill.deliveryCharge != null && dStatus !== "DELIVERED" && (
             <p className="mt-2 text-gray-700">
-              {bill.deliveryPaymentMethod === "UPI" ? (
+              {combinedPending ? (
+                bill.deliveryPaymentMethod === "UPI" ? (
+                  <>
+                    <b>{formatMoney(bill.deliveryCharge + (bill.balancePaymentAmount ?? 0))}</b> paid by UPI ({formatMoney(bill.balancePaymentAmount ?? 0)} balance + {formatMoney(bill.deliveryCharge)} delivery). The shop will verify your payment automatically in their UPI app.
+                  </>
+                ) : (
+                  <>
+                    Pay <b>{formatMoney(bill.deliveryCharge + (bill.balancePaymentAmount ?? 0))}</b> in cash when delivered ({formatMoney(bill.balancePaymentAmount ?? 0)} balance + {formatMoney(bill.deliveryCharge)} delivery).
+                  </>
+                )
+              ) : bill.deliveryPaymentMethod === "UPI" ? (
                 <>Delivery charge <b>{formatMoney(bill.deliveryCharge)}</b> — paid by UPI. The shop will verify your payment automatically in their UPI app.</>
               ) : (
                 <>Pay <b>{formatMoney(bill.deliveryCharge)}</b> in cash when delivered.</>

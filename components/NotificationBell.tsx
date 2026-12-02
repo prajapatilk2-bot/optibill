@@ -16,7 +16,7 @@ export function timeAgo(iso: string, now = Date.now()): string {
   return `${d} day${d === 1 ? "" : "s"} ago`;
 }
 
-const ICON: Record<string, string> = { WHATSAPP_DISCONNECTED: "🔴", WHATSAPP_RECONNECTED: "🟢", BILL_WHATSAPP_FAILED: "⚠️", DELIVERY_REQUESTED: "🛵" };
+const ICON: Record<string, string> = { WHATSAPP_DISCONNECTED: "🔴", WHATSAPP_RECONNECTED: "🟢", BILL_WHATSAPP_FAILED: "⚠️", DELIVERY_REQUESTED: "🛵", BALANCE_PAYMENT: "💳" };
 
 /** The bell in the top bar: unread count, and the last 10 notifications in a dropdown (opening it marks them all read). */
 export default function NotificationBell() {

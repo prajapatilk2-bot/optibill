@@ -8,7 +8,8 @@ import { eyeSummary, formatDate, formatDateTime, formatMoney, formatTime, todayS
 import { openBillPdf } from "@/lib/pdf";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { STATUS_LABELS, STATUS_STYLES, isOrderStatus, orderStatusOptions, type OrderStatus } from "@/lib/orderStatus";
-import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS, deliveryPaymentRef } from "@/lib/delivery";
+import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/delivery";
+import { upiReference } from "@/lib/balance";
 import { canEditRecords, canSeeFinance, isSuperAdmin } from "@/lib/roles";
 import { billProfit } from "@/lib/profit-math";
 import { quotationState } from "@/lib/quotationDates";
@@ -116,6 +117,19 @@ function BillView() {
     }
   }
 
+  async function answerBalance(action: "confirm" | "reject") {
+    if (!bill) return;
+    setBusy(true);
+    try {
+      setBill(await api<Bill>(`/api/bills/${bill.id}/balance`, { method: "PUT", json: { action } }));
+      toast.success(action === "confirm" ? "Balance marked paid: payment added to the bill" : "Marked as not received");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openPayDialog() {
     if (!bill) return;
     setPayForm({ mode: "Cash", amount: String(round2(bill.amountDue)), note: "", paidAt: todayStr() });
@@ -171,6 +185,8 @@ function BillView() {
   const hasGst = !quotation && billHasGst(bill.items); // a quotation is an estimate: no tax breakdown
   const gst = gstBreakdown(bill.items ?? [], bill.total); // GST is inclusive: already inside the prices
   const brand = shop;
+  // balance + delivery asked as ONE UPI payment (answered with the delivery's buttons)
+  const combinedUpi = bill.deliveryPaymentMethod === "UPI" && bill.balancePaidWithDelivery === true && bill.balancePaymentStatus === "PENDING";
 
   return (
     <>
@@ -287,6 +303,36 @@ function BillView() {
         </section>
       )}
 
+      {/* The customer's balance payment (announced on their tracking page): the shop checks, then marks it paid */}
+      {bill.amountDue > 0 && bill.balancePaymentStatus === "PENDING" && !(combinedUpi && bill.deliveryStatus === "REQUESTED") && (
+        <section className="card no-print mb-4 p-4" aria-label="Balance payment">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-gray-800">💳 Balance payment</h2>
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Waiting for you</span>
+          </div>
+          {bill.balancePaymentMethod === "UPI" ? (
+            <div className="rounded-lg border border-yellow-300 bg-yellow-50 px-3 py-2 text-sm text-yellow-900" role="alert">
+              <p className="font-semibold">⚠️ Customer claims UPI payment for balance {formatMoney(bill.balancePaymentAmount ?? bill.amountDue)}.</p>
+              <p>Verify in your UPI app.</p>
+              <p>Reference: <b className="select-all">{upiReference(bill.billNo, { balance: true, delivery: bill.balancePaidWithDelivery === true })}</b></p>
+            </div>
+          ) : (
+            <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
+              {bill.balancePaymentMethod === "COD" ? "The customer will pay the balance in cash on delivery" : "The customer will pay the balance at the shop on pickup"}: {formatMoney(bill.balancePaymentAmount ?? bill.amountDue)}.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button className="btn-primary" disabled={busy} onClick={() => answerBalance("confirm")}>✅ Mark Balance Paid</button>
+            {bill.balancePaymentMethod === "UPI" && (
+              <button className="btn-secondary" disabled={busy} onClick={() => answerBalance("reject")}>❌ Not Received</button>
+            )}
+          </div>
+        </section>
+      )}
+      {bill.amountDue > 0 && bill.balancePaymentStatus === "REJECTED" && (
+        <p className="no-print mb-4 rounded-lg bg-gray-100 px-3 py-2 text-sm text-gray-700">The customer&apos;s UPI payment claim for the balance was marked not received.</p>
+      )}
+
       {/* The customer's home-delivery request (made on their tracking page) */}
       {bill.deliveryRequested && (
         <section className="card no-print mb-4 p-4" aria-label="Home delivery request">
@@ -309,10 +355,28 @@ function BillView() {
           </p>
           {bill.deliveryPaymentMethod === "UPI" && bill.deliveryStatus === "REQUESTED" && (
             <div className="mt-2 rounded-lg border border-yellow-300 bg-yellow-50 px-3 py-2 text-sm text-yellow-900" role="alert">
-              <p className="font-semibold">⚠️ Customer claims UPI payment.</p>
-              <p>Verify in your UPI app before confirming.</p>
-              <p>Expected reference: <b className="select-all">{deliveryPaymentRef(bill.billNo)}</b> ({formatMoney(bill.deliveryCharge ?? 0)})</p>
+              {combinedUpi ? (
+                <>
+                  <p className="font-semibold">
+                    ⚠️ Customer claims UPI payment of {formatMoney((bill.deliveryCharge ?? 0) + (bill.balancePaymentAmount ?? 0))} ({formatMoney(bill.balancePaymentAmount ?? 0)} balance + {formatMoney(bill.deliveryCharge ?? 0)} delivery).
+                  </p>
+                  <p>Verify in your UPI app before confirming.</p>
+                  <p>Reference: <b className="select-all">{upiReference(bill.billNo, { balance: true, delivery: true })}</b></p>
+                  <p className="mt-1 text-xs">Confirming marks the balance as paid AND confirms the delivery. Cancelling rejects both.</p>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold">⚠️ Customer claims UPI payment.</p>
+                  <p>Verify in your UPI app before confirming.</p>
+                  <p>Expected reference: <b className="select-all">{upiReference(bill.billNo, { balance: false, delivery: true })}</b> ({formatMoney(bill.deliveryCharge ?? 0)})</p>
+                </>
+              )}
             </div>
+          )}
+          {bill.deliveryPaymentMethod === "COD" && bill.balancePaidWithDelivery && bill.balancePaymentStatus === "PENDING" && (
+            <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
+              Collect {formatMoney((bill.deliveryCharge ?? 0) + (bill.balancePaymentAmount ?? 0))} in cash on delivery ({formatMoney(bill.balancePaymentAmount ?? 0)} balance + {formatMoney(bill.deliveryCharge ?? 0)} delivery). Mark the balance paid below once you have it.
+            </p>
           )}
           {(bill.deliveryStatus === "REQUESTED" || bill.deliveryStatus === "CONFIRMED") && (
             <div className="mt-3 flex flex-wrap gap-2">

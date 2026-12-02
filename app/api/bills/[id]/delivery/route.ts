@@ -5,29 +5,47 @@ import { isSuperAdmin } from "@/lib/roles";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
 import { stripCost } from "@/lib/profit";
+import { confirmBalanceTx, rejectBalanceTx } from "@/lib/balanceServer";
 
 export const dynamic = "force-dynamic";
 
 // Shop side: answer the customer's home-delivery request. Body { action: "confirm" | "cancel" }.
 //   confirm: REQUESTED -> CONFIRMED (the shop will deliver; the order itself is moved to Out for Delivery with the status buttons).
+//   (a balance asked together with the delivery is settled / rejected with it, see below)
 //   cancel:  the request is withdrawn (not once the order is out for delivery / delivered) and the customer may ask again.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const user = await requireUser();
   const id = parseId(params.id);
   const { action } = await readJson(req);
   if (action !== "confirm" && action !== "cancel") throw new HttpError(400, 'action must be "confirm" or "cancel"');
-  const bill = await prisma.bill.findFirst({ where: { id }, select: { id: true, deliveryRequested: true, deliveryStatus: true } });
+  const bill = await prisma.bill.findFirst({
+    where: { id },
+    select: { id: true, deliveryRequested: true, deliveryStatus: true, deliveryPaymentMethod: true, balancePaymentStatus: true, balancePaymentMethod: true, balancePaidWithDelivery: true },
+  });
   if (!bill) throw new HttpError(404, "Bill not found");
   if (!bill.deliveryRequested) throw new HttpError(409, "This order has no delivery request");
+  // a balance that was asked together with this delivery (one combined payment)
+  const combined = bill.balancePaidWithDelivery && bill.balancePaymentStatus === "PENDING";
 
   if (action === "confirm") {
     if (bill.deliveryStatus !== "REQUESTED") throw new HttpError(409, "This request has already been handled");
-    await prisma.bill.update({ where: { id }, data: { deliveryStatus: "CONFIRMED" } });
+    await prisma.$transaction(async (tx) => {
+      await tx.bill.update({ where: { id }, data: { deliveryStatus: "CONFIRMED" } });
+      // "Payment Verified - Confirm Delivery": a combined UPI payment is checked once, so it settles the balance too.
+      // (Cash on delivery: the balance is collected when the order arrives, then marked paid.)
+      if (combined && bill.balancePaymentMethod === "UPI") await confirmBalanceTx(tx, id);
+    });
   } else {
     if (bill.deliveryStatus === "OUT" || bill.deliveryStatus === "DELIVERED") throw new HttpError(409, "The order is already out for delivery or delivered");
-    await prisma.bill.update({
-      where: { id },
-      data: { deliveryRequested: false, deliveryStatus: null, deliveryAddress: null, deliveryPaymentMethod: null, deliveryCharge: null, deliveryDistanceKm: null, deliveryRequestedAt: null },
+    await prisma.$transaction(async (tx) => {
+      await tx.bill.update({
+        where: { id },
+        data: { deliveryRequested: false, deliveryStatus: null, deliveryAddress: null, deliveryPaymentMethod: null, deliveryCharge: null, deliveryDistanceKm: null, deliveryRequestedAt: null },
+      });
+      if (combined) {
+        if (bill.balancePaymentMethod === "UPI") await rejectBalanceTx(tx, id); // "Not Received - Cancel" rejects both
+        else await tx.bill.update({ where: { id }, data: { balancePaymentMethod: "STORE", balancePaidWithDelivery: false } }); // no delivery any more: they pay at the shop
+      }
     });
   }
   const updated = await prisma.bill.findFirstOrThrow({ where: { id }, include: billInclude });

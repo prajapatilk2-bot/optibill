@@ -9,6 +9,7 @@ export const N_DISCONNECTED = "WHATSAPP_DISCONNECTED";
 export const N_RECONNECTED = "WHATSAPP_RECONNECTED";
 export const N_BILL_FAILED = "BILL_WHATSAPP_FAILED";
 export const N_DELIVERY_REQUESTED = "DELIVERY_REQUESTED";
+export const N_BALANCE_PAYMENT = "BALANCE_PAYMENT";
 
 export async function createNotification(type: string, message: string): Promise<void> {
   try {

@@ -205,20 +205,27 @@ model Bill {
   items           BillItem[]
   createdAt       DateTime   @default(now())
 
-  trackingToken         String            @unique // 8 random chars, used in the public /track/<token> link
-  isWalkin              Boolean           @default(false) // walk-in / items ready now: no automatic WhatsApp messages for this bill
-  orderStatus           String            @default("ORDER_RECEIVED") // ORDER_RECEIVED | IN_PROGRESS | READY_FOR_PICKUP | OUT_FOR_DELIVERY | DELIVERED
-  statusUpdatedAt       DateTime          @default(now())
-  deliveryRequests      DeliveryRequest[] // legacy: requests made before the delivery fields below existed (no longer used)
+  trackingToken           String            @unique // 8 random chars, used in the public /track/<token> link
+  isWalkin                Boolean           @default(false) // walk-in / items ready now: no automatic WhatsApp messages for this bill
+  orderStatus             String            @default("ORDER_RECEIVED") // ORDER_RECEIVED | IN_PROGRESS | READY_FOR_PICKUP | OUT_FOR_DELIVERY | DELIVERED
+  statusUpdatedAt         DateTime          @default(now())
+  deliveryRequests        DeliveryRequest[] // legacy: requests made before the delivery fields below existed (no longer used)
   // Home delivery, requested by the customer on their tracking page
-  deliveryRequested     Boolean           @default(false)
-  deliveryAddress       String?
-  deliveryPaymentMethod String? // COD | UPI
-  deliveryStatus        String? // REQUESTED | CONFIRMED | OUT | DELIVERED
-  deliveryCharge        Float? // worked out by the server from the shop's settings when the customer asked
-  deliveryDistanceKm    Float? // only for per-km shops
-  deliveryRequestedAt   DateTime?
-  prescriptions         Prescription[] // prescriptions entered together with this bill
+  deliveryRequested       Boolean           @default(false)
+  deliveryAddress         String?
+  deliveryPaymentMethod   String? // COD | UPI
+  deliveryStatus          String? // REQUESTED | CONFIRMED | OUT | DELIVERED
+  deliveryCharge          Float? // worked out by the server from the shop's settings when the customer asked
+  deliveryDistanceKm      Float? // only for per-km shops
+  deliveryRequestedAt     DateTime?
+  // Paying the balance (what is still due) from the tracking page. Nothing is ever confirmed automatically: the shop checks its own
+  // UPI app / cash and then marks it paid, which adds a normal payment to the bill.
+  balancePaymentMethod    String? // UPI | COD (cash on delivery, asked together with a delivery) | STORE (cash at pickup)
+  balancePaymentStatus    String? // PENDING | CONFIRMED | REJECTED
+  balancePaymentAmount    Float? // the balance when the customer asked (read from the bill on the server, never from the browser)
+  balancePaidWithDelivery Boolean           @default(false) // one combined payment with the delivery charge
+  balancePaymentAt        DateTime?
+  prescriptions           Prescription[] // prescriptions entered together with this bill
 
   deletedAt DateTime? // Recycle Bin: set when deleted (items, payments and the rest stay attached; restorable, purged after 30 days)
 
@@ -440,7 +447,7 @@ model PurchaseItem {
 model Notification {
   id        String   @id @default(cuid())
   shopId    String   @default("1")
-  type      String // WHATSAPP_DISCONNECTED | WHATSAPP_RECONNECTED | BILL_WHATSAPP_FAILED | DELIVERY_REQUESTED
+  type      String // WHATSAPP_DISCONNECTED | WHATSAPP_RECONNECTED | BILL_WHATSAPP_FAILED | DELIVERY_REQUESTED | BALANCE_PAYMENT
   message   String
   read      Boolean  @default(false)
   createdAt DateTime @default(now())

@@ -5,6 +5,7 @@ import { getShop } from "@/lib/shop";
 import { deliveryChargeFor, deliveryOffered, isDeliveryPaymentMethod } from "@/lib/delivery";
 import { upiShown } from "@/lib/upi";
 import { createNotification, N_DELIVERY_REQUESTED } from "@/lib/whatsappAlerts";
+import { balanceToCollect } from "@/lib/balance";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,12 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
   const charge = deliveryChargeFor(shop, distanceKm);
   if (charge == null) throw new HttpError(400, "Home delivery is not available for this order");
 
+  // The balance still due is paid together with the delivery (one combined payment), unless the customer has already said how they will
+  // pay it. Read from the database here, never from the request.
+  const balance = balanceToCollect(bill);
+  const total = Math.round((charge + balance) * 100) / 100;
+  const now = new Date();
+
   // only one request per order: the first one wins (two taps at once can't make two)
   const claimed = await prisma.bill.updateMany({
     where: { id: bill.id, deliveryRequested: false },
@@ -44,14 +51,17 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
       deliveryStatus: "REQUESTED",
       deliveryCharge: charge,
       deliveryDistanceKm: distanceKm,
-      deliveryRequestedAt: new Date(),
+      deliveryRequestedAt: now,
+      ...(balance > 0
+        ? { balancePaymentMethod: body.paymentMethod, balancePaymentStatus: "PENDING", balancePaymentAmount: balance, balancePaidWithDelivery: true, balancePaymentAt: now }
+        : {}),
     },
   });
   if (claimed.count === 0) throw new HttpError(409, "A delivery request already exists for this order");
 
   await createNotification(
     N_DELIVERY_REQUESTED,
-    `Home delivery requested for Bill #${bill.billNo}${bill.customerName ? ` (${bill.customerName})` : ""} — ${body.paymentMethod === "UPI" ? "customer says they paid by UPI: please verify" : "cash on delivery"}, charge ₹${charge}. Open the bill to confirm.`
+    `Home delivery requested for Bill #${bill.billNo}${bill.customerName ? ` (${bill.customerName})` : ""} — ${body.paymentMethod === "UPI" ? `customer claims a UPI payment of ₹${total}${balance > 0 ? ` (₹${balance} balance + ₹${charge} delivery)` : ""}: please verify` : `cash on delivery${balance > 0 ? ` of ₹${total} (₹${balance} balance + ₹${charge} delivery)` : `, charge ₹${charge}`}`}. Open the bill to confirm.`
   );
-  return ok({ requested: true, deliveryStatus: "REQUESTED", deliveryCharge: charge, paymentMethod: body.paymentMethod }, 201);
+  return ok({ requested: true, deliveryStatus: "REQUESTED", deliveryCharge: charge, balance, total, paymentMethod: body.paymentMethod }, 201);
 });

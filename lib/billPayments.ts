@@ -1,7 +1,9 @@
 import { HttpError, isDateStr, str } from "@/lib/http";
 import { dayStart } from "@/lib/dates";
 import { PAYMENT_MODES } from "@/lib/types";
-import { round2, summarizePayments, type PaymentEntry } from "@/lib/payments";
+import { Prisma } from "@prisma/client";
+import { readPayments, round2, summarizePayments, type PaymentEntry } from "@/lib/payments";
+import { formatMoney } from "@/lib/format";
 
 /** Validate one payment entry from the browser. */
 export function parsePaymentEntry(raw: unknown, label: string, now: Date, keepPaidAt = false): PaymentEntry {
@@ -55,4 +57,38 @@ export function parseDueDate(v: unknown): Date | null {
 export function paymentColumns(payments: PaymentEntry[], amountDue: number) {
   const sum = (mode: string) => round2(payments.filter((p) => p.mode === mode).reduce((t, p) => t + p.amount, 0));
   return { cashAmount: sum("Cash"), upiAmount: sum("UPI"), cardAmount: sum("Card"), dueAmount: amountDue };
+}
+
+/**
+ * Adds one payment to a bill inside a transaction: locks the bill, appends the entry and recalculates paid / due / status.
+ * `capToDue` = the amount may be more than what is still due (it is then reduced to the due amount; returns null when nothing is due).
+ * Without it, an amount above the due amount is refused (the "record a payment" dialog).
+ */
+export async function addBillPaymentTx(tx: Prisma.TransactionClient, id: number, entry: PaymentEntry, opts: { capToDue?: boolean } = {}) {
+  await tx.$queryRaw`SELECT "id" FROM "Bill" WHERE "id" = ${id} FOR UPDATE`; // two people recording payments at once can't overwrite each other
+  const fresh = await tx.bill.findUniqueOrThrow({ where: { id } });
+  const due = round2(fresh.total - fresh.amountPaid);
+  let amount = entry.amount;
+  if (due <= 0) {
+    if (opts.capToDue) return null;
+    throw new HttpError(400, "This bill is already fully paid");
+  }
+  if (Math.round(amount * 100) > Math.round(due * 100)) {
+    if (!opts.capToDue) throw new HttpError(400, `Amount is more than the due amount (${formatMoney(due)})`);
+    amount = due;
+  }
+  const payments = [...readPayments(fresh.payments), { ...entry, amount }];
+  const s = summarizePayments(fresh.total, payments);
+  return tx.bill.update({
+    where: { id },
+    data: {
+      payments: payments as unknown as Prisma.InputJsonValue,
+      amountPaid: s.amountPaid,
+      amountDue: s.amountDue,
+      paymentStatus: s.paymentStatus,
+      primaryPaymentMode: s.primaryPaymentMode,
+      ...paymentColumns(payments, s.amountDue),
+      dueDate: s.amountDue > 0 ? fresh.dueDate : null, // nothing left to wait for
+    },
+  });
 }

@@ -98,6 +98,12 @@ export interface Bill {
   deliveryCharge?: number | null;
   deliveryDistanceKm?: number | null;
   deliveryRequestedAt?: string | null;
+  /** Balance paid from the tracking page: UPI claim / cash at the shop / cash on delivery (the shop confirms) */
+  balancePaymentMethod?: "UPI" | "COD" | "STORE" | null;
+  balancePaymentStatus?: "PENDING" | "CONFIRMED" | "REJECTED" | null;
+  balancePaymentAmount?: number | null;
+  balancePaidWithDelivery?: boolean;
+  balancePaymentAt?: string | null;
   /** BILL (default) or QUOTATION (an estimate: no payments, no stock) */
   type?: string;
   quotationValidDays?: number | null;

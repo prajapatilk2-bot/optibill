@@ -1,16 +1,13 @@
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, readJson, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
-import { parsePaymentEntry, paymentColumns } from "@/lib/billPayments";
+import { addBillPaymentTx, parsePaymentEntry } from "@/lib/billPayments";
 import { dayStart, toDateStr } from "@/lib/dates";
 import { isDateStr } from "@/lib/http";
 import { isSuperAdmin } from "@/lib/roles";
 import { stripCost } from "@/lib/profit";
-import { readPayments, round2, summarizePayments } from "@/lib/payments";
-import { formatMoney } from "@/lib/format";
 
 // Record an additional payment (collecting a due amount later). All roles.
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
@@ -33,29 +30,10 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
   if (target.type === "QUOTATION") throw new HttpError(400, "A quotation takes no payment. Convert it to a bill first.");
 
   const bill = await prisma.$transaction(async (tx) => {
-    // Lock the bill so two people recording payments at once can't overwrite each other.
-    await tx.$queryRaw`SELECT "id" FROM "Bill" WHERE "id" = ${id} FOR UPDATE`;
-    const fresh = await tx.bill.findUniqueOrThrow({ where: { id } });
-    const due = round2(fresh.total - fresh.amountPaid);
-    if (due <= 0) throw new HttpError(400, "This bill is already fully paid");
-    if (Math.round(entry.amount * 100) > Math.round(due * 100)) {
-      throw new HttpError(400, `Amount is more than the due amount (${formatMoney(due)})`);
-    }
-    const payments = [...readPayments(fresh.payments), entry];
-    const s = summarizePayments(fresh.total, payments);
-    return tx.bill.update({
-      where: { id },
-      data: {
-        payments: payments as unknown as Prisma.InputJsonValue,
-        amountPaid: s.amountPaid,
-        amountDue: s.amountDue,
-        paymentStatus: s.paymentStatus,
-        primaryPaymentMode: s.primaryPaymentMode,
-        ...paymentColumns(payments, s.amountDue),
-        dueDate: s.amountDue > 0 ? fresh.dueDate : null, // nothing left to wait for
-      },
-      include: billInclude,
-    });
+    await addBillPaymentTx(tx, id, entry);
+    // a balance payment the customer announced on the tracking page is settled by this payment once nothing is due any more
+    await tx.bill.updateMany({ where: { id, amountDue: { lte: 0 }, balancePaymentStatus: "PENDING" }, data: { balancePaymentStatus: "CONFIRMED" } });
+    return tx.bill.findUniqueOrThrow({ where: { id }, include: billInclude });
   });
   return ok(stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)), 201);
 });

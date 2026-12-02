@@ -1,0 +1,38 @@
+import { Prisma } from "@prisma/client";
+import { HttpError } from "@/lib/http";
+import { addBillPaymentTx } from "@/lib/billPayments";
+import { upiReference } from "@/lib/balance";
+
+/**
+ * The shop has checked and the customer's balance payment is real: a normal payment is added to the bill (UPI for an online payment,
+ * Cash for money collected at the shop / on delivery), exactly like recording a payment by hand, and the claim becomes CONFIRMED.
+ * The amount is the balance that was read from the bill when the customer asked, reduced to what is still due if the bill changed.
+ * Only ever called from a signed-in shop action: nothing here is reachable from the public tracking page.
+ */
+export async function confirmBalanceTx(tx: Prisma.TransactionClient, billId: number): Promise<void> {
+  const b = await tx.bill.findFirst({ where: { id: billId } });
+  if (!b) throw new HttpError(404, "Bill not found");
+  if (b.balancePaymentStatus !== "PENDING") throw new HttpError(409, "There is no balance payment waiting for confirmation");
+  const online = b.balancePaymentMethod === "UPI";
+  const amount = b.balancePaymentAmount ?? b.amountDue;
+  await addBillPaymentTx(
+    tx,
+    billId,
+    {
+      mode: online ? "UPI" : "Cash",
+      amount,
+      note: online ? `Balance paid by UPI (${upiReference(b.billNo, { balance: true, delivery: b.balancePaidWithDelivery })})` : b.balancePaymentMethod === "COD" ? "Balance collected on delivery" : "Balance collected at the shop",
+      paidAt: new Date().toISOString(),
+    },
+    { capToDue: true }
+  );
+  await tx.bill.update({ where: { id: billId }, data: { balancePaymentStatus: "CONFIRMED" } });
+}
+
+/** "Not received": the customer's UPI claim is rejected. (They can pay again from the tracking page.) */
+export async function rejectBalanceTx(tx: Prisma.TransactionClient, billId: number): Promise<void> {
+  const b = await tx.bill.findFirst({ where: { id: billId }, select: { balancePaymentStatus: true } });
+  if (!b) throw new HttpError(404, "Bill not found");
+  if (b.balancePaymentStatus !== "PENDING") throw new HttpError(409, "There is no balance payment waiting for confirmation");
+  await tx.bill.update({ where: { id: billId }, data: { balancePaymentStatus: "REJECTED", balancePaidWithDelivery: false } });
+}
