@@ -15,7 +15,7 @@ function authorized(req: Request): boolean {
   return given.length === want.length && crypto.timingSafeEqual(given, want);
 }
 
-// Runs every 10 minutes (vercel.json): checks the WhatsApp session. currentWhatsappState() also writes the notification when the
+// Runs daily (vercel.json; Hobby allows nothing more often; the dashboard re-checks every 2 minutes while open): checks the WhatsApp session. currentWhatsappState() also writes the notification when the
 // state changed (connected -> disconnected, disconnected -> connected; never twice for the same change).
 export const GET = handle(async (req: Request) => {
   if (!authorized(req)) throw new HttpError(401, "Unauthorized");

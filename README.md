@@ -203,7 +203,7 @@ npm run dev              # http://localhost:3000
 
 - `GET /api/whatsapp/status` returns `{ connected, status }` (`connected`, `disconnected`, `not_configured` or `error`), kept for 60 seconds.
 - A red banner on the dashboard and a red dot next to **WhatsApp** in the sidebar show while WhatsApp is disconnected; the 🔔 bell in the top bar lists the last 10 notifications.
-- `/api/cron/check-whatsapp` (every 10 minutes, `vercel.json`, protected by `CRON_SECRET`) records connected ↔ disconnected changes as notifications. **Vercel Hobby only allows daily crons:** on Hobby change the schedule in `vercel.json` to daily. The dashboard also re-checks every 2 minutes and records the same changes, so alerts keep working without the cron.
+- `/api/cron/check-whatsapp` (daily at midnight, `vercel.json`, protected by `CRON_SECRET`; Vercel Hobby only allows daily crons) records connected ↔ disconnected changes as notifications. The dashboard re-checks every 2 minutes and records the same changes while someone has the app open, so alerts are near real-time.
 - A bill is always saved, even when its automatic WhatsApp message fails; the failure shows up in the bell.
 
 <!-- Redeploy marker: 2026-12-02T04:56Z -->

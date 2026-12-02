@@ -13,7 +13,7 @@
     },
     {
       "path": "/api/cron/check-whatsapp",
-      "schedule": "*/10 * * * *"
+      "schedule": "0 0 * * *"
     }
   ]
 }
