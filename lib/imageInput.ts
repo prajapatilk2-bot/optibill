@@ -15,4 +15,5 @@ export function parseImageDataUrl(v: unknown, label: string, maxChars: number): 
 
 export const MAX_LOGO_CHARS = 450_000; // ~330 KB; the browser shrinks logos well below this
 export const MAX_FAVICON_CHARS = 120_000;
+export const MAX_ICON_CHARS = 800_000; // the 512x512 app icon (PNG)
 export const MAX_UPI_QR_CHARS = 410_000; // a 300 KB image is ~400,000 base64 characters

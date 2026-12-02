@@ -6,6 +6,7 @@ import { billAmounts } from "@/lib/discount";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
 import { quotationExpiry } from "@/lib/quotationDates";
 import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
+import { pathUnderDescription } from "@/lib/categoryPath";
 
 // Country code added to 10-digit local numbers (India by default).
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
@@ -42,7 +43,7 @@ function paymentLine(payments: PaymentEntry[]): string {
 /** The quotation as WhatsApp text: items with prices, the total, how long it is valid and who to call. */
 export function buildQuotationMessage(bill: Bill, mainShop: ShopInfo): string {
   const shop = mainShop;
-  const items = orderWithOffers(bill.items ?? []).map((it) => (isOfferItem(it) ? `   → ${offerLabel(it)}: ${it.description}${it.quantity > 1 ? ` × ${it.quantity}` : ""}${it.total > 0 ? ` — ${rupees(it.total)}` : ""}` : `- ${it.description || it.categoryName || "Item"} × ${it.quantity} — ${rupees(it.total)}`));
+  const items = orderWithOffers(bill.items ?? []).map((it) => (isOfferItem(it) ? `   → ${offerLabel(it)}: ${it.description}${it.quantity > 1 ? ` × ${it.quantity}` : ""}${it.total > 0 ? ` — ${rupees(it.total)}` : ""}` : `- ${it.description || it.categoryName || "Item"} × ${it.quantity} — ${rupees(it.total)}${pathUnderDescription(it) ? `\n   ${pathUnderDescription(it)}` : ""}`));
   const until = quotationExpiry(bill);
   return [
     `Dear ${bill.customerName?.trim() || "Customer"}, your quotation from ${shop.shopName}:`,
@@ -62,10 +63,10 @@ export function buildWhatsAppMessage(bill: Bill, mainShop: ShopInfo): string {
   const shop = mainShop;
   const items = orderWithOffers(bill.items ?? []).map((it) => {
     if (isOfferItem(it)) return `   → ${offerLabel(it)}: ${it.description}${it.quantity > 1 ? ` × ${it.quantity}` : ""}${it.total > 0 ? ` — ${rupees(it.total)}` : ""}`;
-    // Customers see only what was typed (category / sub-category are internal)
     const name = it.description || it.categoryName || "Item";
     const off = it.itemDiscount > 0 ? ` (${rupees(it.itemDiscount)} off)` : "";
-    return `- ${name} × ${it.quantity} — ${rupees(it.total)}${off}`;
+    const path = pathUnderDescription(it); // "Category › Sub › Variant" under the item (not repeated when the description already is the path)
+    return `- ${name} × ${it.quantity} — ${rupees(it.total)}${off}${path ? `\n   ${path}` : ""}`;
   });
   const a = billAmounts(bill);
 

@@ -18,6 +18,7 @@ import { PAYMENT_MODES, type Bill, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
 import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
+import { categoryPath } from "@/lib/categoryPath";
 import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
 import CollectPayment from "@/components/CollectPayment";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
@@ -477,8 +478,8 @@ function BillView() {
                   <span className="font-semibold">{formatMoney(it.total)}</span>
                 </span>
               </div>
-              {/* internal reference: never shown to customers, hidden when printing */}
-              {it.categoryName && <p className="text-xs text-indigo-600 print:hidden">{it.categoryName}{it.subCategoryName ? ` › ${it.subCategoryName}` : ""}</p>}
+              {/* the category path of the line: only the levels that were chosen (Category › Subcategory › Variant) */}
+              {categoryPath(it) && <p className="text-xs text-indigo-600 print:text-gray-600" data-testid="item-path">{categoryPath(it)}</p>}
               <p className="text-xs text-gray-500">
                 {it.quantity} × {formatMoney(it.price)}
                 {it.itemDiscount > 0 && <span className="ml-2 font-medium text-green-700">− {formatMoney(it.itemDiscount)} off</span>}
@@ -492,8 +493,6 @@ function BillView() {
         <table className="hidden w-full border border-gray-200 sm:table">
           <thead className="bg-gray-50">
             <tr>
-              <th className="th print:hidden">Category</th>
-              <th className="th print:hidden">SubCategory</th>
               <th className="th">Description</th>
               <th className="th text-center">Qty</th>
               <th className="th text-right">Price</th>
@@ -505,8 +504,6 @@ function BillView() {
           <tbody className="divide-y divide-gray-100">
             {orderWithOffers(bill.items ?? []).map((it) => isOfferItem(it) ? (
               <tr key={it.id} className="bg-amber-50/60 print:bg-transparent">
-                <td className="td print:hidden" />
-                <td className="td print:hidden" />
                 <td className="td pl-6">→ <b>{offerLabel(it)}:</b> {it.description || "—"}</td>
                 <td className="td text-center">{it.quantity}</td>
                 <td className="td text-right">{formatMoney(it.price)}</td>
@@ -516,9 +513,10 @@ function BillView() {
               </tr>
             ) : (
               <tr key={it.id}>
-                <td className="td text-indigo-700 print:hidden">{it.categoryName || "—"}</td>
-                <td className="td text-indigo-700 print:hidden">{it.subCategoryName || "—"}</td>
-                <td className="td">{it.description || "—"}</td>
+                <td className="td">
+                  {it.description || "—"}
+                  {categoryPath(it) && <span className="block text-xs text-indigo-600 print:text-gray-600" data-testid="item-path">{categoryPath(it)}</span>}
+                </td>
                 <td className="td text-center">{it.quantity}</td>
                 <td className="td text-right">{formatMoney(it.price)}</td>
                 <td className="td text-right text-green-700">{it.itemDiscount > 0 ? `− ${formatMoney(it.itemDiscount)}` : <span className="text-gray-300">—</span>}</td>

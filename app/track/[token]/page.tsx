@@ -14,6 +14,7 @@ import BalancePaymentCard from "./BalancePaymentCard";
 import { balanceToCollect } from "@/lib/balance";
 import DownloadBillButton from "./DownloadBillButton";
 import { isOfferItem, orderWithOffers } from "@/lib/offerItems";
+import { pathUnderDescription } from "@/lib/categoryPath";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: { params: { token: string } }
   return {
     title: `Track your order — ${shop.shopName}`,
     robots: { index: false, follow: false },
-    ...iconMetadata(shop.favicon),
+    ...iconMetadata(shop),
   };
 }
 
@@ -33,7 +34,7 @@ async function loadBill(token: string) {
     include: {
       // Items: only what the customer may see (no prices)
       // prices are never shown here; total + gstRate are only used to work out the GST included in the bill
-      items: { select: { id: true, description: true, quantity: true, total: true, gstRate: true, parentItemId: true }, orderBy: { id: "asc" } },
+      items: { select: { id: true, description: true, quantity: true, total: true, gstRate: true, parentItemId: true, categoryName: true, subCategoryName: true, variantName: true }, orderBy: { id: "asc" } },
       // the prescription entered together with this bill (if any)
       prescriptions: { orderBy: { id: "asc" }, take: 1 },
     },
@@ -204,9 +205,9 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
             </li>
           ) : (
             <li key={it.id} className="py-2">
-              {/* only what was typed on the bill: category / sub-category are internal */}
               <span className="font-medium text-gray-900">{it.description}</span>
               {it.quantity > 1 && <span className="text-gray-500"> × {it.quantity}</span>}
+              {pathUnderDescription(it) && <span className="block text-xs text-gray-500" data-testid="item-path">{pathUnderDescription(it)}</span>}
             </li>
           ))}
         </ul>

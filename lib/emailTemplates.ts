@@ -28,6 +28,19 @@ export function passwordResetEmail(o: { shopName: string; userName: string; link
   return { html, text, logText: text.replace(o.link, "[reset link hidden]") };
 }
 
+/** "Your verification code": the 6-digit code that confirms a password change (valid for 10 minutes). */
+export function passwordOtpEmail(o: { shopName: string; userName: string; code: string }) {
+  const html = frame(
+    o.shopName,
+    `<tr><td style="font-size:16px;font-weight:bold;padding-bottom:8px">Confirm your password change</td></tr>
+    <tr><td style="font-size:14px;line-height:1.5;color:#374151;padding-bottom:16px">Hi ${esc(o.userName)}, enter this code in OptiBill to finish changing your password.</td></tr>
+    <tr><td align="center" style="padding-bottom:20px"><span style="display:inline-block;background:#f3f4f6;border-radius:8px;padding:12px 24px;font-size:30px;font-weight:bold;letter-spacing:8px;color:#111827">${esc(o.code)}</span></td></tr>
+    <tr><td style="font-size:12px;line-height:1.5;color:#6b7280">This code expires in <b>10 minutes</b>. If you didn't try to change your password, ignore this email and consider changing it: your password has not been changed.</td></tr>`
+  );
+  const text = `Hi ${o.userName},\n\nYour ${o.shopName} verification code is ${o.code}. Enter it in OptiBill to finish changing your password. It expires in 10 minutes.\n\nIf you didn't try to change your password, ignore this email: your password has not been changed.`;
+  return { html, text, logText: text.replace(o.code, "[code hidden]") };
+}
+
 /** "Welcome": the app address, the login and a temporary password (a new one must be chosen at the first login). */
 export function welcomeEmail(o: { shopName: string; ownerName: string; appUrl: string; email: string; username: string; temporaryPassword: string }) {
   const row = (k: string, v: string) => `<tr><td style="padding:4px 0;font-size:14px;color:#6b7280;width:130px">${esc(k)}</td><td style="padding:4px 0;font-size:14px;font-weight:bold;color:#111827;word-break:break-all">${esc(v)}</td></tr>`;

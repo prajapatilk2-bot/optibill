@@ -32,6 +32,10 @@ model PasswordResetToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
+  // null = an emailed password-reset link. "OTP" = the 6-digit code that confirms a password change (token = HMAC of the code, never the code).
+  otpType     String?
+  attempts    Int       @default(0) // wrong codes entered (OTP only)
+  lockedUntil DateTime? // set after 3 wrong codes: no more tries (and no new code) until then (OTP only)
 
   @@index([userId])
 }
@@ -50,6 +54,8 @@ model ShopSettings {
   gstSlabs       Json    @default("[{\"name\":\"GST 5%\",\"rate\":5},{\"name\":\"GST 12%\",\"rate\":12},{\"name\":\"GST 18%\",\"rate\":18}]")
   defaultGstRate Float? // pre-selected on new bill items (must be one of the slab rates)
   faviconBase64  String? // browser tab icon, base64 data URL
+  shopIcon       String? // app icon (square, 512x512 ideal) used as the favicon, home-screen / PWA icon: base64 data URL, served by /api/shop-icon
+  shopIconUpdatedAt DateTime? // set when the icon was last changed (cache-busting version); null = no app icon
   // Payments: free UPI QR codes on bills
   upiId          String?
   upiName        String?

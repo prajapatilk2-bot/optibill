@@ -21,6 +21,7 @@ const isPublic = (p: string) =>
   p === "/sw.js" ||
   p === "/icon-192.png" ||
   p === "/icon-512.png" ||
+  p === "/api/shop-icon" || // the shop's own app icon (browsers fetch icons without cookies)
   p === "/forgot-password" ||
   p === "/api/auth/forgot-password" ||
   p === "/api/auth/reset-password" ||

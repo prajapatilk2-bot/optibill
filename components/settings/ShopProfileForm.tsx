@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import { FAVICON_IMAGE, LOGO_IMAGE } from "@/lib/imageUpload";
+import { FAVICON_IMAGE, ICON_IMAGE, LOGO_IMAGE } from "@/lib/imageUpload";
+import { shopIconUrl } from "@/lib/favicon";
 import { useShop } from "@/components/SessionContext";
 import { useToast } from "@/components/Toast";
 import ImageField from "@/components/ImageField";
@@ -22,6 +23,9 @@ export default function ShopProfileForm() {
   });
   const [logo, setLogo] = useState<string | null>(shop.logo);
   const [favicon, setFavicon] = useState<string | null>(shop.favicon);
+  // App icon: shown from /api/shop-icon until a new one is picked; only sent when it was changed (it is a big image)
+  const [icon, setIcon] = useState<string | null>(shop.shopIconVersion ? shopIconUrl(shop.shopIconVersion) : null);
+  const [iconChanged, setIconChanged] = useState(false);
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -31,7 +35,8 @@ export default function ShopProfileForm() {
     if (!form.shopName.trim()) return toast.error("Shop name is required");
     setSaving(true);
     try {
-      await api("/api/settings", { method: "PUT", json: { ...form, logo, faviconBase64: favicon } });
+      await api("/api/settings", { method: "PUT", json: { ...form, logo, faviconBase64: favicon, ...(iconChanged ? { shopIcon: icon } : {}) } });
+      setIconChanged(false);
       toast.success("Shop profile saved");
       router.refresh(); // re-reads the shop details for the sidebar, tab icon etc.
     } catch (err) {
@@ -45,13 +50,24 @@ export default function ShopProfileForm() {
     <form onSubmit={save} className="card space-y-4 p-4 sm:p-5">
       <ImageField label="Shop logo" value={logo} onChange={setLogo} limits={LOGO_IMAGE} hint="PNG or JPEG. It is shrunk automatically. Click Save to apply." />
       <ImageField
+        label="App Icon"
+        value={icon}
+        onChange={(v) => {
+          setIcon(v);
+          setIconChanged(true);
+        }}
+        limits={ICON_IMAGE}
+        previewClass="h-24 w-24"
+        hint="A square image, 512×512 or larger works best (PNG or JPEG; it is shrunk to 512×512 and centred on white). It becomes the browser tab icon and the icon on the home screen when this app is added to a phone. Click Save to apply."
+      />
+      <ImageField
         label="Favicon (browser tab icon)"
         value={favicon}
         onChange={setFavicon}
         limits={FAVICON_IMAGE}
         accept="image/png,image/jpeg,image/x-icon,image/vnd.microsoft.icon,.ico"
         previewClass="h-12 w-12"
-        hint=".ico, .png or .jpg — a small square image (up to 64×64) works best. It is resized automatically. Without one, a default glasses icon is used."
+        hint=".ico, .png or .jpg — a small square image (up to 64×64) works best. It is resized automatically. Used only when no App Icon is set. Without either, a default glasses icon is used."
       />
 
       <div>

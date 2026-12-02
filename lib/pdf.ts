@@ -7,6 +7,7 @@ import { imageFormat, upiConfigured, upiLink, upiQrAmount, upiShown, upiSlots } 
 import { billHasGst, gstBreakdown } from "@/lib/gst";
 import { quotationExpiry } from "@/lib/quotationDates";
 import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
+import { pathUnderDescription } from "@/lib/categoryPath";
 
 /** What the PDF needs from a bill (the public tracking page supplies exactly this, without private fields). */
 export type PdfBill = Pick<
@@ -28,8 +29,8 @@ export type PdfBill = Pick<
   | "quotationValidDays"
 > & {
   isWalkin?: boolean; // "Walk-in / items ready now": a small "Walk-in" label is printed next to the bill number
-  // Customers only ever see the description. (categoryName is only a fallback for old bills that have no description.)
-  items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "id" | "parentItemId" | "categoryName" | "itemDiscount" | "itemDiscountType" | "gstRate">>)[];
+  // Each line prints its description and, under it, its category path (only the levels that were chosen).
+  items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "id" | "parentItemId" | "categoryName" | "subCategoryName" | "variantName" | "itemDiscount" | "itemDiscountType" | "gstRate">>)[];
   prescriptions?: PrescriptionLite[];
 };
 
@@ -202,7 +203,7 @@ async function drawBill(bill: PdfBill, mainShop: ShopInfo, L: Level) {
 
   // ---------- Items table: bold headers, zebra rows, Disc column, struck-through original for discounted lines
   const grossOf = (it: (typeof items)[number]) => Math.round(it.price * it.quantity * 100) / 100;
-  // Customer-facing: Description | Qty | Price | Total. (Category / sub-category are internal and never printed.)
+  // Customer-facing: Description | Qty | Price | Total, with the category path (Category › Sub › Variant) in small grey text under the description.
   // A Disc column appears only when at least one line has a discount (not in the two-column last resort).
   const twoCols = L.cols === 2;
   const showDisc = !twoCols && items.some((it) => (it.itemDiscount ?? 0) > 0);
@@ -211,36 +212,63 @@ async function drawBill(bill: PdfBill, mainShop: ShopInfo, L: Level) {
   const discH = L.flat ? 0 : L.pad * 2 + L.font * 0.4057 * 2;
   const COL = showDisc ? { qty: 1, price: 2, disc: 3, total: 4 } : { qty: 1, price: 2, disc: -1, total: 3 };
   const W = twoCols ? { qty: 7, price: 15, total: 17, disc: 0 } : { qty: 14, price: 30, total: 32, disc: L.flat ? 34 : 28 };
-  const itemsTable = (list: typeof items, left: number, rightMargin: number, startY: number) =>
-    autoTable(doc, {
+  const COLS_N = showDisc ? 5 : 4;
+  const itemsTable = (list: typeof items, left: number, rightMargin: number, startY: number) => {
+    // Rows: each main line, then (when it has a category) a small grey "Category › Sub › Variant" row right under its description,
+    // then its offer / free items. A main line and everything under it share one stripe colour.
+    type Row = { it: (typeof items)[number]; kind: "item" | "path" | "offer" };
+    const meta: Row[] = [];
+    const body: object[][] = [];
+    let group = -1;
+    for (const it of list) {
+      const offer = isOfferItem(it);
+      if (!offer) group++;
+      const fillColor: [number, number, number] = group % 2 ? [243, 244, 246] : [255, 255, 255];
+      const cell = (content: string, styles: Record<string, unknown> = {}) => ({ content, styles: { fillColor, ...styles } });
+      // An offer / free item: indented under its main line, "→ Free: Lens Cleaner 30 ML", price ₹0.00, total "Complimentary"
+      if (offer) {
+        const OFFER = { textColor: [107, 70, 10] as [number, number, number] };
+        body.push([
+          cell(`    → ${offerLabel(it)}: ${it.description || "—"}`, OFFER),
+          cell(String(it.quantity), OFFER),
+          cell(money(it.price), OFFER),
+          ...(showDisc ? [cell("—", OFFER)] : []),
+          cell(it.total === 0 ? "Complimentary" : money(it.total), OFFER),
+        ]);
+        meta.push({ it, kind: "offer" });
+        continue;
+      }
+      const d = it.itemDiscount ?? 0;
+      const pct = grossOf(it) > 0 ? Math.round((d / grossOf(it)) * 1000) / 10 : 0;
+      const path = pathUnderDescription(it); // "" when there is no category, or the description already is the path
+      const tight = path ? { cellPadding: { top: L.pad, bottom: 0.4, left: L.pad, right: L.pad } } : {}; // the path row hugs the description
+      body.push([
+        cell(it.description || it.categoryName || "—", tight),
+        cell(String(it.quantity), tight),
+        cell(money(it.price), tight),
+        ...(showDisc ? [cell(d > 0 ? (L.flat ? `- ${money(d)} (${pct}%)` : `- ${money(d)}\n(${pct}%)`) : "—", tight)] : []),
+        cell(money(it.total), { ...tight, ...(d > 0 && !L.flat ? { valign: "bottom", minCellHeight: discH } : {}) }),
+      ]);
+      meta.push({ it, kind: "item" });
+      if (path) {
+        body.push([
+          {
+            content: path,
+            colSpan: COLS_N,
+            styles: { fillColor, textColor: GRAY, fontStyle: "normal", halign: "left", fontSize: Math.max(6.5, L.font - 1.8), cellPadding: { top: 0, bottom: L.pad, left: L.pad, right: L.pad } },
+          },
+        ]);
+        meta.push({ it, kind: "path" });
+      }
+    }
+    return autoTable(doc, {
       startY,
       head: [["Description", "Qty", "Price", ...(showDisc ? ["Disc"] : []), "Total"]],
-      body: list.map((it) => {
-        // An offer / free item: indented under its main line, "→ Free: Lens Cleaner 30 ML", price ₹0.00, total "Complimentary"
-        if (isOfferItem(it)) {
-          const OFFER: { textColor: [number, number, number] } = { textColor: [107, 70, 10] };
-          return [
-            { content: `    → ${offerLabel(it)}: ${it.description || "—"}`, styles: OFFER },
-            { content: String(it.quantity), styles: OFFER },
-            { content: money(it.price), styles: OFFER },
-            ...(showDisc ? [{ content: "—", styles: OFFER }] : []),
-            { content: it.total === 0 ? "Complimentary" : money(it.total), styles: OFFER },
-          ];
-        }
-        const d = it.itemDiscount ?? 0;
-        const pct = grossOf(it) > 0 ? Math.round((d / grossOf(it)) * 1000) / 10 : 0;
-        return [
-          it.description || it.categoryName || "—",
-          String(it.quantity),
-          money(it.price),
-          ...(showDisc ? [d > 0 ? (L.flat ? `- ${money(d)} (${pct}%)` : `- ${money(d)}\n(${pct}%)`) : "—"] : []),
-          { content: money(it.total), styles: d > 0 && !L.flat ? { valign: "bottom" as const, minCellHeight: discH } : {} },
-        ];
-      }),
+      body,
       theme: "striped",
       headStyles: { fillColor: [79, 70, 229], textColor: 255, fontStyle: "bold", font: F },
       bodyStyles: { fillColor: [255, 255, 255], textColor: 30 },
-      alternateRowStyles: { fillColor: [243, 244, 246] },
+      alternateRowStyles: {},
       styles: { font: F, fontSize: L.font, cellPadding: L.pad, valign: "middle" },
       margin: { left, right: rightMargin, bottom: 297 - BOTTOM }, // a table that would pass the footer marks this layout as too big
       columnStyles: {
@@ -254,7 +282,8 @@ async function drawBill(bill: PdfBill, mainShop: ShopInfo, L: Level) {
       },
       didDrawCell: (d) => {
         if (L.flat || d.section !== "body" || d.column.index !== COL.total) return;
-        const it = list[d.row.index];
+        const m = meta[d.row.index];
+        const it = m?.kind === "item" ? m.it : undefined;
         if (!it || !((it.itemDiscount ?? 0) > 0)) return;
         const text = money(grossOf(it));
         const x = d.cell.x + d.cell.width - d.cell.padding("right");
@@ -270,6 +299,7 @@ async function drawBill(bill: PdfBill, mainShop: ShopInfo, L: Level) {
         doc.setTextColor(0);
       },
     });
+  };
   if (twoCols) {
     // Last resort for a huge bill: the lines run down two side-by-side columns, so everything still fits on one page.
     const mid = Math.ceil(items.length / 2);

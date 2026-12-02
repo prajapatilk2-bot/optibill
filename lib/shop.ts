@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { ShopInfo } from "@/lib/types";
 import { DEFAULT_GST_SLABS, readSlabs } from "@/lib/gst";
@@ -12,6 +13,7 @@ export const DEFAULT_SHOP: ShopInfo = {
   gstNumber: null,
   logo: null,
   favicon: null,
+  shopIconVersion: null,
   upiId: null,
   upiName: null,
   upiQrEnabled: false,
@@ -34,9 +36,12 @@ export const DEFAULT_SHOP: ShopInfo = {
   deliveryNote: null,
 };
 
+const NO_ICON = Object.fromEntries(Object.values(Prisma.ShopSettingsScalarFieldEnum).filter((f) => f !== "shopIcon").map((f) => [f, true])) as Prisma.ShopSettingsSelect & { [K in Prisma.ShopSettingsScalarFieldEnum]?: true };
+
 /** Shop profile + delivery + payment settings (single row). Falls back to defaults if never saved. */
 export async function getShop(): Promise<ShopInfo> {
-  const r = await prisma.shopSettings.findUnique({ where: { id: 1 } });
+  // every column except the (large) app icon: that is only read by /api/shop-icon
+  const r = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: NO_ICON });
   if (!r) return DEFAULT_SHOP;
   return {
     shopName: r.shopName,
@@ -47,6 +52,7 @@ export async function getShop(): Promise<ShopInfo> {
     gstNumber: r.gstNumber,
     logo: r.logo,
     favicon: r.faviconBase64,
+    shopIconVersion: r.shopIconUpdatedAt ? r.shopIconUpdatedAt.getTime() : null,
     upiId: r.upiId,
     upiName: r.upiName,
     upiQrEnabled: r.upiQrEnabled,

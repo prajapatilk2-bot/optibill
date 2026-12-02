@@ -13,9 +13,9 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: `${shop.shopName} — Billing`,
     description: "Billing, customers and prescriptions for an optical shop",
-    ...iconMetadata(shop.favicon),
+    ...iconMetadata(shop),
     // The web app manifest (app/manifest.ts) is linked automatically. iOS "Add to Home Screen" settings:
-    appleWebApp: { capable: true, title: "OptiBill", statusBarStyle: "default" },
+    appleWebApp: { capable: true, title: shop.shopIconVersion ? shop.shopName : "OptiBill", statusBarStyle: "default" },
   };
 }
 

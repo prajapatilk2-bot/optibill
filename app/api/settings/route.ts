@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/session";
 import { isSuperAdmin } from "@/lib/roles";
 import { getShop } from "@/lib/shop";
 import { optionalText } from "@/lib/users";
-import { MAX_FAVICON_CHARS, MAX_LOGO_CHARS, MAX_UPI_QR_CHARS, parseImageDataUrl } from "@/lib/imageInput";
+import { MAX_FAVICON_CHARS, MAX_ICON_CHARS, MAX_LOGO_CHARS, MAX_UPI_QR_CHARS, parseImageDataUrl } from "@/lib/imageInput";
 import { isValidUpiId } from "@/lib/upi";
 import { checkTiers, isDeliveryChargeType, parseTiers } from "@/lib/delivery";
 import { readSlabs, type GstSlab } from "@/lib/gst";
@@ -74,6 +74,10 @@ export const PUT = handle(async (req: Request) => {
   if ("address" in body) data.address = optionalText(body.address, 500, "Address");
   if ("logo" in body) data.logo = parseImageDataUrl(body.logo, "Logo", MAX_LOGO_CHARS);
   if ("faviconBase64" in body) data.faviconBase64 = parseImageDataUrl(body.faviconBase64, "Favicon", MAX_FAVICON_CHARS);
+  if ("shopIcon" in body) {
+    data.shopIcon = parseImageDataUrl(body.shopIcon, "App icon", MAX_ICON_CHARS);
+    data.shopIconUpdatedAt = data.shopIcon ? new Date() : null; // the version that busts the browser's cache
+  }
   if ("gstNumber" in body) data.gstNumber = optionalText(body.gstNumber, 30, "GST number")?.toUpperCase() ?? null;
   // Payments: free UPI QR codes
   if ("upiId" in body) {

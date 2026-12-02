@@ -11,12 +11,12 @@ export type ResetSendResult = { status: "sent"; via: "resend" | "smtp" | "log" }
  * At most one email per minute per user (so nobody can be flooded). The link is never returned or logged.
  */
 export async function sendResetEmail(user: { id: number; name: string; email: string }, baseUrl: string): Promise<ResetSendResult> {
-  const recent = await prisma.passwordResetToken.findFirst({ where: { userId: user.id, createdAt: { gt: new Date(Date.now() - RESET_COOLDOWN_MS) } } });
+  const recent = await prisma.passwordResetToken.findFirst({ where: { userId: user.id, otpType: null, createdAt: { gt: new Date(Date.now() - RESET_COOLDOWN_MS) } } });
   if (recent) return { status: "cooldown" };
 
   const { raw, hash } = newResetToken();
   await prisma.$transaction([
-    prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } }),
+    prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null, otpType: null }, data: { usedAt: new Date() } }),
     prisma.passwordResetToken.create({ data: { userId: user.id, token: hash, expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) } }),
   ]);
   const link = `${baseUrl.replace(/\/+$/, "")}/reset-password/${raw}`;

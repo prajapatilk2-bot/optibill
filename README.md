@@ -67,6 +67,17 @@ npm run dev              # http://localhost:3000
   item (% or ₹), a bill-level discount (type % or ₹ — the other follows), advance received (the first payment; *Full* =
   paid in full) and an optional prescription saved with the bill. Order of maths: item discounts → subtotal → bill
   discount → grand total. *Subtotal* is shown before discounts so the lines add up top-to-bottom.
+  **Category path on bills:** every place a bill line is shown (bill page, PDF, receipt, tracking page, WhatsApp text) prints the
+  path of the deepest level chosen, "Branded Frame › VOGUE › VM1234" (only the levels that were chosen), under the description; it is
+  left out when the description already is the path (`lib/categoryPath.ts`).
+  **Password change by email code:** changing your own password (Settings → Account, or the first-login screen) emails a 6-digit
+  code when the account has an email address and email sending is set up (`RESEND_API_KEY` / SMTP); the code is entered on the same
+  page (valid 10 minutes, *Resend* once a minute, 3 wrong codes lock it for 10 minutes). It is stored as an HMAC in a
+  `PasswordResetToken` row with `otpType = "OTP"`. Without an email address (or email sending) the password changes with the
+  current password alone.
+  **App icon:** Settings → Shop → *App Icon* (square, 512×512 ideal; stored as `ShopSettings.shopIcon`, served publicly by
+  `/api/shop-icon`, cached 24 h with a `?v=` version). It is the tab icon, the iOS home-screen icon and the PWA icon, and
+  `/manifest.webmanifest` then carries the shop name (short name = first word). Without one the OptiBill icons are used.
   **Searchable dropdowns:** every Category / Subcategory / Variant picker (bill, stock, purchase, Settings → Categories) is a
   type-to-filter combobox (`components/SearchSelect.tsx`: contains match, case-insensitive, ↑ ↓ Enter / Esc, list opens under the
   input so it works on phones); the cascade (sub filtered by category, variant by sub) is unchanged.
