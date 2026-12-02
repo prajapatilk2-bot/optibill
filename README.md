@@ -112,6 +112,13 @@ npm run dev              # http://localhost:3000
   - **Reports → Daily Sales** (bills, revenue, cash / UPI / card *received that day*, credit, expenses, net cash, profit) and
     **Reports → Outstanding Dues** (filters, days overdue, WhatsApp reminder, CSV). The sidebar Reports group expands / collapses.
   - **Profit** (Super Admin only): each bill item remembers its cost price, taken from the Stock line's *Cost Price* (set in Stock, or
+  - **Reports → Sales Report** – pick From / To (default: this month); lists every bill (no., date, customer, total, paid, balance,
+    payment methods) with a totals row and a breakdown of money received by Cash | UPI | Online (link) | COD (Card / Other shown when
+    used). Download as **PDF** or **CSV**. *Online (link)* = UPI paid through the tracking-page link; *COD* = a balance the shop
+    confirmed as cash-on-delivery (payments recorded before this feature are not tagged, so they count as Cash). The breakdown sums
+    the payments on the listed bills, so it always adds up to "Total collected".
+  - **Expenses → Download Report** exports the currently filtered expenses (Date | Expense Name | Amount | Note, total at the bottom)
+    as a PDF headed with the shop name and date range.
     updated by a received purchase). Profit = what the items earned after discounts, without GST, minus cost. Items without a cost
     price are counted and flagged because they overstate profit.
 - **Export Data** (Settings → Export Data, Super Admin only): download Bills, Customers, Products/Inventory or Suppliers as CSV, or all

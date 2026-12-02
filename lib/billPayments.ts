@@ -27,6 +27,7 @@ export function parsePaymentEntry(raw: unknown, label: string, now: Date, keepPa
     ...(note ? { note } : {}),
     paidAt: kept.toISOString(),
     source: tracked ? ("tracking_link" as const) : ("manual" as const),
+    ...(keepPaidAt && r.channel === "cod" ? { channel: "cod" as const } : {}), // cash collected on delivery keeps its mark when a bill is edited
     ...(ref ? { ref } : {}),
     ...(claimedAt ? { claimedAt } : {}),
   };

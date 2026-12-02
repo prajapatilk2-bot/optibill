@@ -1,6 +1,8 @@
 import { toCsv } from "@/lib/csv";
 import { billAmounts } from "@/lib/discount";
 import { gstBreakdown } from "@/lib/gst";
+import { effectiveCost } from "@/lib/gstCost";
+import { CHANNELS, CHANNEL_LABELS, type SalesReport } from "@/lib/salesReport";
 import type { Bill, Customer, Prescription, StockItem } from "@/lib/types";
 
 // CSV exports: every list / report page builds its rows here and hands them to downloadCsv().
@@ -172,7 +174,6 @@ export function profitRows(bills: Bill[]) {
 }
 
 // ---------------------------------------------------------------- stock
-import { effectiveCost } from "@/lib/gstCost";
 export const STOCK_COLUMNS = ["Product Name", "Category", "Subcategory", "SKU/Barcode", "Current Stock", "Minimum Stock", "Cost Price", "Selling Price", "Last Updated"] as const;
 /** The app has no SKU / barcode or selling price for stock lines, so those columns are empty. Last Updated = the latest manual correction, else when the line was added. */
 export function stockRows(list: StockItem[]) {
@@ -187,4 +188,19 @@ export function stockRows(list: StockItem[]) {
     "Selling Price": "",
     "Last Updated": csvDateTime(s.adjustments?.[0]?.createdAt ?? s.createdAt),
   }));
+}
+
+// ---------------------------------------------------------------- sales report
+export const SALES_COLUMNS = ["Bill No", "Date", "Customer", "Total", "Paid", "Balance", "Payment Methods"] as const;
+type SalesCsvRow = Record<(typeof SALES_COLUMNS)[number], string | number>;
+/** One row per bill, a TOTAL row, then one row per payment method with the money received (in the Paid column). */
+export function salesRows(report: SalesReport): SalesCsvRow[] {
+  const rows: SalesCsvRow[] = report.rows.map((r) => ({
+    "Bill No": r.billNo, Date: csvDate(r.date), Customer: r.customerName ?? "Walk-in", Total: r.total, Paid: r.paid, Balance: r.balance, "Payment Methods": r.methods,
+  }));
+  const s = report.summary;
+  const blank = { Date: "", Customer: "", Total: "", Balance: "", "Payment Methods": "" };
+  rows.push({ ...blank, "Bill No": "TOTAL", Date: `${s.bills} bills`, Total: s.total, Paid: s.collected, Balance: s.outstanding });
+  for (const c of CHANNELS) rows.push({ ...blank, "Bill No": `Received by ${CHANNEL_LABELS[c]}`, Paid: s.byChannel[c] });
+  return rows;
 }

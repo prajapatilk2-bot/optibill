@@ -26,6 +26,8 @@ export interface PaymentEntry {
   ref?: string;
   /** tracking_link only: when the customer said they had paid (paidAt is when the shop confirmed it) */
   claimedAt?: string;
+  /** "cod" = cash collected when the order was delivered (reports show it apart from other cash) */
+  channel?: "cod";
 }
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -72,6 +74,7 @@ export function readPayments(json: unknown): PaymentEntry[] {
       ...(typeof e.paidAt === "string" ? { paidAt: e.paidAt } : {}),
       ...(tracked ? { source: "tracking_link" as const } : e.source === "manual" ? { source: "manual" as const } : {}),
       ...(tracked && typeof e.ref === "string" && e.ref ? { ref: e.ref.slice(0, 80) } : {}),
+      ...(e.channel === "cod" ? { channel: "cod" as const } : {}),
       ...(tracked && typeof e.claimedAt === "string" && !Number.isNaN(Date.parse(e.claimedAt)) ? { claimedAt: e.claimedAt } : {}),
     });
   }

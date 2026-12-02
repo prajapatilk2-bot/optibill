@@ -6,6 +6,9 @@ import { formatDate, formatMoney, todayStr } from "@/lib/format";
 import { monthEndStr, monthStartStr } from "@/lib/dates";
 import type { Expense } from "@/lib/types";
 import { ConfirmDialog, EmptyState, PageHeader, Spinner } from "@/components/ui";
+import DownloadPdfButton from "@/components/DownloadPdfButton";
+import { buildExpensePdf } from "@/lib/reportPdf";
+import { useShop } from "@/components/SessionContext";
 import { useToast } from "@/components/Toast";
 
 interface ExpenseData {
@@ -15,6 +18,7 @@ interface ExpenseData {
 
 export default function ExpensesPage() {
   const toast = useToast();
+  const shop = useShop();
   const [from, setFrom] = useState(monthStartStr());
   const [to, setTo] = useState(monthEndStr());
   const [data, setData] = useState<ExpenseData | null>(null);
@@ -72,7 +76,16 @@ export default function ExpensesPage() {
 
   return (
     <>
-      <PageHeader title="Expenses" />
+      <PageHeader title="Expenses">
+        {/* the list below (the chosen date range) as a PDF: shop name + range, Date | Expense Name | Amount | Note, and the total */}
+        <DownloadPdfButton
+          label="Download Report"
+          disabled={!data || data.expenses.length === 0}
+          onDownload={async () => {
+            if (data) (await buildExpensePdf(shop, { from, to }, data.expenses, data.total)).save(`expense-report-${from}_to_${to}.pdf`);
+          }}
+        />
+      </PageHeader>
 
       <form onSubmit={add} className="card mb-4 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-12">
         <div className="lg:col-span-3">

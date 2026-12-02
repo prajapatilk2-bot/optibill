@@ -42,6 +42,7 @@ const NAV: NavItem[] = [
     allow: canSeeFinance,
     children: [
       { href: "/reports/daily", label: "Daily Sales", icon: "📅" },
+      { href: "/reports/sales", label: "Sales Report", icon: "📊" },
       { href: "/reports/outstanding", label: "Outstanding Dues", icon: "⏳" },
       { href: "/reports", label: "GST Report", icon: "🧮" },
     ],
