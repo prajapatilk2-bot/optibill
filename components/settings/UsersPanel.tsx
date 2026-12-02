@@ -248,12 +248,21 @@ export default function UsersPanel() {
                   <option key={r} value={r}>{ROLE_LABELS[r]}</option>
                 ))}
               </select>
-              <p className="mt-1 text-xs text-gray-500">
-                {editingSelf && "You can't change your own role."}
-                {!editingSelf && form.role === "SUPER_ADMIN" && "Full access, including users and settings."}
-                {!editingSelf && form.role === "MANAGER" && "Billing, customers, prescriptions, expenses and reports. No users or settings."}
-                {!editingSelf && form.role === "STAFF" && "Billing, customers, prescriptions and order status. No expenses, reports or settings."}
-              </p>
+              {editingSelf ? (
+                <p className="mt-1 text-xs text-gray-500">You can&apos;t change your own role.</p>
+              ) : form.role === "SUPER_ADMIN" ? (
+                <p className="mt-1 text-xs text-gray-500">Full access, including users and settings.</p>
+              ) : (
+                // what each role can do, side by side, with the chosen one highlighted
+                <ul className="mt-2 space-y-1.5 text-xs text-gray-600" aria-label="What each role can do">
+                  <li className={`rounded-lg border px-3 py-2 ${form.role === "MANAGER" ? "border-indigo-300 bg-indigo-50 text-indigo-900" : "border-gray-200"}`}>
+                    <b>Manager</b> — can do everything except delete users, change settings (apart from Tax / GST), or use financial exports.
+                  </li>
+                  <li className={`rounded-lg border px-3 py-2 ${form.role === "STAFF" ? "border-indigo-300 bg-indigo-50 text-indigo-900" : "border-gray-200"}`}>
+                    <b>Staff</b> — can create bills and customers; cannot delete, and cannot open reports or settings.
+                  </li>
+                </ul>
+              )}
             </div>
             {usesEmail(form.role) && (
               <div>
