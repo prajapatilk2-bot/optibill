@@ -198,3 +198,10 @@ npm run dev              # http://localhost:3000
   connected phone number.
 - Extra API beyond the spec: `GET /api/reports?from=&to=`.
 - PDFs are generated in the browser (`lib/pdf.ts`). jsPDF's built-in fonts have no ₹ glyph, so a small subset of DejaVu Sans is embedded (`lib/pdfFont.ts`) and the PDF shows ₹ like the rest of the app.
+
+## WhatsApp disconnect alerts
+
+- `GET /api/whatsapp/status` returns `{ connected, status }` (`connected`, `disconnected`, `not_configured` or `error`), kept for 60 seconds.
+- A red banner on the dashboard and a red dot next to **WhatsApp** in the sidebar show while WhatsApp is disconnected; the 🔔 bell in the top bar lists the last 10 notifications.
+- `/api/cron/check-whatsapp` (every 10 minutes, `vercel.json`, protected by `CRON_SECRET`) records connected ↔ disconnected changes as notifications. **Vercel Hobby only allows daily crons:** on Hobby change the schedule in `vercel.json` to daily. The dashboard also re-checks every 2 minutes and records the same changes, so alerts keep working without the cron.
+- A bill is always saved, even when its automatic WhatsApp message fails; the failure shows up in the bell.

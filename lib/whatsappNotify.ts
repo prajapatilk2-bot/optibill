@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { getShop } from "@/lib/shop";
-import { getWhatsappSettings, isConfigured, sendWhatsAppMessage } from "@/lib/whatsappServer";
+import { getWhatsappSettings, isConfigured, sendWhatsAppDetailed } from "@/lib/whatsappServer";
+import { notifyBillNotSent } from "@/lib/whatsappAlerts";
 import { newBillMessage, statusChangeMessage } from "@/lib/whatsappTemplates";
 
 // Automatic messages to customers. Run these AFTER the response is on its way (see waitUntil in the routes):
@@ -47,8 +48,12 @@ async function run(label: string, billId: number, flag: "autoSend" | "autoSendSt
     if (!s[flag] || !isConfigured(s.config)) return;
     const d = await loadBill(billId);
     if (!d) return;
-    const ok = await sendWhatsAppMessage(d.bill.customerMobile!, build(d));
-    if (!ok) console.warn(`WhatsApp ${label} message for bill ${d.bill.billNo} was not sent`);
+    const r = await sendWhatsAppDetailed(d.bill.customerMobile!, build(d));
+    if (!r.ok) {
+      console.warn(`WhatsApp ${label} message for bill ${d.bill.billNo} was not sent`);
+      // the bill is saved either way; tell the shop in the bell that this one has to be sent by hand
+      if (label === "new-bill") await notifyBillNotSent(d.bill, { connection: r.connection === true, error: r.error });
+    }
   } catch (e) {
     console.warn(`WhatsApp ${label} message failed:`, e instanceof Error ? e.message : e);
   }

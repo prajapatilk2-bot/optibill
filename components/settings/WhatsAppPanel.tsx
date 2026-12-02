@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSWRConfig } from "swr";
 import { api } from "@/lib/api";
 import { ConfirmDialog, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -75,13 +76,21 @@ export default function WhatsAppPanel() {
       .catch((e) => toast.error((e as Error).message));
   }, [fill, toast]);
 
+  const { mutate } = useSWRConfig();
+  const lastConnected = useRef<boolean | null>(null);
   const refreshStatus = useCallback(async () => {
     try {
-      setStatus(await api<Status>("/api/whatsapp/status"));
+      const st = await api<Status>("/api/whatsapp/status?full=1");
+      setStatus(st);
+      // the banner / sidebar dot follow a connect or disconnect done here at once (not only at their next 2-minute check)
+      if (lastConnected.current !== st.connected) {
+        lastConnected.current = st.connected;
+        mutate("/api/whatsapp/status");
+      }
     } catch {
       setStatus({ connected: false, qr: null, loading: false, noSession: false, offline: true });
     }
-  }, []);
+  }, [mutate]);
 
   // Look at the connection when the page opens (and after the server details are saved) ...
   const configured = settings?.configured ?? false;

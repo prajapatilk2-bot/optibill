@@ -415,3 +415,16 @@ model PurchaseItem {
 
   @@index([purchaseId])
 }
+
+// In-app notifications (the bell in the header): WhatsApp disconnected / reconnected, a bill that could not be sent, ...
+// One shop per deployment, so shopId is always "1"; "read" is shared by everyone in the shop.
+model Notification {
+  id        String   @id @default(cuid())
+  shopId    String   @default("1")
+  type      String   // WHATSAPP_DISCONNECTED | WHATSAPP_RECONNECTED | BILL_WHATSAPP_FAILED
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([shopId, createdAt])
+}

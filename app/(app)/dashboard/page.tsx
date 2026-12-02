@@ -11,6 +11,7 @@ import useSWR from "swr";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
 import { canManageStock } from "@/lib/roles";
+import WhatsappBanner from "@/components/WhatsappBanner";
 
 interface Dashboard {
   today: { sales: number; bills: number };
@@ -34,7 +35,12 @@ export default function DashboardPage() {
     if (error) toast.error((error as Error).message);
   }, [error, toast]);
 
-  if (!d) return <DashboardSkeleton />;
+  if (!d) return (
+    <>
+      <WhatsappBanner />
+      <DashboardSkeleton />
+    </>
+  );
 
   const stats = [
     { label: "Today's Sales", value: formatMoney(d.today.sales), icon: "💰", tone: "text-indigo-700" },
@@ -47,6 +53,7 @@ export default function DashboardPage() {
 
   return (
     <>
+      <WhatsappBanner />
       <PageHeader title="Dashboard">
         <Link href="/billing/new" className="btn-primary">+ New Bill</Link>
       </PageHeader>

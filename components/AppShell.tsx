@@ -5,6 +5,8 @@ import { AppSWRProvider } from "@/lib/swr";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import NotificationBell from "@/components/NotificationBell";
+import { useWhatsappStatus } from "@/lib/useWhatsappStatus";
 import { SessionProvider } from "@/components/SessionContext";
 import { ROLE_LABELS, canManageStock, canSeeFinance, isMasterAdmin, type Role } from "@/lib/roles";
 import type { SessionUser } from "@/lib/session-types";
@@ -18,7 +20,7 @@ interface NavItem {
   /** A group: expands / collapses in the sidebar to show these links */
   children?: { href: string; label: string; icon: string }[];
   /** shows the "customers due" count next to the label */
-  badge?: "reminders";
+  badge?: "reminders" | "whatsapp";
 }
 
 const NAV: NavItem[] = [
@@ -44,6 +46,7 @@ const NAV: NavItem[] = [
     ],
   },
   { href: "/settings", label: "Settings", icon: "⚙️", allow: canSeeFinance },
+  { href: "/settings?tab=whatsapp", label: "WhatsApp", icon: "💬", allow: canSeeFinance, badge: "whatsapp" },
   { href: "/admin/clients", label: "Clients", icon: "🏢", allow: isMasterAdmin },
 ];
 
@@ -163,6 +166,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
                 >
                   <span className="text-lg">{n.icon}</span>
                   {labelOf(n)}
+                  {n.badge === "whatsapp" && <WhatsappDot />}
                 </Link>
               )
             )}
@@ -182,7 +186,11 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 px-4 pb-24 pt-4 sm:px-6 md:ml-60 md:pb-8 md:pt-6">
+        <main className="min-w-0 flex-1 px-4 pb-24 pt-2 sm:px-6 md:ml-60 md:pb-8 md:pt-3">
+          {/* Top bar: the notification bell */}
+          <div className="no-print sticky top-0 z-30 -mx-4 mb-2 flex justify-end bg-gray-50/95 px-4 backdrop-blur sm:-mx-6 sm:px-6">
+            <NotificationBell />
+          </div>
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
 
@@ -195,7 +203,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
             onClick={() => setDrawer(true)}
             className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium text-gray-500"
           >
-            <span className="text-xl">☰</span>
+            <span className="relative text-xl">☰<WhatsappDot corner /></span>
             More
           </button>
         </nav>
@@ -230,6 +238,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
                     >
                       <span className="text-xl">{n.icon}</span>
                       {"badge" in n ? labelOf(n as NavItem) : n.label}
+                      {"badge" in n && n.badge === "whatsapp" && <WhatsappDot />}
                     </Link>
                   ))}
                 <button onClick={logout} className="flex min-h-[48px] items-center gap-3 rounded-lg px-3 text-base font-medium text-red-600">
@@ -250,6 +259,13 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
       </AppSWRProvider>
     </SessionProvider>
   );
+}
+
+/** Red dot while WhatsApp is disconnected (same data as the dashboard banner: one shared request). `corner` = pinned to its parent's corner. */
+function WhatsappDot({ corner }: { corner?: boolean }) {
+  const { disconnected } = useWhatsappStatus();
+  if (!disconnected) return null;
+  return <span role="img" aria-label="WhatsApp disconnected" title="WhatsApp disconnected" className={`h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-600 ${corner ? "absolute -right-1 top-0" : "ml-auto"}`} />;
 }
 
 function ShopMark({ shop, small }: { shop: ShopInfo; small?: boolean }) {

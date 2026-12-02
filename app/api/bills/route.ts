@@ -20,6 +20,7 @@ import { getShop } from "@/lib/shop";
 import { customerDeletedSelect, maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyNewBill } from "@/lib/whatsappNotify";
+import { knownDisconnected } from "@/lib/whatsappAlerts";
 
 export const dynamic = "force-dynamic";
 
@@ -154,7 +155,10 @@ export const POST = handle(async (req: Request) => {
       // (notifyNewBill itself also skips walk-in bills; checking here keeps the intent visible)
       if (!isQuotation && !isWalkin) waitUntil(notifyNewBill(result.bill.id, appBaseUrl(req)));
       waitUntil(checkMultipleLowStockAlerts(result.stockChanges)); // WhatsApp the owner if a line reached its alert level
-      return ok({ ...result.bill, customerCreated: result.customerCreated, prescriptionId: result.prescriptionId }, 201);
+      // Tell the form up front when WhatsApp is known to be down and this bill would have been sent automatically (the bill is saved regardless).
+      // Database-only check, so it costs nothing; a failure found only while sending later still lands in the notification bell.
+      const whatsappNotSent = await wouldAutoSendButDown(result.bill, isQuotation, isWalkin);
+      return ok({ ...result.bill, customerCreated: result.customerCreated, prescriptionId: result.prescriptionId, whatsappNotSent }, 201);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;
       throw e;
@@ -162,3 +166,13 @@ export const POST = handle(async (req: Request) => {
   }
   throw new HttpError(500, "Could not generate a bill number, please try again");
 });
+
+async function wouldAutoSendButDown(bill: { customerMobile: string | null }, isQuotation: boolean, isWalkin: boolean): Promise<boolean> {
+  if (isQuotation || isWalkin || !bill.customerMobile) return false;
+  try {
+    const s = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { whatsappAutoSend: true } });
+    return !!s?.whatsappAutoSend && (await knownDisconnected());
+  } catch {
+    return false; // never let this affect saving a bill
+  }
+}

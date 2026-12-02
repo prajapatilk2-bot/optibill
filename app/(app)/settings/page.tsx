@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import ShopProfileForm from "@/components/settings/ShopProfileForm";
 import DeliveryForm from "@/components/settings/DeliveryForm";
@@ -31,7 +32,14 @@ export default function SettingsPage() {
   const user = useUser();
   // Super Admin sees every tab. A Manager only gets Tax / GST (the server enforces this too).
   const tabs = TABS.filter((t) => !t.adminOnly || isSuperAdmin(user.role));
-  const [tab, setTab] = useState<TabKey>(tabs[0].key);
+  // "/settings?tab=whatsapp" (the banner and the sidebar link) opens that tab
+  const wanted = useSearchParams().get("tab");
+  const [tab, setTab] = useState<TabKey>(tabs.find((t) => t.key === wanted)?.key ?? tabs[0].key);
+  useEffect(() => {
+    const t = tabs.find((x) => x.key === wanted);
+    if (t) setTab(t.key);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
   return (
     <>
       <PageHeader title="Settings" />
@@ -41,7 +49,10 @@ export default function SettingsPage() {
             key={t.key}
             role="tab"
             aria-selected={tab === t.key}
-            onClick={() => setTab(t.key)}
+            onClick={() => {
+              setTab(t.key);
+              window.history.replaceState(null, "", `/settings?tab=${t.key}`); // keeps the address in step, so a link back to a tab works from any tab
+            }}
             className={`min-h-[44px] rounded-md px-2 text-sm font-medium ${tab === t.key ? "bg-white text-indigo-700 shadow" : "text-gray-600"}`}
           >
             {t.label}

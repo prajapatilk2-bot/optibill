@@ -317,7 +317,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
     const waWindow = shareNow && !editing ? window.open("", "_blank") : null;
     setSaving(true);
     try {
-      const created = await api<Bill & { customerCreated?: boolean }>(bill ? `/api/bills/${bill.id}` : "/api/bills", {
+      const created = await api<Bill & { customerCreated?: boolean; whatsappNotSent?: boolean }>(bill ? `/api/bills/${bill.id}` : "/api/bills", {
         method: bill ? "PUT" : "POST",
         json: {
           customerId: cust.linked?.id ?? null,
@@ -363,7 +363,8 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
         return;
       }
       resetProductCache(); // stock counts changed
-      toast.success(created.customerCreated ? `Bill ${created.billNo} saved · customer added` : `Bill ${created.billNo} saved`);
+      if (created.whatsappNotSent) toast.warning("Bill saved ✓ — WhatsApp not sent (disconnected)"); // the bill is saved either way
+      else toast.success(created.customerCreated ? `Bill ${created.billNo} saved · customer added` : `Bill ${created.billNo} saved`);
       const full = await api<Bill>(`/api/bills/${created.id}`);
       if (shareNow && waWindow) {
         waWindow.location.href = whatsappShareUrl(full, shop);

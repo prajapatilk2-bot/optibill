@@ -125,22 +125,23 @@ async function call(c: WhatsappConfig, method: string, path: string, body?: unkn
   return { ok: res.ok, status: res.status, data };
 }
 
-export type SendResult = { ok: true } | { ok: false; error: string };
+/** connection = the message failed because WhatsApp isn't connected / reachable (as opposed to e.g. a bad customer number) */
+export type SendResult = { ok: true } | { ok: false; error: string; connection?: boolean };
 
 /** Sends one WhatsApp message and says why when it didn't go. Never throws. */
 export async function sendWhatsAppDetailed(phone: string, message: string): Promise<SendResult> {
   try {
     const c = await getWhatsappConfig();
-    if (!isConfigured(c)) return { ok: false, error: NOT_SET_UP };
+    if (!isConfigured(c)) return { ok: false, error: NOT_SET_UP, connection: true };
     const number = whatsappNumber(phone);
     if (!number || number.length < 10 || number.length > 15) return { ok: false, error: "The customer's phone number isn't valid" };
     const r = await call(c, "POST", "/messages/send", { sessionId: c.sessionId, phone: number, message });
     if (r.ok && r.data.success === true) return { ok: true };
-    if (r.status === 401) return { ok: false, error: "The WhatsApp server rejected the API key. Please contact support." };
-    if (r.status === 404 || r.status === 503) return { ok: false, error: "WhatsApp isn't connected. Open Settings → WhatsApp and scan the QR code." };
+    if (r.status === 401) return { ok: false, error: "The WhatsApp server rejected the API key. Please contact support.", connection: true };
+    if (r.status === 404 || r.status === 503) return { ok: false, error: "WhatsApp isn't connected. Open Settings → WhatsApp and scan the QR code.", connection: true };
     return { ok: false, error: typeof r.data.error === "string" ? r.data.error : "WhatsApp could not send the message" };
   } catch {
-    return { ok: false, error: "Couldn't reach the WhatsApp server. It may be waking up: try again in a minute." };
+    return { ok: false, error: "Couldn't reach the WhatsApp server. It may be waking up: try again in a minute.", connection: true };
   }
 }
 

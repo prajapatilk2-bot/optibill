@@ -16,6 +16,7 @@ const isPublic = (p: string) =>
   p === "/api/ping" || // wakes the server (see app/api/ping)
   p === "/api/license/check" || // called by client deployments with their licence key
   p === "/api/cron/check-subscriptions" || // protected by CRON_SECRET
+  p === "/api/cron/check-whatsapp" || // protected by CRON_SECRET
   p === "/manifest.webmanifest" || // PWA files are fetched without a login (the browser asks for the manifest without cookies)
   p === "/sw.js" ||
   p === "/icon-192.png" ||
@@ -67,7 +68,7 @@ export async function middleware(req: NextRequest) {
   const forbidden =
     (matches(pathname, MASTER_ONLY) && role !== "MASTER_ADMIN") ||
     (matches(pathname, SUPER_ADMIN_ONLY) && role !== "SUPER_ADMIN" && role !== "MASTER_ADMIN") ||
-    (matches(pathname, FINANCE_ONLY) && role !== "SUPER_ADMIN" && role !== "MASTER_ADMIN" && role !== "MANAGER");
+    (matches(pathname, FINANCE_ONLY) && pathname !== "/api/whatsapp/status" && role !== "SUPER_ADMIN" && role !== "MASTER_ADMIN" && role !== "MANAGER");
   if (forbidden) {
     if (isApi) return NextResponse.json({ error: "You don't have permission to do this" }, { status: 403 });
     return NextResponse.redirect(new URL("/dashboard", req.url));
