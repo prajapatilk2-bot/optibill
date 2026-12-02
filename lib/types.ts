@@ -90,7 +90,14 @@ export interface Bill {
   statusUpdatedAt: string;
   /** Walk-in / items ready now: no automatic WhatsApp messages */
   isWalkin?: boolean;
-  deliveryRequests?: DeliveryRequest[];
+  /** Home delivery asked for by the customer on the tracking page */
+  deliveryRequested?: boolean;
+  deliveryAddress?: string | null;
+  deliveryPaymentMethod?: "COD" | "UPI" | null;
+  deliveryStatus?: "REQUESTED" | "CONFIRMED" | "OUT" | "DELIVERED" | null;
+  deliveryCharge?: number | null;
+  deliveryDistanceKm?: number | null;
+  deliveryRequestedAt?: string | null;
   /** BILL (default) or QUOTATION (an estimate: no payments, no stock) */
   type?: string;
   quotationValidDays?: number | null;
@@ -124,17 +131,6 @@ export interface PrescriptionLite {
   lensCoating?: string | null;
   frameSize?: string | null;
   doctorName?: string | null;
-}
-
-export interface DeliveryRequest {
-  id: number;
-  billId: number;
-  customerName: string;
-  address: string;
-  distanceKm: number;
-  deliveryCharge: number;
-  status: "PENDING" | "CONFIRMED" | "CANCELLED";
-  requestedAt: string;
 }
 
 export interface Prescription {
@@ -199,6 +195,8 @@ export interface ShopInfo {
   gstSlabs: import("@/lib/gst").GstSlab[];
   defaultGstRate: number | null;
   deliveryEnabled: boolean;
+  deliveryChargeType: "fixed" | "per_km";
+  deliveryFixedCharge: number | null;
   deliveryPerKm: number;
   deliveryMinOrder: number | null;
   deliveryNote: string | null;

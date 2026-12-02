@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, HttpError } from "@/lib/http";
 import { isTrackingToken } from "@/lib/tracking";
-import { getShop } from "@/lib/shop";
+import { getShop, publicShop } from "@/lib/shop";
 import { readPayments } from "@/lib/payments";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
   if (!bill || bill.type !== "BILL") throw new HttpError(404, "Order not found"); // a quotation has no tracking page
 
   return ok({
-    shop: await getShop(),
+    shop: publicShop(await getShop()), // never the delivery settings (the minimum order is internal)
     bill: {
       billNo: bill.billNo,
       date: bill.date,

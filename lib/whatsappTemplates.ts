@@ -17,6 +17,18 @@ export function newBillMessage(p: Parts & { total: number; paid: number; due: nu
 }
 
 export function statusChangeMessage(p: Parts & { status: string }): string {
+  if (p.status === "OUT_FOR_DELIVERY") {
+    const name = p.customerName?.trim();
+    // The emoji are written as code points: the production minifier folds this message into one template literal and turns a
+    // literal 😊 into the text "\\uD83D\\uDE0A" (seen in the compiled bundle), so they must not be plain characters here.
+    const scooter = String.fromCodePoint(0x1f6f5), box = String.fromCodePoint(0x1f4e6), smile = String.fromCodePoint(0x1f60a);
+    return [
+      `${name ? `Hello ${name}!` : "Hello!"} ${scooter} Your order from ${p.shopName} is out for delivery.`,
+      "Our delivery person is on the way!",
+      `${box} Track: ${p.trackUrl}`,
+      `Thank you! ${smile}`,
+    ].join("\n");
+  }
   return [
     hello(p.customerName),
     `Update on ${p.billNumber} from ${p.shopName}:`,

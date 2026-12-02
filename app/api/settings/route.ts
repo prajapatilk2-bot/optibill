@@ -6,6 +6,7 @@ import { getShop } from "@/lib/shop";
 import { optionalText } from "@/lib/users";
 import { MAX_FAVICON_CHARS, MAX_LOGO_CHARS, MAX_UPI_QR_CHARS, parseImageDataUrl } from "@/lib/imageInput";
 import { isValidUpiId } from "@/lib/upi";
+import { isDeliveryChargeType } from "@/lib/delivery";
 import { readSlabs, type GstSlab } from "@/lib/gst";
 import { checkOwnPassword } from "@/lib/passwordGuard";
 
@@ -97,6 +98,11 @@ export const PUT = handle(async (req: Request) => {
   if ("upiQr2Label" in body) data.upiQr2Label = optionalText(body.upiQr2Label, 40, "QR 2 label");
   if ("upiQrEnabled" in body) data.upiQrEnabled = body.upiQrEnabled === true;
   if ("deliveryEnabled" in body) data.deliveryEnabled = body.deliveryEnabled === true;
+  if ("deliveryChargeType" in body) {
+    if (!isDeliveryChargeType(body.deliveryChargeType)) throw new HttpError(400, 'The delivery charge type must be "fixed" or "per_km"');
+    data.deliveryChargeType = body.deliveryChargeType;
+  }
+  if ("deliveryFixedCharge" in body) data.deliveryFixedCharge = body.deliveryFixedCharge === null || body.deliveryFixedCharge === "" ? null : num(body.deliveryFixedCharge, "Fixed delivery charge");
   if ("deliveryPerKm" in body) data.deliveryPerKm = num(body.deliveryPerKm, "Per-km charge");
   if ("deliveryMinOrder" in body) {
     data.deliveryMinOrder = body.deliveryMinOrder === null || body.deliveryMinOrder === "" ? null : num(body.deliveryMinOrder, "Minimum order amount");

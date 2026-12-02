@@ -39,7 +39,6 @@ export const PAYMENT_MODE_LIST = ["Cash", "UPI", "Card", "Other"];
 export const billInclude = {
   customer: customerDeletedSelect, // to show "Deleted Customer" for a deleted customer
   items: { orderBy: { id: "asc" as const } },
-  deliveryRequests: { orderBy: { requestedAt: "desc" as const } },
   // Prescription(s) entered together with this bill
   prescriptions: {
     where: { deletedAt: null },

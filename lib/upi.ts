@@ -1,11 +1,11 @@
 /** UPI deep link used for the QR code: upi://pay?pa=…&pn=…&am=…&tn=Bill%20… (free, no payment gateway needed). */
-export function upiLink(o: { upiId: string; upiName?: string | null; amount: number; billNo?: string }): string {
+export function upiLink(o: { upiId: string; upiName?: string | null; amount: number; billNo?: string; note?: string }): string {
   const params = [
     `pa=${encodeURIComponent(o.upiId)}`,
     `pn=${encodeURIComponent(o.upiName || o.upiId)}`,
     `am=${o.amount.toFixed(2)}`,
     "cu=INR",
-    ...(o.billNo ? [`tn=${encodeURIComponent(`Bill ${o.billNo}`)}`] : []),
+    ...(o.note ? [`tn=${encodeURIComponent(o.note)}`] : o.billNo ? [`tn=${encodeURIComponent(`Bill ${o.billNo}`)}`] : []),
   ];
   return `upi://pay?${params.join("&")}`;
 }

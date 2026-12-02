@@ -21,3 +21,11 @@ export const isOrderStatus = (v: unknown): v is OrderStatus =>
   typeof v === "string" && (ORDER_STATUSES as readonly string[]).includes(v);
 
 export const statusLabel = (v: string) => (isOrderStatus(v) ? STATUS_LABELS[v] : v);
+
+/**
+ * The statuses an order can be set to. "Out for Delivery" only makes sense when the customer asked for home delivery, so it is
+ * left out otherwise (unless the order is already in that status, so a status never disappears from under its own bill).
+ */
+export function orderStatusOptions(deliveryRequested: boolean | undefined, current?: string): OrderStatus[] {
+  return ORDER_STATUSES.filter((s) => s !== "OUT_FOR_DELIVERY" || !!deliveryRequested || current === "OUT_FOR_DELIVERY");
+}

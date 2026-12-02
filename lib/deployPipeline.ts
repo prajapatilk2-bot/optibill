@@ -53,7 +53,7 @@ export function ownerTempPassword(clientId: string): string {
 const COPIED = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "VENDOR_WHATSAPP", "VENDOR_BUSINESS_NAME", "NEXT_PUBLIC_VENDOR_EMAIL", "NEXT_PUBLIC_VENDOR_WHATSAPP", "NEXT_PUBLIC_VENDOR_STATE", "NEXT_PUBLIC_APP_TIMEZONE", "WHATSAPP_SERVER_URL", "RESEND_API_KEY", "EMAIL_FROM"];
 
 export function buildEnv(
-  client: { licenseKey: string; ownerEmail: string },
+  client: { licenseKey: string; ownerEmail: string; shopName: string },
   db: PrismaDbResult,
   projectName: string,
   masterUrl: string,
@@ -74,6 +74,7 @@ export function buildEnv(
     ADMIN_PASSWORD: adminPassword,
     ADMIN_MUST_CHANGE_PASSWORD: "1", // the seed marks this first login as temporary: the owner must choose a new password
     ADMIN_EMAIL: client.ownerEmail,
+    SHOP_NAME: client.shopName, // the shop's name in WhatsApp messages, bills and the tracking page until the owner edits it in Settings
   };
   // Prisma gave no postgres:// address: DIRECT_URL is the Accelerate URL (set above) and the build creates the tables with
   // `prisma db push` instead of `prisma migrate deploy` (scripts/db-sync.mjs reads this)

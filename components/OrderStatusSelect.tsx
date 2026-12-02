@@ -2,17 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
+import { STATUS_LABELS, STATUS_STYLES, isOrderStatus, orderStatusOptions, type OrderStatus } from "@/lib/orderStatus";
 import { useToast } from "@/components/Toast";
 
 /** Colour-coded order-status dropdown. Saves immediately when changed (no page reload). */
 export default function OrderStatusSelect({
   billId,
   status,
+  deliveryRequested,
   onChanged,
 }: {
   billId: number;
   status: string;
+  /** "Out for Delivery" is only offered when the customer asked for home delivery */
+  deliveryRequested?: boolean;
   onChanged?: (next: OrderStatus) => void;
 }) {
   const toast = useToast();
@@ -56,7 +59,7 @@ export default function OrderStatusSelect({
           isOrderStatus(value) ? STATUS_STYLES[value] : "bg-gray-100 text-gray-800"
         }`}
       >
-        {ORDER_STATUSES.map((st) => (
+        {orderStatusOptions(deliveryRequested, status).map((st) => (
           <option key={st} value={st}>
             {STATUS_LABELS[st]}
           </option>

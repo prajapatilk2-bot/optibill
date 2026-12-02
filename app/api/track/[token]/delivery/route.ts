@@ -2,40 +2,56 @@ import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, round2, HttpError } from "@/lib/http";
 import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
+import { deliveryChargeFor, deliveryOffered, isDeliveryPaymentMethod } from "@/lib/delivery";
+import { upiShown } from "@/lib/upi";
+import { createNotification, N_DELIVERY_REQUESTED } from "@/lib/whatsappAlerts";
 
-// PUBLIC (no login): a customer asks for home delivery from their tracking page.
-// The shop must confirm it on the bill page before the order goes "Out for Delivery".
+export const dynamic = "force-dynamic";
+
+// PUBLIC (no login): a customer asks for home delivery from their tracking page. Body: { address, paymentMethod: "COD" | "UPI",
+// distanceKm (only for per-km shops) }. The request is stored on the bill (deliveryStatus REQUESTED) and the shop is told through the
+// notification bell; the shop confirms it on the bill page. The charge is always worked out here from the shop's settings, never
+// taken from the browser, and the shop's minimum order is only checked here, never revealed.
 export const POST = handle(async (req: Request, { params }: { params: { token: string } }) => {
   if (!isTrackingToken(params.token)) throw new HttpError(404, "Order not found");
   const body = await readJson(req);
-  const customerName = requiredStr(body.customerName, "Name");
   const address = requiredStr(body.address, "Address");
-  if (customerName.length > 100) throw new HttpError(400, "Name is too long");
   if (address.length > 500) throw new HttpError(400, "Address is too long");
-  const distanceKm = Number(body.distanceKm);
-  if (!Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200) {
-    throw new HttpError(400, "Enter the approximate distance in km (up to 200)");
-  }
+  if (!isDeliveryPaymentMethod(body.paymentMethod)) throw new HttpError(400, "Choose how you will pay: cash on delivery or UPI");
 
-  const [bill, shop] = await Promise.all([
-    prisma.bill.findUnique({ where: { trackingToken: params.token.toLowerCase() } }),
-    getShop(),
-  ]);
+  const [bill, shop] = await Promise.all([prisma.bill.findUnique({ where: { trackingToken: params.token.toLowerCase() } }), getShop()]);
   if (!bill || bill.type !== "BILL") throw new HttpError(404, "Order not found");
-  if (!shop.deliveryEnabled) throw new HttpError(400, "Home delivery is not available");
-  if (bill.orderStatus !== "READY_FOR_PICKUP") throw new HttpError(400, "Delivery can be requested once the order is ready");
-  if (shop.deliveryMinOrder != null && bill.total < shop.deliveryMinOrder) {
-    throw new HttpError(400, "This order is below the minimum amount for home delivery");
-  }
+  if (!deliveryOffered(shop, bill.total)) throw new HttpError(400, "Home delivery is not available for this order");
+  if (bill.orderStatus === "OUT_FOR_DELIVERY" || bill.orderStatus === "DELIVERED") throw new HttpError(400, "Delivery can no longer be requested: the order is already out for delivery or delivered");
+  if (body.paymentMethod === "UPI" && !(shop.upiQrEnabled && upiShown(shop))) throw new HttpError(400, "UPI payment is not available. Please choose cash on delivery.");
 
-  // The charge is always computed here from the shop's rate, never trusted from the browser.
-  const deliveryCharge = round2(distanceKm * shop.deliveryPerKm);
-  const created = await prisma.$transaction(async (tx) => {
-    const open = await tx.deliveryRequest.findFirst({ where: { billId: bill.id, status: { in: ["PENDING", "CONFIRMED"] } } });
-    if (open) throw new HttpError(409, "A delivery request already exists for this order");
-    return tx.deliveryRequest.create({
-      data: { billId: bill.id, customerName, address, distanceKm: round2(distanceKm), deliveryCharge },
-    });
+  let distanceKm: number | null = null;
+  if (shop.deliveryChargeType === "per_km") {
+    distanceKm = Number(body.distanceKm);
+    if (!Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200) throw new HttpError(400, "Enter the approximate distance in km (up to 200)");
+    distanceKm = round2(distanceKm);
+  }
+  const charge = deliveryChargeFor(shop, distanceKm);
+  if (charge == null) throw new HttpError(400, "Home delivery is not available for this order");
+
+  // only one request per order: the first one wins (two taps at once can't make two)
+  const claimed = await prisma.bill.updateMany({
+    where: { id: bill.id, deliveryRequested: false },
+    data: {
+      deliveryRequested: true,
+      deliveryAddress: address,
+      deliveryPaymentMethod: body.paymentMethod,
+      deliveryStatus: "REQUESTED",
+      deliveryCharge: charge,
+      deliveryDistanceKm: distanceKm,
+      deliveryRequestedAt: new Date(),
+    },
   });
-  return ok({ id: created.id, status: created.status, deliveryCharge: created.deliveryCharge }, 201);
+  if (claimed.count === 0) throw new HttpError(409, "A delivery request already exists for this order");
+
+  await createNotification(
+    N_DELIVERY_REQUESTED,
+    `Home delivery requested for Bill #${bill.billNo}${bill.customerName ? ` (${bill.customerName})` : ""} — ${body.paymentMethod === "UPI" ? "customer says they paid by UPI: please verify" : "cash on delivery"}, charge ₹${charge}. Open the bill to confirm.`
+  );
+  return ok({ requested: true, deliveryStatus: "REQUESTED", deliveryCharge: charge, paymentMethod: body.paymentMethod }, 201);
 });

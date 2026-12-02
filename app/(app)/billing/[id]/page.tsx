@@ -7,12 +7,13 @@ import { api } from "@/lib/api";
 import { eyeSummary, formatDate, formatDateTime, formatMoney, formatTime, todayStr } from "@/lib/format";
 import { openBillPdf } from "@/lib/pdf";
 import { trackingUrl } from "@/lib/trackingUrl";
-import { ORDER_STATUSES, STATUS_LABELS, STATUS_STYLES, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
+import { STATUS_LABELS, STATUS_STYLES, isOrderStatus, orderStatusOptions, type OrderStatus } from "@/lib/orderStatus";
+import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/delivery";
 import { canEditRecords, canSeeFinance, isSuperAdmin } from "@/lib/roles";
 import { billProfit } from "@/lib/profit-math";
 import { quotationState } from "@/lib/quotationDates";
 import { QuotationStatusBadge, QuotationTag, WalkinTag } from "@/components/QuotationBadge";
-import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from "@/lib/types";
+import { PAYMENT_MODES, type Bill, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
 import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
@@ -102,12 +103,12 @@ function BillView() {
     }
   }
 
-  async function decide(req: DeliveryRequest, status: "CONFIRMED" | "CANCELLED") {
+  async function answerDelivery(action: "confirm" | "cancel") {
+    if (!bill) return;
     setBusy(true);
     try {
-      await api(`/api/delivery-requests/${req.id}`, { method: "PUT", json: { status } });
-      setBill(await api<Bill>(`/api/bills/${id}`));
-      toast.success(status === "CONFIRMED" ? "Delivery confirmed — order is out for delivery" : "Delivery request cancelled");
+      setBill(await api<Bill>(`/api/bills/${bill.id}/delivery`, { method: "PUT", json: { action } }));
+      toast.success(action === "confirm" ? "Delivery confirmed" : "Delivery request cancelled");
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -239,8 +240,8 @@ function BillView() {
           </div>
           <p className="text-xs text-gray-500">Updated {formatDateTime(bill.statusUpdatedAt)}</p>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Order status">
-          {ORDER_STATUSES.map((st) => (
+        <div className={`grid grid-cols-2 gap-2 ${orderStatusOptions(bill.deliveryRequested, bill.orderStatus).length === 5 ? "sm:grid-cols-5" : "sm:grid-cols-4"}`} role="radiogroup" aria-label="Order status">
+          {orderStatusOptions(bill.deliveryRequested, bill.orderStatus).map((st) => (
             <button
               key={st}
               type="button"
@@ -286,40 +287,38 @@ function BillView() {
         </section>
       )}
 
-      {/* Home-delivery requests from the customer's tracking page */}
-      {bill.deliveryRequests && bill.deliveryRequests.length > 0 && (
-        <section className="card no-print mb-4 p-4">
-          <h2 className="mb-3 font-semibold text-gray-800">🚚 Home delivery</h2>
-          <ul className="space-y-3">
-            {bill.deliveryRequests.map((r) => (
-              <li key={r.id} className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
-                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold">{r.customerName}</span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                      r.status === "PENDING" ? "bg-amber-100 text-amber-800" : r.status === "CONFIRMED" ? "bg-green-100 text-green-800" : "bg-gray-200 text-gray-700"
-                    }`}
-                  >
-                    {r.status === "PENDING" ? "Waiting for your confirmation" : r.status === "CONFIRMED" ? "Confirmed" : "Cancelled"}
-                  </span>
-                </div>
-                <p className="whitespace-pre-line text-gray-700">{r.address}</p>
-                <p className="mt-1 text-gray-600">
-                  ~{r.distanceKm} km · Delivery charge <b>{formatMoney(r.deliveryCharge)}</b> · requested {formatDateTime(r.requestedAt)}
-                </p>
-                {r.status === "PENDING" && (
-                  <div className="mt-3 flex gap-2">
-                    <button className="btn-primary" disabled={busy} onClick={() => decide(r, "CONFIRMED")}>
-                      Confirm delivery
-                    </button>
-                    <button className="btn-secondary" disabled={busy} onClick={() => decide(r, "CANCELLED")}>
-                      Cancel request
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+      {/* The customer's home-delivery request (made on their tracking page) */}
+      {bill.deliveryRequested && (
+        <section className="card no-print mb-4 p-4" aria-label="Home delivery request">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-gray-800">🛵 Home delivery requested</h2>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                bill.deliveryStatus === "REQUESTED" ? "bg-amber-100 text-amber-800" : bill.deliveryStatus === "OUT" ? "bg-purple-100 text-purple-800" : "bg-green-100 text-green-800"
+              }`}
+            >
+              {bill.deliveryStatus ? DELIVERY_STATUS_LABELS[bill.deliveryStatus] : "Requested"}
+            </span>
+          </div>
+          <p className="whitespace-pre-line text-sm text-gray-700">{bill.deliveryAddress}</p>
+          <p className="mt-2 text-sm text-gray-600">
+            {bill.deliveryDistanceKm != null && <>~{bill.deliveryDistanceKm} km · </>}
+            Delivery charge <b>{formatMoney(bill.deliveryCharge ?? 0)}</b> ·{" "}
+            <b>{bill.deliveryPaymentMethod ? PAYMENT_METHOD_LABELS[bill.deliveryPaymentMethod] : "—"}</b>
+            {bill.deliveryRequestedAt && <> · requested {formatDateTime(bill.deliveryRequestedAt)}</>}
+          </p>
+          {bill.deliveryPaymentMethod === "UPI" && bill.deliveryStatus === "REQUESTED" && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">The customer says they paid {formatMoney(bill.deliveryCharge ?? 0)} by UPI. Check your UPI app (or the WhatsApp screenshot) before confirming.</p>
+          )}
+          {(bill.deliveryStatus === "REQUESTED" || bill.deliveryStatus === "CONFIRMED") && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {bill.deliveryStatus === "REQUESTED" && (
+                <button className="btn-primary" disabled={busy} onClick={() => answerDelivery("confirm")}>Confirm delivery</button>
+              )}
+              <button className="btn-secondary" disabled={busy} onClick={() => answerDelivery("cancel")}>Cancel request</button>
+            </div>
+          )}
+          {bill.deliveryStatus === "CONFIRMED" && <p className="mt-2 text-xs text-gray-500">When the order leaves the shop, set the order status to “Out for Delivery” below: the customer is told on WhatsApp.</p>}
         </section>
       )}
 

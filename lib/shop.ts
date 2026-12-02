@@ -25,6 +25,8 @@ export const DEFAULT_SHOP: ShopInfo = {
   gstSlabs: DEFAULT_GST_SLABS,
   defaultGstRate: null,
   deliveryEnabled: false,
+  deliveryChargeType: "fixed",
+  deliveryFixedCharge: null,
   deliveryPerKm: 0,
   deliveryMinOrder: null,
   deliveryNote: null,
@@ -57,8 +59,18 @@ export async function getShop(): Promise<ShopInfo> {
     gstSlabs: readSlabs(r.gstSlabs),
     defaultGstRate: r.defaultGstRate,
     deliveryEnabled: r.deliveryEnabled,
+    deliveryChargeType: r.deliveryChargeType === "per_km" ? "per_km" : "fixed",
+    deliveryFixedCharge: r.deliveryFixedCharge,
     deliveryPerKm: r.deliveryPerKm,
     deliveryMinOrder: r.deliveryMinOrder,
     deliveryNote: r.deliveryNote,
   };
+}
+
+/**
+ * The shop as customers may see it (the public tracking page's PDF data): without any delivery settings. In particular the
+ * "minimum order for delivery" is internal and must never reach a customer's browser.
+ */
+export function publicShop(shop: ShopInfo): ShopInfo {
+  return { ...shop, deliveryEnabled: false, deliveryChargeType: "fixed", deliveryFixedCharge: null, deliveryPerKm: 0, deliveryMinOrder: null, deliveryNote: null };
 }

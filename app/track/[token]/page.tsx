@@ -4,7 +4,9 @@ import { getShop } from "@/lib/shop";
 import { isTrackingToken } from "@/lib/tracking";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { iconMetadata } from "@/lib/favicon";
-import { upiConfigured, upiLink } from "@/lib/upi";
+import { upiConfigured, upiLink, upiQrOptions, upiShown } from "@/lib/upi";
+import { whatsappNumber } from "@/lib/whatsapp";
+import { DELIVERY_STATUS_LABELS, deliveryOffered, type DeliveryStatus } from "@/lib/delivery";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
 import QRCode from "qrcode";
 import { STATUS_LABELS, isOrderStatus, type OrderStatus } from "@/lib/orderStatus";
@@ -30,7 +32,6 @@ async function loadBill(token: string) {
       // Items: only what the customer may see (no prices)
       // prices are never shown here; total + gstRate are only used to work out the GST included in the bill
       items: { select: { id: true, description: true, quantity: true, total: true, gstRate: true }, orderBy: { id: "asc" } },
-      deliveryRequests: { orderBy: { requestedAt: "desc" } },
       // the prescription entered together with this bill (if any)
       prescriptions: { orderBy: { id: "asc" }, take: 1 },
     },
@@ -86,14 +87,18 @@ export default async function TrackPage({ params }: { params: { token: string } 
 async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<ReturnType<typeof getShop>> }) {
   const status: OrderStatus = isOrderStatus(bill.orderStatus) ? bill.orderStatus : "ORDER_RECEIVED";
   const firstName = bill.customerName?.trim().split(/\s+/)[0];
-  const activeRequest = bill.deliveryRequests.find((r) => r.status === "PENDING" || r.status === "CONFIRMED");
 
-  // "Out for delivery" only appears in the bar when delivery is relevant to this order.
-  const showDeliveryStep = shop.deliveryEnabled || status === "OUT_FOR_DELIVERY" || !!activeRequest;
+  // "Out for delivery" only appears in the bar when the customer asked for home delivery (or the order is already out).
+  const showDeliveryStep = bill.deliveryRequested || status === "OUT_FOR_DELIVERY";
   const steps: OrderStatus[] = ["ORDER_RECEIVED", "IN_PROGRESS", "READY_FOR_PICKUP", ...(showDeliveryStep ? (["OUT_FOR_DELIVERY"] as const) : []), "DELIVERED"];
   const current = steps.indexOf(status);
 
-  const belowMin = shop.deliveryMinOrder != null && bill.total < shop.deliveryMinOrder;
+  // Home delivery is offered when the shop has it on and this bill reaches the shop's minimum order. The minimum itself is internal:
+  // it is only compared with here and never shown (nor passed to the form).
+  const canRequestDelivery = !bill.deliveryRequested && deliveryOffered(shop, bill.total) && status !== "OUT_FOR_DELIVERY" && status !== "DELIVERED";
+  const uses = shop.upiQrEnabled && upiShown(shop);
+  const upiForDelivery = uses ? { id: shop.upiId, name: shop.upiName, qrImage: upiQrOptions(shop)[0]?.image ?? null } : null;
+  const dStatus = (bill.deliveryStatus ?? "REQUESTED") as DeliveryStatus;
 
   // Pay Now: UPI QR for exactly the balance that is still due (free, no gateway)
   let payNow: { qr: string; link: string } | null = null;
@@ -121,6 +126,20 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
           </p>
         )}
       </section>
+
+      {canRequestDelivery && (
+        <DeliveryRequestForm
+          token={bill.trackingToken}
+          billNo={bill.billNo}
+          shopName={shop.shopName}
+          shopWhatsapp={whatsappNumber(shop.phone)}
+          chargeType={shop.deliveryChargeType}
+          fixedCharge={shop.deliveryFixedCharge}
+          perKm={shop.deliveryPerKm}
+          note={shop.deliveryNote}
+          upi={upiForDelivery}
+        />
+      )}
 
       <section className="card p-4">
         <h2 className="mb-4 font-semibold text-gray-800">Order status</h2>
@@ -240,29 +259,27 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
         <DownloadBillButton token={bill.trackingToken} />
       </section>
 
-      {/* Home delivery (only when the shop has it switched on) */}
-      {shop.deliveryEnabled && status === "READY_FOR_PICKUP" && (
-        <section className="card p-4">
-          <h2 className="mb-2 font-semibold text-gray-800">🚚 Home delivery</h2>
-          {activeRequest ? (
-            <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              <p className="font-semibold">Delivery requested — waiting for the shop to confirm.</p>
-              <p className="mt-1 whitespace-pre-line text-amber-800">{activeRequest.address}</p>
-              <p className="mt-1">~{activeRequest.distanceKm} km · Delivery charge {formatMoney(activeRequest.deliveryCharge)}</p>
-            </div>
-          ) : belowMin ? (
-            <p className="text-sm text-gray-600">Home delivery is available for orders of {formatMoney(shop.deliveryMinOrder!)} or more. You can pick up your order at the shop.</p>
-          ) : (
-            <DeliveryRequestForm token={bill.trackingToken} perKm={shop.deliveryPerKm} note={shop.deliveryNote} />
+      {/* The customer's home-delivery request and where it stands */}
+      {bill.deliveryRequested && (
+        <section className="card p-4 text-sm" aria-label="Home delivery">
+          <h2 className="mb-2 font-semibold text-gray-800">🛵 Home delivery</h2>
+          <p className={`mb-2 rounded-lg px-3 py-2 font-semibold ${dStatus === "DELIVERED" ? "bg-green-50 text-green-800" : dStatus === "OUT" ? "bg-purple-50 text-purple-800" : dStatus === "CONFIRMED" ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-900"}`}>
+            {dStatus === "REQUESTED" && "Your delivery request has been sent! The shop will confirm it shortly."}
+            {dStatus === "CONFIRMED" && "Delivery confirmed ✓ We will bring it to your door."}
+            {dStatus === "OUT" && "Out for delivery — our delivery person is on the way!"}
+            {dStatus === "DELIVERED" && "Delivered. Thank you!"}
+          </p>
+          {bill.deliveryAddress && <p className="whitespace-pre-line text-gray-700">{bill.deliveryAddress}</p>}
+          {bill.deliveryCharge != null && dStatus !== "DELIVERED" && (
+            <p className="mt-2 text-gray-700">
+              {bill.deliveryPaymentMethod === "UPI" ? (
+                <>Delivery charge <b>{formatMoney(bill.deliveryCharge)}</b> — paid by UPI. The shop will check the payment.</>
+              ) : (
+                <>Pay <b>{formatMoney(bill.deliveryCharge)}</b> in cash when delivered.</>
+              )}
+            </p>
           )}
-        </section>
-      )}
-
-      {status === "OUT_FOR_DELIVERY" && activeRequest?.status === "CONFIRMED" && (
-        <section className="card p-4 text-sm">
-          <h2 className="mb-2 font-semibold text-gray-800">🚚 Delivery details</h2>
-          <p className="whitespace-pre-line text-gray-700">{activeRequest.address}</p>
-          <p className="mt-1 text-gray-600">Delivery charge: <b>{formatMoney(activeRequest.deliveryCharge)}</b></p>
+          <p className="mt-1 text-xs text-gray-500">Status: {DELIVERY_STATUS_LABELS[dStatus]}</p>
         </section>
       )}
     </div>

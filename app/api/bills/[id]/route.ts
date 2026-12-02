@@ -37,12 +37,23 @@ export const PATCH = handle(async (req: Request, { params }: { params: { id: str
   const id = parseId(params.id);
   const { orderStatus } = await readJson(req);
   if (!isOrderStatus(orderStatus)) throw new HttpError(400, "Invalid order status");
-  const existing = await prisma.bill.findFirst({ where: { id }, select: { id: true, orderStatus: true, type: true } });
+  const existing = await prisma.bill.findFirst({ where: { id }, select: { id: true, orderStatus: true, type: true, deliveryRequested: true, deliveryStatus: true } });
   if (!existing) throw new HttpError(404, "Bill not found");
   if (existing.type === "QUOTATION") throw new HttpError(400, "A quotation has no order status. Convert it to a bill first.");
+  if (orderStatus === "OUT_FOR_DELIVERY" && !existing.deliveryRequested && existing.orderStatus !== orderStatus) {
+    throw new HttpError(400, "This customer has not requested home delivery, so the order cannot be marked Out for Delivery.");
+  }
+  // The delivery request (when there is one) follows the order: Out for Delivery -> OUT, Delivered -> DELIVERED; going back
+  // from either returns it to CONFIRMED.
+  let deliveryStatus: string | undefined;
+  if (existing.deliveryRequested) {
+    if (orderStatus === "OUT_FOR_DELIVERY") deliveryStatus = "OUT";
+    else if (orderStatus === "DELIVERED") deliveryStatus = "DELIVERED";
+    else if (existing.deliveryStatus === "OUT" || existing.deliveryStatus === "DELIVERED") deliveryStatus = "CONFIRMED";
+  }
   const bill = await prisma.bill.update({
     where: { id },
-    data: existing.orderStatus === orderStatus ? {} : { orderStatus, statusUpdatedAt: new Date() },
+    data: existing.orderStatus === orderStatus ? {} : { orderStatus, statusUpdatedAt: new Date(), ...(deliveryStatus ? { deliveryStatus } : {}) },
     include: billInclude,
   });
   if (existing.orderStatus !== orderStatus) waitUntil(notifyStatusChange(id, appBaseUrl(req)));

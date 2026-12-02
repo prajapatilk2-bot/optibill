@@ -12,7 +12,11 @@ async function main() {
   }
 
   // Shop settings row (defaults only; never overwrites what the owner has saved).
-  await prisma.shopSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+  // SHOP_NAME (set on a client deployment by the vendor's deploy pipeline) is the shop's name until the owner changes it in Settings → Shop:
+  // it is only ever used for a name that is still the default, so a name the owner saved is never overwritten.
+  const shopName = process.env.SHOP_NAME?.trim().slice(0, 80);
+  await prisma.shopSettings.upsert({ where: { id: 1 }, update: {}, create: { id: 1, ...(shopName ? { shopName } : {}) } });
+  if (shopName) await prisma.shopSettings.updateMany({ where: { id: 1, shopName: "Optical Shop" }, data: { shopName } });
 
   // First login = SUPER_ADMIN. Skipped if that username already exists (never overwrites a changed password).
   const username = (process.env.ADMIN_USERNAME || "admin").trim().toLowerCase();

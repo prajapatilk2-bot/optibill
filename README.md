@@ -217,3 +217,10 @@ npm run dev              # http://localhost:3000
 - A deleted bill keeps its items, payments and delivery requests (they come back with it); its stock is put back when it is deleted and taken again when it is restored. A deleted bill's number is never handed out again.
 - Deleting a customer also puts their prescriptions in the bin; restoring the customer brings them back.
 - The daily cron (`/api/cron/check-subscriptions`) removes everything that has been in the bin for more than 30 days and logs how many records it purged. Categories still used by past bills are kept (hidden) so old bills keep their history.
+
+## Home delivery
+
+- **Settings → Delivery:** choose a **fixed** charge or a **per-km** rate. "Minimum order for delivery" is internal: it only decides whether delivery is offered for a bill and is never shown to, nor sent to, a customer (the public bill-PDF data carries no delivery settings).
+- **Tracking page** (`/track/<code>`): when delivery is on and the bill reaches the minimum, a highlighted "Want it delivered to your door?" card opens the request form (address, then cash on delivery or UPI). UPI shows a QR for the exact charge, an "Open in PhonePe / GPay / Paytm" deep link (`upi://pay?pa=…&pn=…&am=…&cu=INR&tn=Delivery for Bill …`, no gateway) and the shop's WhatsApp link; the shop verifies the payment itself.
+- The request is stored on the bill (`deliveryRequested`, `deliveryAddress`, `deliveryPaymentMethod`, `deliveryStatus` REQUESTED → CONFIRMED → OUT → DELIVERED, `deliveryCharge`) and the shop gets a bell notification. On the bill page the shop confirms or cancels it; "Out for Delivery" is only offered for orders that asked for delivery, and setting it sends the customer a WhatsApp message (when "auto-send on status change" is on).
+- A client deployment's shop name starts as the client's name (`SHOP_NAME`, set by the deploy pipeline) until the owner changes it in Settings → Shop.

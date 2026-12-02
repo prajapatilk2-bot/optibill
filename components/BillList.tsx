@@ -52,7 +52,7 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
             </Link>
             {/* outside the link, so using the dropdown never opens the bill */}
             <div className="mt-2 flex items-center justify-between gap-2 border-t border-gray-100 pt-2">
-              {isQuotation(b) ? <span className="text-xs text-gray-500">Quotation</span> : <OrderStatusSelect billId={b.id} status={b.orderStatus} onChanged={onStatusChange} />}
+              {isQuotation(b) ? <span className="text-xs text-gray-500">Quotation</span> : <OrderStatusSelect billId={b.id} status={b.orderStatus} deliveryRequested={b.deliveryRequested} onChanged={onStatusChange} />}
               <Link href={`/billing/${b.id}`} className="text-sm font-medium text-indigo-600">
                 View
               </Link>
@@ -97,7 +97,7 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
                 </td>
                 <td className="td">{isQuotation(b) ? <QuotationStatusBadge bill={b} /> : <PaymentStatusBadge status={b.paymentStatus} />}</td>
                 <td className="td">
-                  {isQuotation(b) ? <span className="text-gray-400">—</span> : <OrderStatusSelect billId={b.id} status={b.orderStatus} onChanged={onStatusChange} />}
+                  {isQuotation(b) ? <span className="text-gray-400">—</span> : <OrderStatusSelect billId={b.id} status={b.orderStatus} deliveryRequested={b.deliveryRequested} onChanged={onStatusChange} />}
                 </td>
                 <td className="td text-right">
                   <Link href={`/billing/${b.id}`} className="font-medium text-indigo-600 hover:underline">
