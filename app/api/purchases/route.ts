@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, readJson, isDateStr, HttpError } from "@/lib/http";
 import { dayEndExclusive, dayStart } from "@/lib/dates";
 import { requireUser } from "@/lib/session";
-import { movePurchaseStock, parsePurchaseBody } from "@/lib/purchases";
+import { addPurchaseStock, parsePurchaseBody } from "@/lib/purchases";
 
 export const dynamic = "force-dynamic";
 
@@ -28,14 +28,14 @@ export const GET = handle(async (req: NextRequest) => {
   return ok(purchases.map(({ _count, ...p }) => ({ ...p, itemCount: _count.items })));
 });
 
-// Save a purchase. A RECEIVED purchase also adds its quantities to the tracked stock (see movePurchaseStock).
+// Save a purchase. A RECEIVED purchase also brings its goods into Stock: existing products get more, new ones are created (see addPurchaseStock).
 export const POST = handle(async (req: Request) => {
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const { header, items } = await parsePurchaseBody(await readJson(req));
   const result = await prisma.$transaction(async (tx) => {
     const purchase = await tx.purchase.create({ data: { ...header, items: { create: items } }, include: { items: true, supplier: true } });
-    const stock = header.status === "RECEIVED" ? await movePurchaseStock(tx, purchase.items, "add", user) : null;
-    return { purchase, stock };
+    const stock = header.status === "RECEIVED" ? await addPurchaseStock(tx, purchase, user) : null;
+    return { purchase: await tx.purchase.findUniqueOrThrow({ where: { id: purchase.id }, include: { items: true, supplier: true } }), stock };
   });
   return ok({ ...result.purchase, stock: result.stock }, 201);
 });

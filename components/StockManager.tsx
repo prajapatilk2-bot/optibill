@@ -5,6 +5,7 @@ import { STOCK_COLUMNS, downloadCsv, stockRows } from "@/lib/csvExport";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import CategoryCascade, { EMPTY_CASCADE, type CascadeValue } from "@/components/CategoryCascade";
+import CostPriceField, { blankCost, costPayload, costValueOf, type CostValue } from "@/components/CostPriceField";
 import { api } from "@/lib/api";
 import { STOCK_REASONS, stockState } from "@/lib/stock";
 import { formatDateTime } from "@/lib/format";
@@ -449,7 +450,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
   const [productName, setProductName] = useState("");
   const [count, setCount] = useState("0");
   const [alert, setAlert] = useState("5");
-  const [cost, setCost] = useState("");
+  const [cost, setCost] = useState<CostValue>(blankCost());
   const [selling, setSelling] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -457,19 +458,21 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
   const cat = categories.find((c) => String(c.id) === pick.categoryId);
   const sub = (cat?.subCategories ?? []).find((s) => String(s.id) === pick.subCategoryId);
   const variant = (sub?.variants ?? []).find((v) => String(v.id) === pick.variantId);
-  const duplicate = !!cat && existing.some((s) => s.categoryId === cat.id && (s.subCategoryId ?? null) === (sub ? sub.id : null) && (s.variantId ?? null) === (variant ? variant.id : null));
+  const duplicate = !!cat && !!productName.trim() && existing.some((s) => s.categoryId === cat.id && (s.subCategoryId ?? null) === (sub ? sub.id : null) && (s.variantId ?? null) === (variant ? variant.id : null) && s.productName.trim().toLowerCase() === productName.trim().toLowerCase());
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!cat) return setError("Choose a category");
     if (!productName.trim()) return setError("Enter a product name");
-    if (duplicate) return setError(variant ? "Stock is already tracked for this variant" : sub ? "Stock is already tracked for this subcategory" : "Stock is already tracked for this category");
+    const costBody = costPayload(cost);
+    if (typeof costBody === "string") return setError(costBody);
+    if (duplicate) return setError(`A stock line named "${productName.trim()}" already exists here`);
     setBusy(true);
     setError("");
     try {
       await api("/api/stock", {
         method: "POST",
-        json: { categoryId: cat.id, subCategoryId: sub?.id ?? null, variantId: variant?.id ?? null, productName, currentStock: count || 0, lowStockAlert: alert || 0, costPrice: cost || 0, sellingPrice: selling },
+        json: { categoryId: cat.id, subCategoryId: sub?.id ?? null, variantId: variant?.id ?? null, productName, currentStock: count || 0, lowStockAlert: alert || 0, ...costBody, sellingPrice: selling },
       });
       onSaved();
     } catch (err) {
@@ -484,7 +487,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
         <div>
           <label className="label" htmlFor="st-cat">Category / Subcategory / Variant *</label>
           <CategoryCascade idPrefix="st" className="input" categories={categories} placeholder="Choose…" value={pick} onChange={setPick} autoFocus />
-          <p className="mt-1 text-xs text-gray-500">Choose a category, then (optionally) its subcategory and variant. One stock line per category, subcategory or variant. A bill that picks a variant or subcategory without its own line uses the line above it.</p>
+          <p className="mt-1 text-xs text-gray-500">Choose a category, then (optionally) its subcategory and variant. Each product is its own stock line; a bill that types a category, subcategory or variant by hand (without picking a product) uses the one line there, else the line above it.</p>
         </div>
         <div>
           <label className="label" htmlFor="st-name">Product Name *</label>
@@ -502,16 +505,15 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
         </div>
         <p className="-mt-1 text-xs text-gray-500">Send WhatsApp alert when stock reaches the alert level. Set 0 to disable alerts for this product.</p>
         <div>
-          <label className="label" htmlFor="st-cost">Cost Price <span className="font-normal text-gray-500">(per unit, without GST — optional)</span></label>
-          <input id="st-cost" className="input" type="number" inputMode="decimal" min="0" step="any" placeholder="0" value={cost} onChange={(e) => setCost(e.target.value)} />
-          <p className="mt-1 text-xs text-gray-500">Used for profit reports. A received purchase updates it automatically.</p>
+          <CostPriceField idPrefix="st" value={cost} onChange={setCost} optional />
+          <p className="mt-1 text-xs text-gray-500">A received purchase updates it automatically (with its price without GST).</p>
         </div>
         <div>
           <label className="label" htmlFor="st-sell">Selling Price <span className="font-normal text-gray-500">(₹ per unit — optional)</span></label>
           <input id="st-sell" className="input" type="number" inputMode="decimal" min="0" step="any" placeholder="—" value={selling} onChange={(e) => setSelling(e.target.value)} />
           <p className="mt-1 text-xs text-gray-500">Filled in as the price when this product is picked on a bill (it can still be changed there).</p>
         </div>
-        {duplicate && <p className="text-sm text-amber-700">{variant ? "This variant" : sub ? "This subcategory" : "This category"} already has a stock line.</p>}
+        {duplicate && <p className="text-sm text-amber-700">A stock line named &quot;{productName.trim()}&quot; already exists here.</p>}
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
@@ -526,7 +528,7 @@ function AdjustStockModal({ item, categories, onClose, onSaved }: { item: StockI
   const [quantity, setQuantity] = useState(String(item.currentStock));
   const [reason, setReason] = useState("");
   const [name, setName] = useState(item.productName);
-  const [cost, setCost] = useState(String(item.costPrice ?? 0));
+  const [cost, setCost] = useState<CostValue>(costValueOf(item));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [history, setHistory] = useState<Adjustment[]>([]);
@@ -543,11 +545,11 @@ function AdjustStockModal({ item, categories, onClose, onSaved }: { item: StockI
     setBusy(true);
     setError("");
     try {
-      const costNum = Number(cost || 0);
-      if (!Number.isFinite(costNum) || costNum < 0) throw new Error("Cost price must be a number, 0 or more");
+      const costBody = costPayload(cost);
+      if (typeof costBody === "string") throw new Error(costBody);
       const changes: Record<string, unknown> = {};
       if (name.trim() !== item.productName) changes.productName = name;
-      if (costNum !== (item.costPrice ?? 0)) changes.costPrice = costNum;
+      if (costBody.costPrice !== (item.costPrice ?? 0) || costBody.costPriceIncludesGst !== (item.costPriceIncludesGst ?? false) || costBody.costGstRate !== (item.costGstRate ?? null)) Object.assign(changes, costBody);
       if (Object.keys(changes).length > 0) await api(`/api/stock/${item.id}`, { method: "PUT", json: changes });
       onSaved(await api<StockItem>(`/api/stock/${item.id}/adjust`, { method: "POST", json: { quantity: n, reason: reason || undefined } }));
     } catch (err) {
@@ -571,10 +573,7 @@ function AdjustStockModal({ item, categories, onClose, onSaved }: { item: StockI
           <label className="label" htmlFor="adj-name">Product Name</label>
           <input id="adj-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
         </div>
-        <div>
-          <label className="label" htmlFor="adj-cost">Cost Price <span className="font-normal text-gray-500">(per unit, without GST)</span></label>
-          <input id="adj-cost" className="input" type="number" inputMode="decimal" min="0" step="any" value={cost} onChange={(e) => setCost(e.target.value)} />
-        </div>
+        <CostPriceField idPrefix="adj" value={cost} onChange={setCost} />
         <div>
           <label className="label" htmlFor="adj-qty">New quantity</label>
           <input id="adj-qty" className="input" type="number" inputMode="numeric" min="0" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} autoFocus />

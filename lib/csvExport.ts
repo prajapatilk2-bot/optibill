@@ -172,6 +172,7 @@ export function profitRows(bills: Bill[]) {
 }
 
 // ---------------------------------------------------------------- stock
+import { effectiveCost } from "@/lib/gstCost";
 export const STOCK_COLUMNS = ["Product Name", "Category", "Subcategory", "SKU/Barcode", "Current Stock", "Minimum Stock", "Cost Price", "Selling Price", "Last Updated"] as const;
 /** The app has no SKU / barcode or selling price for stock lines, so those columns are empty. Last Updated = the latest manual correction, else when the line was added. */
 export function stockRows(list: StockItem[]) {
@@ -182,7 +183,7 @@ export function stockRows(list: StockItem[]) {
     "SKU/Barcode": "",
     "Current Stock": s.currentStock,
     "Minimum Stock": s.lowStockAlert,
-    "Cost Price": s.costPrice ?? "",
+    "Cost Price": s.costPrice === undefined ? "" : effectiveCost({ costPrice: s.costPrice, costPriceIncludesGst: s.costPriceIncludesGst, costGstRate: s.costGstRate }), // always the GST-exclusive cost
     "Selling Price": "",
     "Last Updated": csvDateTime(s.adjustments?.[0]?.createdAt ?? s.createdAt),
   }));

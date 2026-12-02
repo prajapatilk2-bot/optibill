@@ -32,3 +32,20 @@ export function wholeNumber(v: unknown, label: string, fallback: number): number
   if (!Number.isInteger(n) || n < 0 || n > MAX_STOCK) throw new HttpError(400, `${label} must be a whole number, 0 or more`);
   return n;
 }
+
+/**
+ * The cost fields of a stock form: { costPrice, costPriceIncludesGst, costGstRate }. The price is kept as entered; when it includes GST
+ * the GST % to take out is required (the effective, GST-exclusive cost is worked out from the two wherever it is used).
+ */
+export function costFields(body: Record<string, unknown>, fallback: { costPrice: number; costPriceIncludesGst: boolean; costGstRate: number | null }) {
+  const costPrice = "costPrice" in body ? costNumber(body.costPrice, 0) : fallback.costPrice;
+  const includes = "costPriceIncludesGst" in body ? body.costPriceIncludesGst === true : fallback.costPriceIncludesGst;
+  let rate: number | null = null;
+  if (includes) {
+    const raw = "costGstRate" in body ? body.costGstRate : fallback.costGstRate;
+    rate = raw === null || raw === undefined || raw === "" ? null : Number(raw);
+    if (rate === null || !Number.isFinite(rate) || rate <= 0 || rate > 100) throw new HttpError(400, "Choose the GST % that is included in the cost price");
+    rate = Math.round(rate * 100) / 100;
+  }
+  return { costPrice, costPriceIncludesGst: includes, costGstRate: rate };
+}

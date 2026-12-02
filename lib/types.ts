@@ -30,7 +30,9 @@ export interface StockItem {
   productName: string;
   currentStock: number;
   lowStockAlert: number;
-  costPrice?: number; // per unit, without GST (Super Admin / Manager only)
+  costPrice?: number; // per unit as entered (Super Admin / Manager only); see costPriceIncludesGst
+  costPriceIncludesGst?: boolean; // the entered price includes GST
+  costGstRate?: number | null; // the GST % taken out of it for the effective (GST-exclusive) cost
   sellingPrice?: number | null; // filled in on a bill line when the product is picked
   category?: { name: string };
   subCategory?: { name: string } | null;

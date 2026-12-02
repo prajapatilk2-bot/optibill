@@ -121,14 +121,15 @@ model SubCategory {
 
 // The third level: Category -> Subcategory -> Variant (e.g. Lens -> Progressive -> Index 1.60). Optional everywhere it is chosen.
 model Variant {
-  id            Int         @id @default(autoincrement())
+  id            Int            @id @default(autoincrement())
   name          String
   subCategoryId Int
-  subCategory   SubCategory @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
-  createdAt     DateTime    @default(now())
+  subCategory   SubCategory    @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
+  createdAt     DateTime       @default(now())
   deletedAt     DateTime? // soft delete, like Category / SubCategory: renamed "<name>#deleted-<id>" so the name can be used again
   items         BillItem[]
   stockItems    StockItem[]
+  purchaseItems PurchaseItem[]
 
   @@unique([subCategoryId, name])
   @@index([subCategoryId])
@@ -136,21 +137,24 @@ model Variant {
 
 // A tracked stock line: one per category, or one per sub-category (optional). Bills deduct from the most specific line.
 model StockItem {
-  id            Int               @id @default(autoincrement())
-  categoryId    Int
-  category      Category          @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  subCategoryId Int?
-  subCategory   SubCategory?      @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
-  variantId     Int? // optional third level (only with a sub-category)
-  variant       Variant?          @relation(fields: [variantId], references: [id], onDelete: Cascade)
-  productName   String
-  currentStock  Int               @default(0)
-  lowStockAlert Int               @default(5) // warn when currentStock <= this
-  costPrice     Float             @default(0) // per unit, without GST: set here, or from the latest received purchase
-  sellingPrice  Float? // price filled in on a bill line when this product is picked (null = type it on the bill)
-  billItems     BillItem[]
-  createdAt     DateTime          @default(now())
-  adjustments   StockAdjustment[]
+  id                   Int               @id @default(autoincrement())
+  categoryId           Int
+  category             Category          @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  subCategoryId        Int?
+  subCategory          SubCategory?      @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
+  variantId            Int? // optional third level (only with a sub-category)
+  variant              Variant?          @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  productName          String
+  currentStock         Int               @default(0)
+  lowStockAlert        Int               @default(5) // warn when currentStock <= this
+  costPrice            Float             @default(0) // per unit AS ENTERED (see costPriceIncludesGst); profit reports always use the GST-exclusive cost
+  costPriceIncludesGst Boolean           @default(false) // the entered price already includes GST (the GST-exclusive cost = costPrice / (1 + costGstRate / 100))
+  costGstRate          Float? // the GST % used to take GST out of an entered price that includes it
+  sellingPrice         Float? // price filled in on a bill line when this product is picked (null = type it on the bill)
+  billItems            BillItem[]
+  purchaseItems        PurchaseItem[]
+  createdAt            DateTime          @default(now())
+  adjustments          StockAdjustment[]
 
   deletedAt DateTime? // Recycle Bin: set when deleted (hidden everywhere, restorable, purged after 30 days)
 
@@ -423,19 +427,20 @@ model Supplier {
 }
 
 model Purchase {
-  id          String         @id @default(cuid())
-  invoiceNo   String? // Supplier's invoice number
-  invoiceDate DateTime       @default(now())
-  supplierId  String
-  supplier    Supplier       @relation(fields: [supplierId], references: [id])
-  items       PurchaseItem[]
-  subtotal    Float          @default(0) // before GST
-  totalGst    Float          @default(0)
-  totalAmount Float          @default(0)
-  notes       String?
-  status      String         @default("RECEIVED") // RECEIVED | PARTIAL | PENDING (stock is added only for RECEIVED)
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  id            String         @id @default(cuid())
+  invoiceNo     String? // Supplier's invoice number
+  invoiceDate   DateTime       @default(now())
+  supplierId    String
+  supplier      Supplier       @relation(fields: [supplierId], references: [id])
+  items         PurchaseItem[]
+  subtotal      Float          @default(0) // before GST
+  totalGst      Float          @default(0)
+  totalAmount   Float          @default(0)
+  notes         String?
+  status        String         @default("RECEIVED") // RECEIVED | PARTIAL | PENDING (stock is added only for RECEIVED)
+  noStockUpdate Boolean        @default(false) // "This purchase does not update stock" (services, packaging ...): no item of it touches stock
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   deletedAt DateTime? // Recycle Bin
 
@@ -453,6 +458,12 @@ model PurchaseItem {
   categoryName  String? // snapshot, like bill items
   subCategoryId Int?
   subCategory   SubCategory? @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
+  variantId     Int?
+  variant       Variant?     @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  updateStock   Boolean      @default(true) // "Update stock on receive" for this line
+  stockItemId   Int? // the stock line this receipt added to / created (so an edit can take exactly that back)
+  stockItem     StockItem?   @relation(fields: [stockItemId], references: [id], onDelete: SetNull)
+  stockQty      Int? // how many units were added to it
   qty           Float
   unit          String?      @default("pcs")
   costPrice     Float // per unit, without GST

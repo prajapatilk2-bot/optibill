@@ -37,6 +37,12 @@ export interface PurchaseItemRow {
   categoryId: number | null;
   categoryName: string | null;
   subCategoryId: number | null;
+  variantId?: number | null;
+  /** "Update stock on receive" for this line */
+  updateStock?: boolean;
+  /** the stock line this receipt added to / created */
+  stockItemId?: number | null;
+  stockQty?: number | null;
   qty: number;
   unit: string | null;
   costPrice: number;
@@ -57,6 +63,8 @@ export interface PurchaseRow {
   totalAmount: number;
   notes: string | null;
   status: string;
+  /** "This purchase does not update stock" */
+  noStockUpdate?: boolean;
   createdAt: string;
 }
 

@@ -8,8 +8,7 @@ import { formatMoney } from "@/lib/format";
 import { toDateStr } from "@/lib/dates";
 import { COUNT_UNITS, PURCHASE_STATUSES, PURCHASE_STATUS_LABELS, UNITS, purchaseLine, type PurchaseRow, type SupplierRow } from "@/lib/purchaseTypes";
 import type { Category, StockItem } from "@/lib/types";
-import { stockFor } from "@/lib/stock";
-import CategorySelect from "@/components/CategorySelect";
+import CategoryCascade, { cascadeText } from "@/components/CategoryCascade";
 import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop } from "@/components/SessionContext";
@@ -19,13 +18,15 @@ interface Row {
   productName: string;
   categoryId: string;
   subCategoryId: string;
+  variantId: string;
+  updateStock: boolean; // "Update stock on receive"
   qty: string;
   unit: string;
   costPrice: string;
   gstRate: string;
 }
 let rowKey = 1;
-const newRow = (): Row => ({ key: rowKey++, productName: "", categoryId: "", subCategoryId: "", qty: "1", unit: "pcs", costPrice: "", gstRate: "0" });
+const newRow = (): Row => ({ key: rowKey++, productName: "", categoryId: "", subCategoryId: "", variantId: "", updateStock: true, qty: "1", unit: "pcs", costPrice: "", gstRate: "0" });
 const selectAll = (e: React.FocusEvent<HTMLInputElement>) => e.target.select();
 const LABEL = "block text-xs font-semibold text-gray-600";
 
@@ -48,11 +49,12 @@ export default function PurchaseForm({ purchase }: { purchase?: PurchaseRow }) {
   const [invoiceDate, setInvoiceDate] = useState(purchase ? toDateStr(new Date(purchase.invoiceDate)) : toDateStr());
   const [status, setStatus] = useState(purchase?.status ?? "RECEIVED");
   const [notes, setNotes] = useState(purchase?.notes ?? "");
+  const [noStock, setNoStock] = useState(purchase?.noStockUpdate === true); // "This purchase does not update stock"
   const [rows, setRows] = useState<Row[]>(() =>
     purchase
       ? purchase.items.map((it) => ({
           key: rowKey++, productName: it.productName, categoryId: it.categoryId != null ? String(it.categoryId) : "",
-          subCategoryId: it.subCategoryId != null ? String(it.subCategoryId) : "", qty: String(it.qty), unit: it.unit ?? "pcs",
+          subCategoryId: it.subCategoryId != null ? String(it.subCategoryId) : "", variantId: it.variantId != null ? String(it.variantId) : "", updateStock: it.updateStock !== false, qty: String(it.qty), unit: it.unit ?? "pcs",
           costPrice: String(it.costPrice), gstRate: String(it.gstRate),
         }))
       : [newRow()]
@@ -88,8 +90,26 @@ export default function PurchaseForm({ purchase }: { purchase?: PurchaseRow }) {
     return { subtotal, gst, total: Math.round((subtotal + gst) * 100) / 100 };
   }, [rows]);
 
+  /** What receiving this line will do to Stock (the same rules as the server): the product by name, else a new stock item in the chosen category. */
+  function stockPlan(r: Row): { tone: "ok" | "new" | "warn" | "off"; text: string } {
+    if (noStock) return { tone: "off", text: "This purchase does not update stock." };
+    if (!r.updateStock) return { tone: "off", text: "Stock won't change for this line." };
+    if (status !== "RECEIVED") return { tone: "off", text: "Stock is updated when the purchase is marked Received." };
+    if (!COUNT_UNITS.includes(r.unit)) return { tone: "warn", text: "Stock only changes for pcs / pairs / boxes / sets." };
+    const name = r.productName.trim().toLowerCase();
+    if (!name) return { tone: "off", text: "Enter the product name." };
+    const qty = Math.round(Number(r.qty) || 0);
+    let candidates = stock.filter((s) => s.productName.trim().toLowerCase() === name);
+    if (r.categoryId) candidates = candidates.filter((s) => String(s.categoryId) === r.categoryId);
+    const exact = candidates.find((s) => String(s.subCategoryId ?? "") === r.subCategoryId && String(s.variantId ?? "") === r.variantId);
+    const line = exact ?? candidates[0];
+    if (line) return { tone: "ok", text: `✓ Stock +${qty} for "${line.productName}" (now ${line.currentStock}, then ${line.currentStock + qty})` };
+    if (r.categoryId) return { tone: "new", text: `✓ A new stock item "${r.productName.trim()}" will be created with ${qty} in ${cascadeText(categories, { categoryId: r.categoryId, subCategoryId: r.subCategoryId, variantId: r.variantId })}.` };
+    return { tone: "warn", text: "⚠️ Not in Stock yet. Choose a category and it will be created." };
+  }
+
   const used = rows.filter((r) => r.productName.trim() || r.costPrice || r.categoryId);
-  const addsStock = status === "RECEIVED";
+  const addsStock = status === "RECEIVED" && !noStock;
 
   const shownSuppliers = suppliers.filter((s) => s.id === supplierId || !supplierQuery.trim() || `${s.name} ${s.gstin ?? ""} ${s.city ?? ""}`.toLowerCase().includes(supplierQuery.trim().toLowerCase()));
 
@@ -110,18 +130,23 @@ export default function PurchaseForm({ purchase }: { purchase?: PurchaseRow }) {
     if (err) return toast.error(err);
     setSaving(true);
     try {
-      const saved = await api<PurchaseRow & { stock: { updated: number; skipped: number } | null }>(purchase ? `/api/purchases/${purchase.id}` : "/api/purchases", {
+      const saved = await api<PurchaseRow & { stock: { updated: number; created: number; skipped: number } | null }>(purchase ? `/api/purchases/${purchase.id}` : "/api/purchases", {
         method: purchase ? "PUT" : "POST",
         json: {
-          supplierId, invoiceNo, invoiceDate, status, notes,
+          supplierId, invoiceNo, invoiceDate, status, notes, noStockUpdate: noStock,
           items: used.map((r) => ({
-            productName: r.productName, categoryId: r.categoryId ? Number(r.categoryId) : null, subCategoryId: r.subCategoryId ? Number(r.subCategoryId) : null,
+            productName: r.productName, categoryId: r.categoryId ? Number(r.categoryId) : null, subCategoryId: r.subCategoryId ? Number(r.subCategoryId) : null, variantId: r.variantId ? Number(r.variantId) : null,
+            updateStock: r.updateStock,
             qty: Number(r.qty), unit: r.unit, costPrice: Number(r.costPrice), gstRate: Number(r.gstRate) || 0,
           })),
         },
       });
       const st = saved.stock;
-      const stockMsg = !st ? "" : st.updated > 0 ? ` · stock updated for ${st.updated} line${st.updated === 1 ? "" : "s"}${st.skipped ? ` (${st.skipped} item${st.skipped === 1 ? "" : "s"} not tracked in Stock)` : ""}` : st.skipped ? " · no tracked stock to update" : "";
+      const parts: string[] = [];
+      if (st && st.updated > 0) parts.push(`${st.updated} stock item${st.updated === 1 ? "" : "s"} updated`);
+      if (st && st.created > 0) parts.push(`${st.created} new stock item${st.created === 1 ? "" : "s"} created`);
+      if (st && st.skipped > 0) parts.push(`${st.skipped} line${st.skipped === 1 ? "" : "s"} not added to stock`);
+      const stockMsg = parts.length > 0 ? ` · ${parts.join(", ")}` : "";
       toast.success(`${purchase ? "Purchase updated" : "Purchase saved"}${stockMsg}`);
       router.push(`/purchases/${saved.id}`);
     } catch (e) {
@@ -165,11 +190,8 @@ export default function PurchaseForm({ purchase }: { purchase?: PurchaseRow }) {
         </div>
         <div className="space-y-3">
           {rows.map((r, i) => {
-            const cat = categories.find((c) => String(c.id) === r.categoryId);
-            const subs = cat?.subCategories ?? [];
             const l = lineOf(r);
-            const line = addsStock ? stockFor(stock, cat?.id, r.subCategoryId ? Number(r.subCategoryId) : null) : null;
-            const counts = COUNT_UNITS.includes(r.unit);
+            const plan = stockPlan(r);
             return (
               <div key={r.key} className="rounded-lg border border-gray-200 p-2.5" role="group" aria-label={`Item ${i + 1}`}>
                 <div className="grid grid-cols-2 gap-2 lg:grid-cols-12">
@@ -179,7 +201,7 @@ export default function PurchaseForm({ purchase }: { purchase?: PurchaseRow }) {
                   </div>
                   <div className="col-span-2 lg:col-span-3">
                     <span className={LABEL}>Category <span className="font-normal text-gray-500">(optional)</span></span>
-                    <CategorySelect categories={categories} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId }} onChange={(v) => update(r.key, v)} placeholder="None" ariaLabel={`Item ${i + 1} category`} />
+                    <CategoryCascade categories={categories} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId, variantId: r.variantId }} onChange={(v) => update(r.key, v)} placeholder="None" labelPrefix={`Item ${i + 1} `} />
                   </div>
                   <div className="lg:col-span-2">
                     <span className={LABEL}>Qty</span>
@@ -214,11 +236,14 @@ export default function PurchaseForm({ purchase }: { purchase?: PurchaseRow }) {
                     </div>
                   </div>
                 </div>
-                {addsStock && cat && (
-                  <p className={`mt-1.5 text-xs ${line && counts ? "text-green-700" : "text-gray-500"}`}>
-                    {line && counts ? `✓ Stock +${Math.round(Number(r.qty) || 0)} for ${cat.name}${r.subCategoryId && line.subCategoryId ? ` › ${subs.find((s) => s.id === line.subCategoryId)?.name}` : ""}` : counts ? `${cat.name} isn't tracked in Stock, so its stock won't change.` : `Stock only changes for pcs / pairs / boxes / sets.`}
-                  </p>
-                )}
+                {/* "Update stock on receive" for this line, and what it will do */}
+                <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                  <label className={`flex items-center gap-2 text-sm ${noStock ? "cursor-not-allowed text-gray-400" : "cursor-pointer text-gray-800"}`}>
+                    <input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={r.updateStock && !noStock} disabled={noStock} onChange={(e) => update(r.key, { updateStock: e.target.checked })} aria-label={`Item ${i + 1} update stock on receive`} />
+                    Update stock on receive
+                  </label>
+                  <p className={`min-w-0 flex-1 text-xs ${plan.tone === "ok" || plan.tone === "new" ? "text-green-700" : plan.tone === "warn" ? "text-amber-700" : "text-gray-500"}`}>{plan.text}</p>
+                </div>
               </div>
             );
           })}
@@ -245,6 +270,10 @@ export default function PurchaseForm({ purchase }: { purchase?: PurchaseRow }) {
             {PURCHASE_STATUSES.map((s) => <option key={s} value={s}>{PURCHASE_STATUS_LABELS[s]}</option>)}
           </select>
           <p className="mt-1 text-xs text-gray-500">Stock is added only when the goods are <b>Received</b>.</p>
+          <label className="mt-2 flex cursor-pointer items-start gap-2 text-sm text-gray-800">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-indigo-600" checked={noStock} onChange={(e) => setNoStock(e.target.checked)} aria-label="This purchase does not update stock" />
+            <span>This purchase does not update stock <span className="block text-xs text-gray-500">For services, packaging and other things you don&apos;t keep in Stock.</span></span>
+          </label>
         </div>
       </section>
 

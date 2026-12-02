@@ -3,7 +3,7 @@ import { handle, ok, okCached, readJson, requiredStr, HttpError } from "@/lib/ht
 import { requireUser } from "@/lib/session";
 import { activeStock } from "@/lib/categoryDelete";
 import { canSeeFinance } from "@/lib/roles";
-import { costNumber, priceOrNull, stockInclude, wholeNumber } from "@/lib/stockApi";
+import { costFields, priceOrNull, stockInclude, wholeNumber } from "@/lib/stockApi";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +19,7 @@ export const GET = handle(async () => {
   return okCached(canSeeFinance(user.role) ? rows : rows.map(({ costPrice: _c, ...r }) => r));
 });
 
-// Start tracking stock for a category, one of its sub-categories, or one of that sub-category's variants.
+// Start tracking a stock line (a product) in a category, one of its sub-categories, or one of that sub-category's variants.
 export const POST = handle(async (req: Request) => {
   await requireUser("SUPER_ADMIN", "MANAGER");
   const body = await readJson(req);
@@ -32,7 +32,7 @@ export const POST = handle(async (req: Request) => {
   if (productName.length > 80) throw new HttpError(400, "Product name is too long");
   const currentStock = wholeNumber(body.currentStock, "Stock count", 0);
   const lowStockAlert = wholeNumber(body.lowStockAlert, "Low alert", 5);
-  const costPrice = costNumber(body.costPrice, 0);
+  const cost = costFields(body, { costPrice: 0, costPriceIncludesGst: false, costGstRate: null }); // entered price + whether it includes GST
   const sellingPrice = priceOrNull(body.sellingPrice);
 
   const created = await prisma.$transaction(async (tx) => {
@@ -46,9 +46,10 @@ export const POST = handle(async (req: Request) => {
       const v = subCategoryId != null ? await tx.variant.findFirst({ where: { id: variantId, deletedAt: null } }) : null;
       if (!v || v.subCategoryId !== subCategoryId) throw new HttpError(400, "That variant does not belong to the chosen sub-category");
     }
-    const dup = await tx.stockItem.findFirst({ where: { categoryId, subCategoryId, variantId } });
-    if (dup) throw new HttpError(409, variantId ? "Stock is already tracked for this variant" : subCategoryId ? "Stock is already tracked for this sub-category" : "Stock is already tracked for this category");
-    return tx.stockItem.create({ data: { categoryId, subCategoryId, variantId, productName, currentStock, lowStockAlert, costPrice, sellingPrice }, include: stockInclude });
+    // several products may share a category / sub-category / variant; the same product name twice in one place is the duplicate
+    const dup = await tx.stockItem.findFirst({ where: { categoryId, subCategoryId, variantId, productName: { equals: productName, mode: "insensitive" } } });
+    if (dup) throw new HttpError(409, `A stock line named "${productName}" already exists here`);
+    return tx.stockItem.create({ data: { categoryId, subCategoryId, variantId, productName, currentStock, lowStockAlert, ...cost, sellingPrice }, include: stockInclude });
   });
   return ok(created, 201);
 });
