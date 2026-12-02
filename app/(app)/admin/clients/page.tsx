@@ -21,6 +21,7 @@ export default function ClientsPage() {
   const [deployAsk, setDeployAsk] = useState<ClientRow | null>(null); // "Deploy?" confirmation
   const [tearAsk, setTearAsk] = useState<ClientRow | null>(null); // teardown: the client's name must be typed
   const [typed, setTyped] = useState("");
+  const [resetAsk, setResetAsk] = useState<ClientRow | null>(null); // "email the owner a reset link?" confirmation
   const [login, setLogin] = useState<{ shop: string; username: string; password: string } | null>(null); // first login, shown once
 
   // The list comes from our own database only (no Vercel / Prisma calls) and is cached (SWR): opening the page again shows
@@ -103,6 +104,20 @@ export default function ClientsPage() {
     }
   }
 
+  async function resetOwnerPassword(c: ClientRow) {
+    setBusy(true);
+    try {
+      const r = await api<{ to: string; emailConfigured: boolean }>(`/api/admin/clients/${c.id}/reset-password`, { method: "POST" });
+      if (r.emailConfigured) toast.success(`Reset link emailed to ${r.to}`);
+      else toast.error(`${c.shopName}'s app has no email service set up (RESEND_API_KEY), so nothing was sent.`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy(false);
+      setResetAsk(null);
+    }
+  }
+
   async function teardown(c: ClientRow) {
     setBusy(true);
     try {
@@ -162,6 +177,7 @@ export default function ClientsPage() {
   const actions = (c: ClientRow) => (
     <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-sm font-medium">
       <Link href={`/admin/clients/${c.id}`} className="text-indigo-600 hover:underline">View</Link>
+      {c.deploymentUrl && <button className="text-gray-700 hover:underline" onClick={() => setResetAsk(c)}>Reset Password</button>}
       {c.status === "SUSPENDED" || c.effectiveStatus === "EXPIRED" ? (
         <button className="text-green-700 hover:underline" onClick={() => activate(c)}>Activate</button>
       ) : (
@@ -281,6 +297,17 @@ export default function ClientsPage() {
             <button className="btn-primary" onClick={() => setLogin(null)}>Done</button>
           </div>
         </Modal>
+      )}
+
+      {resetAsk && (
+        <ConfirmDialog
+          title="Reset the owner's password?"
+          message={`Email a password reset link to the owner of ${resetAsk.shopName} (${resetAsk.ownerEmail}). They choose their own new password.`}
+          confirmLabel="Send link"
+          busy={busy}
+          onConfirm={() => resetOwnerPassword(resetAsk)}
+          onCancel={() => setResetAsk(null)}
+        />
       )}
 
       {tearAsk && (

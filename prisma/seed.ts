@@ -21,7 +21,8 @@ async function main() {
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase() || null; // optional: enables "Forgot password" for this login
   if (!existing) {
     await prisma.user.create({
-      data: { name: "Admin", username, email: adminEmail, passwordHash: await bcrypt.hash(password, 10), role: "SUPER_ADMIN" },
+      // ADMIN_MUST_CHANGE_PASSWORD=1 (set for client deployments): the password above is temporary, the owner must choose their own
+      data: { name: "Admin", username, email: adminEmail, passwordHash: await bcrypt.hash(password, 10), role: "SUPER_ADMIN", mustChangePassword: process.env.ADMIN_MUST_CHANGE_PASSWORD === "1" },
     });
     console.log(`Created SUPER_ADMIN user "${username}"`);
   } else if (adminEmail && !existing.email) {

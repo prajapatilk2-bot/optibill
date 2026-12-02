@@ -1,6 +1,8 @@
-import { randomBytes } from "crypto";
+import { createHmac, randomBytes } from "crypto";
 import { prisma } from "@/lib/db";
 import { logClient } from "@/lib/clients";
+import { sendEmail } from "@/lib/email";
+import { welcomeEmail } from "@/lib/emailTemplates";
 import { createPrismaDatabase, deletePrismaDatabase, type PrismaDbResult } from "@/lib/prismaDbClient";
 import { checkVercelDeployment, createVercelProject, deleteVercelProject, type VercelDeployState, type VercelProjectResult } from "@/lib/vercelClient";
 
@@ -35,10 +37,20 @@ export function projectSlug(shopName: string, id: string): string {
 }
 
 const secret = (bytes = 32) => randomBytes(bytes).toString("base64url");
-export const newAdminPassword = () => secret(9); // 12 characters, shown once to the vendor
+
+/**
+ * The owner's temporary password: 12 characters derived from a keyed hash of the client's id (key = this deployment's JWT_SECRET).
+ * It is never stored anywhere, yet the same value goes into the client's environment (ADMIN_PASSWORD), into the vendor's one-time
+ * dialog and into the welcome email when the deployment goes live. The owner must replace it at the first login.
+ */
+export function ownerTempPassword(clientId: string): string {
+  const key = process.env.JWT_SECRET;
+  if (!key) throw new Error("JWT_SECRET is not set");
+  return createHmac("sha256", key).update(`owner-temp-password:${clientId}`).digest("base64url").slice(0, 12);
+}
 
 /** Settings the vendor's own deployment already has and each client deployment should share (email, vendor contact …). */
-const COPIED = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "VENDOR_WHATSAPP", "VENDOR_BUSINESS_NAME", "NEXT_PUBLIC_VENDOR_EMAIL", "NEXT_PUBLIC_VENDOR_WHATSAPP", "NEXT_PUBLIC_VENDOR_STATE", "NEXT_PUBLIC_APP_TIMEZONE", "WHATSAPP_SERVER_URL"];
+const COPIED = ["SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "VENDOR_WHATSAPP", "VENDOR_BUSINESS_NAME", "NEXT_PUBLIC_VENDOR_EMAIL", "NEXT_PUBLIC_VENDOR_WHATSAPP", "NEXT_PUBLIC_VENDOR_STATE", "NEXT_PUBLIC_APP_TIMEZONE", "WHATSAPP_SERVER_URL", "RESEND_API_KEY", "EMAIL_FROM"];
 
 export function buildEnv(
   client: { licenseKey: string; ownerEmail: string },
@@ -60,6 +72,7 @@ export function buildEnv(
     // The first login, created by the seed during the build
     ADMIN_USERNAME: "admin",
     ADMIN_PASSWORD: adminPassword,
+    ADMIN_MUST_CHANGE_PASSWORD: "1", // the seed marks this first login as temporary: the owner must choose a new password
     ADMIN_EMAIL: client.ownerEmail,
   };
   // Prisma gave no postgres:// address: DIRECT_URL is the Accelerate URL (set above) and the build creates the tables with
@@ -123,6 +136,15 @@ export async function startDeployment(clientId: string, masterUrl: string, admin
   }
 }
 
+/** The welcome email to the shop owner: app address, login and temporary password. Sent once, when the deployment goes live. */
+export async function sendWelcomeEmail(clientId: string, appUrl: string): Promise<void> {
+  const c = await prisma.client.findUnique({ where: { id: clientId }, select: { shopName: true, ownerName: true, ownerEmail: true } });
+  if (!c?.ownerEmail || !appUrl) return;
+  const mail = welcomeEmail({ shopName: c.shopName, ownerName: c.ownerName, appUrl, email: c.ownerEmail, username: "admin", temporaryPassword: ownerTempPassword(clientId) });
+  const r = await sendEmail({ to: c.ownerEmail, subject: `Welcome to OptiBill: ${c.shopName} is ready`, ...mail });
+  await logClient(clientId, "UPDATED", r.ok ? `Welcome email ${r.via === "log" ? "not sent (no email service set up)" : "sent"} to ${c.ownerEmail}` : `Welcome email could not be sent: ${r.error}`.slice(0, 250)).catch(() => {});
+}
+
 /** What the status poll runs: notices a finished build, a failed one, or a run that stalled. Returns the client's state. */
 export async function syncDeployment(clientId: string, s: DeployServices = realServices) {
   const c = await prisma.client.findUnique({ where: { id: clientId } });
@@ -142,7 +164,10 @@ export async function syncDeployment(clientId: string, s: DeployServices = realS
             where: { id: clientId, deploymentStatus: "DEPLOYING" },
             data: { deploymentStatus: "LIVE", deployedAt: new Date(), deploymentError: null, ...(r.url ? { deploymentUrl: r.url } : {}) },
           });
-          if (won.count === 1) await logClient(clientId, "UPDATED", `Deployment live${r.url ? `: ${r.url}` : ""}`).catch(() => {});
+          if (won.count === 1) {
+            await logClient(clientId, "UPDATED", `Deployment live${r.url ? `: ${r.url}` : ""}`).catch(() => {});
+            await sendWelcomeEmail(clientId, r.url ?? c.deploymentUrl).catch((e) => console.warn("[deploy] welcome email failed:", msg(e)));
+          }
         } else if (r.state === "FAILED") await fail(clientId, r.detail ?? "The Vercel build failed.", s);
       } catch (e) {
         console.warn("[deploy] status check failed (will retry):", msg(e)); // a blip is not a failed deployment

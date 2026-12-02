@@ -48,7 +48,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const user = await prisma.user.update({
     where: { id },
     // A new password signs the user out everywhere (older logins stop working)
-    data: { name, role, isActive, email, ...(passwordHash ? { passwordHash, passwordChangedAt: new Date() } : {}) },
+    data: { name, role, isActive, email, ...(passwordHash ? { passwordHash, passwordChangedAt: new Date(), ...(id !== me.id ? { mustChangePassword: true } : {}) } : {}) },
     select: { id: true, name: true, username: true, email: true, role: true, isActive: true },
   });
   return ok(user);

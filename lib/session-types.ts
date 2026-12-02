@@ -6,4 +6,6 @@ export interface SessionUser {
   name: string;
   username: string;
   role: Role;
+  /** a new account with a temporary password: it must choose its own before doing anything else */
+  mustChangePassword: boolean;
 }

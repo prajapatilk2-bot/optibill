@@ -33,7 +33,7 @@ export default async function ResetPasswordPage({ params }: { params: { token: s
         ) : (
           <div className="space-y-4 text-center">
             <div className="text-4xl">⏰</div>
-            <p className="font-semibold text-gray-900">This reset link is invalid or has expired</p>
+            <p className="font-semibold text-gray-900">Link expired or invalid. Request a new one.</p>
             <p className="text-sm text-gray-600">Links work once and expire after 1 hour. Please request a new one.</p>
             <Link href="/forgot-password" className="btn-primary w-full">Request a new link</Link>
             <Link href="/login" className="block text-sm font-medium text-indigo-600 hover:underline">Back to login</Link>

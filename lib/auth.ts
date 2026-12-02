@@ -9,8 +9,9 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export async function signToken(user: { id: number; username: string; role: string }) {
-  return new SignJWT({ username: user.username, role: user.role })
+export async function signToken(user: { id: number; username: string; role: string; mustChangePassword?: boolean }) {
+  // `mcp` lets the middleware send a user who must change their password straight to /change-password
+  return new SignJWT({ username: user.username, role: user.role, ...(user.mustChangePassword ? { mcp: true } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(user.id))
     .setIssuedAt()

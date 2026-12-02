@@ -34,7 +34,7 @@ export const POST = handle(async (req: Request) => {
   }
   if (email && (await prisma.user.findUnique({ where: { email } }))) throw new HttpError(409, "That email is already used by another user");
   const user = await prisma.user.create({
-    data: { name, username, email, passwordHash: await bcrypt.hash(password, 10), role, isActive },
+    data: { name, username, email, passwordHash: await bcrypt.hash(password, 10), role, isActive, mustChangePassword: true }, // the password typed here is temporary: the new user must choose their own
     select: { id: true, name: true, username: true, email: true, role: true, isActive: true },
   });
   return ok(user, 201);

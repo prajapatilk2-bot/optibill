@@ -10,16 +10,17 @@ datasource db {
 }
 
 model User {
-  id                Int                  @id @default(autoincrement())
-  name              String
-  username          String               @unique // stored lower-case
-  email             String?              @unique // required for SUPER_ADMIN / MANAGER (password reset by email); stored lower-case
-  passwordChangedAt DateTime? // logins issued before this moment are no longer valid
-  resetTokens       PasswordResetToken[]
-  passwordHash      String
-  role              String               @default("STAFF") // SUPER_ADMIN | MANAGER | STAFF
-  isActive          Boolean              @default(true)
-  createdAt         DateTime             @default(now())
+  id                 Int                  @id @default(autoincrement())
+  name               String
+  username           String               @unique // stored lower-case
+  email              String?              @unique // required for SUPER_ADMIN / MANAGER (password reset by email); stored lower-case
+  passwordChangedAt  DateTime? // logins issued before this moment are no longer valid
+  resetTokens        PasswordResetToken[]
+  passwordHash       String
+  role               String               @default("STAFF") // SUPER_ADMIN | MANAGER | STAFF
+  isActive           Boolean              @default(true)
+  mustChangePassword Boolean              @default(false) // set for new accounts (temporary password): the first thing to do is choose a new one
+  createdAt          DateTime             @default(now())
 }
 
 // Password-reset links for admins/managers. Only a SHA-256 hash of the token is stored.

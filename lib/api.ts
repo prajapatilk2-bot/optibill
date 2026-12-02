@@ -43,6 +43,10 @@ async function request<T>(url: string, json: unknown, rest: RequestInit): Promis
   try {
     data = await res.json();
   } catch {}
+  // A new account must choose its own password before anything else
+  if (res.status === 403 && (data as { code?: string } | null)?.code === "PASSWORD_CHANGE_REQUIRED" && typeof window !== "undefined") {
+    window.location.href = "/change-password";
+  }
   if (!res.ok) {
     const msg = (data as { error?: string } | null)?.error || "Request failed";
     throw new Error(msg);

@@ -107,6 +107,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
       <p className="truncate text-xs text-gray-500">
         {ROLE_LABELS[user.role]}
       </p>
+      <Link href="/account" className="mt-0.5 inline-block text-xs font-medium text-indigo-600 hover:underline">🔑 Change password</Link>
     </div>
   );
 

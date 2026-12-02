@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { appBaseUrl } from "@/lib/whatsappNotify";
-import { IN_PROGRESS, claimDeployment, newAdminPassword, startDeployment, teardownDeployment } from "@/lib/deployPipeline";
+import { IN_PROGRESS, claimDeployment, ownerTempPassword, startDeployment, teardownDeployment } from "@/lib/deployPipeline";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60; // creating the database + project + first build takes seconds; the build itself is watched by the status poll
@@ -21,7 +21,7 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
   }
   if (!(await claimDeployment(client.id))) throw new HttpError(409, "A deployment is already running");
 
-  const adminPassword = newAdminPassword();
+  const adminPassword = ownerTempPassword(client.id); // temporary: the owner must replace it at the first login (also in the welcome email)
   // waitUntil keeps the serverless function alive after the reply, so the work is not cut off
   waitUntil(startDeployment(client.id, appBaseUrl(req), adminPassword));
   // Clients get the shared WhatsApp server settings copied from this deployment; say so if there is nothing to copy

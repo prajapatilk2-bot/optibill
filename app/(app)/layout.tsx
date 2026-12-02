@@ -19,6 +19,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
   // Deactivated / removed user with a still-valid cookie: send to login (the flag avoids a redirect loop).
   if (!user) redirect("/login?expired=1");
+  // A temporary password has to be replaced before anything else
+  if (user.mustChangePassword) redirect("/change-password");
   // Suspended / expired subscription: the whole app is locked (the Master Admin is never locked out)
   const plan = user.role === "MASTER_ADMIN" ? null : subscription;
   if (plan?.blocked) redirect("/subscription-expired");

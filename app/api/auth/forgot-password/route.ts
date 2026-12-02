@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getShop } from "@/lib/shop";
-import { RESET_COOLDOWN_MS, RESET_TOKEN_TTL_MS, newResetToken } from "@/lib/resetToken";
-import { resetEmail, sendMail, smtpConfigured } from "@/lib/mail";
+import { sendResetEmail } from "@/lib/passwordReset";
 import { needsEmail } from "@/lib/users";
 
 export const runtime = "nodejs";
@@ -23,26 +21,9 @@ export async function POST(req: NextRequest) {
   try {
     const user = email && email.length < 200 ? await prisma.user.findUnique({ where: { email } }) : null;
     if (user && user.isActive && needsEmail(user.role)) {
-      const recent = await prisma.passwordResetToken.findFirst({
-        where: { userId: user.id, createdAt: { gt: new Date(Date.now() - RESET_COOLDOWN_MS) } },
-      });
-      if (!recent) {
-        const { raw, hash } = newResetToken();
-        await prisma.$transaction([
-          // only the newest link works
-          prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } }),
-          prisma.passwordResetToken.create({ data: { userId: user.id, token: hash, expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS) } }),
-        ]);
-        const base = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/+$/, "");
-        const link = `${base}/reset-password/${raw}`;
-        if (smtpConfigured()) {
-          const shop = await getShop();
-          const mail = resetEmail({ shopName: shop.shopName, logoDataUrl: shop.logo, link, userName: user.name });
-          await sendMail({ to: email, subject: `Reset your ${shop.shopName} password`, ...mail });
-        } else {
-          console.error("Password reset requested but SMTP is not configured (SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS).");
-        }
-      }
+      const base = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/+$/, "");
+      const r = await sendResetEmail({ id: user.id, name: user.name, email }, base);
+      if (r.status === "failed") console.error("Password reset email could not be sent:", r.error);
     }
   } catch (e) {
     // Never reveal failures to the caller; log without the link

@@ -42,6 +42,12 @@ npm run dev              # http://localhost:3000
 - **Users & roles** (Settings → Users): `SUPER_ADMIN` (everything), `MANAGER` (no users/settings), `STAFF` (billing,
   customers, prescriptions, order status; no expenses/reports/settings). Users can be disabled or removed by the owner.
   Roles are re-checked against the database on every request, so changes and deactivation apply immediately.
+- **Passwords & email**: *Forgot password?* on the login page emails a single-use link (valid 1 hour; only its hash is stored). Email goes
+  through Resend (`RESEND_API_KEY`, `EMAIL_FROM`), else SMTP, else just the server log. New accounts (and a password an admin sets for someone) are
+  **temporary**: the first login goes to `/change-password`, and nothing else works until a new one is chosen. The owner can email a reset link to a
+  manager (Settings → Users → *Reset Password*), everyone changes their own password in Settings → *Account* (or *Change password* in the sidebar),
+  and the vendor can email a client's owner a reset link (Admin → Clients → *Reset Password*). When a client deployment goes live, its owner gets a
+  welcome email with the app address, login and a temporary password. Sign in with your username or email.
 - **One shop per deployment**: one client = one deployment = one shop. There are no branches / sub-stores. The shop owner's **License Key** (unique per deployment, the proof of purchase) is shown read-only in Settings → Shop.
 - **Shop settings** (Settings → Shop): name, tagline, phone, address and logo — used in the sidebar, login page,
   PDF bills, WhatsApp messages and the customer tracking page.

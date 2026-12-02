@@ -11,6 +11,8 @@ const isPublic = (p: string) =>
   p === "/tos" ||
   p === "/pp" ||
   p === "/subscription-expired" || // shown to a locked-out shop (no navigation on it)
+  p === "/reset-password" || // ?token=… (redirects to /reset-password/<token>)
+  p === "/api/license/owner-reset" || // the vendor asks a client deployment to email its owner a reset link (licence key is the credential)
   p === "/api/ping" || // wakes the server (see app/api/ping)
   p === "/api/license/check" || // called by client deployments with their licence key
   p === "/api/cron/check-subscriptions" || // protected by CRON_SECRET
@@ -45,7 +47,7 @@ export async function middleware(req: NextRequest) {
 
   if (pathname === "/login") {
     // ?expired=1 is set when the account was deactivated, to avoid a redirect loop.
-    if (role && !req.nextUrl.searchParams.has("expired")) return NextResponse.redirect(new URL("/dashboard", req.url));
+    if (role && !req.nextUrl.searchParams.has("expired")) return NextResponse.redirect(new URL(payload?.mcp === true ? "/change-password" : "/dashboard", req.url));
     return NextResponse.next();
   }
   if (isPublic(pathname)) return NextResponse.next();
@@ -53,6 +55,13 @@ export async function middleware(req: NextRequest) {
   if (!role) {
     if (isApi) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     return NextResponse.redirect(new URL("/login", req.url));
+  }
+
+  // A new account with a temporary password can only reach the change-password page and its endpoint
+  // (the pages and APIs also re-check this against the database)
+  if (payload?.mcp === true && pathname !== "/change-password" && pathname !== "/api/auth/change-password") {
+    if (isApi) return NextResponse.json({ error: "Please set a new password first", code: "PASSWORD_CHANGE_REQUIRED" }, { status: 403 });
+    return NextResponse.redirect(new URL("/change-password", req.url));
   }
 
   const forbidden =

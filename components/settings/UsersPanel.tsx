@@ -28,6 +28,7 @@ export default function UsersPanel() {
   const [editing, setEditing] = useState<UserRow | "new" | null>(null);
   const [toggling, setToggling] = useState<UserRow | null>(null);
   const [deleting, setDeleting] = useState<UserRow | null>(null);
+  const [resetting, setResetting] = useState<UserRow | null>(null); // "email a password reset link?" confirmation
   const [form, setForm] = useState(blank);
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -103,6 +104,22 @@ export default function UsersPanel() {
     }
   }
 
+  /** Emails the user a single-use link to choose their own new password */
+  async function sendReset() {
+    if (!resetting) return;
+    setBusy(true);
+    try {
+      const r = await api<{ to: string; emailConfigured: boolean }>(`/api/settings/users/${resetting.id}/send-reset`, { method: "POST" });
+      if (r.emailConfigured) toast.success(`Reset link sent to ${r.to}`);
+      else toast.error("Email is not set up on this server (RESEND_API_KEY), so nothing was sent.");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+      setResetting(null);
+    }
+  }
+
   async function remove() {
     if (!deleting) return;
     setBusy(true);
@@ -123,14 +140,17 @@ export default function UsersPanel() {
     !manageable(u) ? (
       <span className="text-xs text-gray-400">—</span>
     ) : (
-      <div className="flex items-center gap-x-3 whitespace-nowrap">
-        <button className="text-sm font-medium text-indigo-600 hover:underline" onClick={() => open(u)} aria-label={`Edit ${u.name}`}>Edit</button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button className="whitespace-nowrap text-sm font-medium text-indigo-600 hover:underline" onClick={() => open(u)} aria-label={`Edit ${u.name}`}>Edit</button>
         {u.id !== me.id && (
           <>
-            <button className="text-sm font-medium text-gray-700 hover:underline" onClick={() => setToggling(u)} aria-label={u.isActive ? `Disable ${u.name}` : `Enable ${u.name}`}>
+            {u.email && u.isActive && (
+              <button className="whitespace-nowrap text-sm font-medium text-gray-700 hover:underline" onClick={() => setResetting(u)} aria-label={`Reset password for ${u.name}`}>Reset Password</button>
+            )}
+            <button className="whitespace-nowrap text-sm font-medium text-gray-700 hover:underline" onClick={() => setToggling(u)} aria-label={u.isActive ? `Disable ${u.name}` : `Enable ${u.name}`}>
               {u.isActive ? "Disable" : "Enable"}
             </button>
-            <button className="text-sm font-medium text-red-600 hover:underline" onClick={() => setDeleting(u)} aria-label={`Delete ${u.name}`}>🗑️ Delete</button>
+            <button className="whitespace-nowrap text-sm font-medium text-red-600 hover:underline" onClick={() => setDeleting(u)} aria-label={`Delete ${u.name}`}>🗑️ Delete</button>
           </>
         )}
       </div>
@@ -266,6 +286,7 @@ export default function UsersPanel() {
         />
       )}
 
+      {resetting && <ConfirmDialog title="Reset password?" message={`Send a password reset link to ${resetting.name} (${resetting.email})? They choose their own new password; you never see it.`} confirmLabel="Send link" busy={busy} onConfirm={sendReset} onCancel={() => setResetting(null)} />}
       {deleting && <ConfirmDialog title="Remove user?" message={`Remove ${deleting.name} from your team? They will lose all access immediately.`} confirmLabel="Remove" busy={busy} onConfirm={remove} onCancel={() => setDeleting(null)} />}
     </>
   );

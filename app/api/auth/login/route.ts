@@ -11,8 +11,9 @@ export async function POST(req: NextRequest) {
   const username = typeof body.username === "string" ? body.username.trim() : "";
   const password = typeof body.password === "string" ? body.password : "";
 
+  // The login name is the username or, for owners and managers, their email address
   const user = username
-    ? await prisma.user.findFirst({ where: { username: { equals: username, mode: "insensitive" } } })
+    ? await prisma.user.findFirst({ where: { OR: [{ username: { equals: username, mode: "insensitive" } }, { email: username.toLowerCase() }] } })
     : null;
   // Always run a compare so response time doesn't reveal whether the username exists.
   const hash = user?.passwordHash ?? "$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidin";
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest) {
 
   const token = await signToken(user);
   const secure = req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
-  const res = NextResponse.json({ ok: true });
+  const res = NextResponse.json({ ok: true, mustChangePassword: user.mustChangePassword });
   res.cookies.set(COOKIE_NAME, token, cookieOptions(secure));
   return res;
 }

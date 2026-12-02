@@ -29,7 +29,8 @@ export default function LoginForm({ shopName, tagline, logo }: { shopName: strin
         setError(res.status === 401 ? "Invalid credentials" : data?.error || "Something went wrong, please try again");
         return;
       }
-      router.replace("/dashboard");
+      const data = await res.json().catch(() => null);
+      router.replace(data?.mustChangePassword ? "/change-password" : "/dashboard"); // a temporary password must be replaced first
       router.refresh();
     } catch {
       setError("Could not reach the server");

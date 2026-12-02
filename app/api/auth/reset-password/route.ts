@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   const now = new Date();
   await prisma.$transaction([
     // passwordChangedAt signs the user out of every older login
-    prisma.user.update({ where: { id: row.userId }, data: { passwordHash: await bcrypt.hash(password, 10), passwordChangedAt: now } }),
+    prisma.user.update({ where: { id: row.userId }, data: { passwordHash: await bcrypt.hash(password, 10), passwordChangedAt: now, mustChangePassword: false } }),
     // single use: burn this link and any other open ones
     prisma.passwordResetToken.updateMany({ where: { userId: row.userId, usedAt: null }, data: { usedAt: now } }),
   ]);
