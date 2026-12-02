@@ -6,16 +6,12 @@ type Parts = { customerName?: string | null; billNumber: string; shopName: strin
 
 const hello = (name?: string | null) => (name && name.trim() ? `Hello ${name.trim()}! 👋` : "Hello! 👋");
 
-/** The bill download link: the public order page (/track/<token>), which has the "Download Bill (PDF)" button; #download-bill scrolls to it. */
-export const billDownloadUrl = (trackUrl: string) => `${trackUrl}#download-bill`;
-
 export function newBillMessage(p: Parts & { total: number; paid: number; due: number }): string {
   return [
     hello(p.customerName),
     `Bill ${p.billNumber} from ${p.shopName} has been created.`,
     `💰 Total: ${rupees(p.total)} | Paid: ${rupees(p.paid)} | Due: ${rupees(p.due)}`,
-    `📄 Download Bill: ${billDownloadUrl(p.trackUrl)}`,
-    `📦 Track Order: ${p.trackUrl}`,
+    `📄 Track & Download Bill: ${p.trackUrl}`, // one link: the public order page shows the status and has the "Download Bill (PDF)" button
     "Thank you! 😊",
   ].join("\n");
 }
