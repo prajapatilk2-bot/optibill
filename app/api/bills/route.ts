@@ -21,6 +21,7 @@ import { customerDeletedSelect, maskDeletedCustomer } from "@/lib/billCustomerMa
 import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyNewBill } from "@/lib/whatsappNotify";
 import { knownDisconnected } from "@/lib/whatsappAlerts";
+import { currentWhatsappState } from "@/lib/whatsappState";
 
 export const dynamic = "force-dynamic";
 
@@ -155,10 +156,9 @@ export const POST = handle(async (req: Request) => {
       // (notifyNewBill itself also skips walk-in bills; checking here keeps the intent visible)
       if (!isQuotation && !isWalkin) waitUntil(notifyNewBill(result.bill.id, appBaseUrl(req)));
       waitUntil(checkMultipleLowStockAlerts(result.stockChanges)); // WhatsApp the owner if a line reached its alert level
-      // Tell the form up front when WhatsApp is known to be down and this bill would have been sent automatically (the bill is saved regardless).
-      // Database-only check, so it costs nothing; a failure found only while sending later still lands in the notification bell.
-      const whatsappNotSent = await wouldAutoSendButDown(result.bill, isQuotation, isWalkin);
-      return ok({ ...result.bill, customerCreated: result.customerCreated, prescriptionId: result.prescriptionId, whatsappNotSent }, 201);
+      // What is happening with the customer's WhatsApp message, for the form's toast (the bill is saved regardless)
+      const whatsapp = await whatsappOutcome(result.bill, isQuotation, isWalkin);
+      return ok({ ...result.bill, customerCreated: result.customerCreated, prescriptionId: result.prescriptionId, whatsapp }, 201);
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") continue;
       throw e;
@@ -167,12 +167,23 @@ export const POST = handle(async (req: Request) => {
   throw new HttpError(500, "Could not generate a bill number, please try again");
 });
 
-async function wouldAutoSendButDown(bill: { customerMobile: string | null }, isQuotation: boolean, isWalkin: boolean): Promise<boolean> {
-  if (isQuotation || isWalkin || !bill.customerMobile) return false;
+/**
+ * "sent" = WhatsApp is connected and this bill's message is going out (sent in the background right after this reply),
+ * "disconnected" = it would have been sent but WhatsApp is down, "none" = no message for this bill (auto-send off, no mobile,
+ * walk-in, quotation) or WhatsApp isn't set up / can't be checked quickly. Never slows or breaks saving: the check is cached
+ * (60 s) and given 1.5 s at most.
+ */
+async function whatsappOutcome(bill: { customerMobile: string | null }, isQuotation: boolean, isWalkin: boolean): Promise<"sent" | "disconnected" | "none"> {
+  if (isQuotation || isWalkin || !bill.customerMobile) return "none";
   try {
     const s = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { whatsappAutoSend: true } });
-    return !!s?.whatsappAutoSend && (await knownDisconnected());
+    if (!s?.whatsappAutoSend) return "none";
+    const state = await Promise.race([currentWhatsappState(), new Promise<null>((r) => setTimeout(() => r(null), 1500))]);
+    if (state?.status === "connected") return "sent";
+    if (state?.status === "disconnected") return "disconnected";
+    if (state?.status === "not_configured") return "none";
+    return (await knownDisconnected()) ? "disconnected" : "none"; // could not check in time: use what the last check found
   } catch {
-    return false; // never let this affect saving a bill
+    return "none";
   }
 }

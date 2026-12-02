@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatMoney, todayStr } from "@/lib/format";
-import { whatsappShareUrl } from "@/lib/whatsapp";
 import { PAYMENT_MODES, type Bill, type Category, type Customer, type PaymentMode, type Prescription, type StockItem } from "@/lib/types";
 import { readPayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
@@ -21,7 +20,7 @@ import ProductPicker, { resetProductCache } from "@/components/ProductPicker";
 import { upiQrOptions } from "@/lib/upi";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
-import { Modal, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop } from "@/components/SessionContext";
 
@@ -169,7 +168,6 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
     return f;
   });
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<Bill | null>(null); // bill just saved -> "share on WhatsApp?" prompt
 
   useEffect(() => {
     api<Category[]>("/api/categories").then(setCategories).catch((e) => toast.error(e.message));
@@ -307,17 +305,13 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
     return null;
   }
 
-  /** Save the bill. `shareNow` = open WhatsApp straight away instead of asking first. */
-  async function save(shareNow: boolean) {
+  /** Save the bill. The customer's WhatsApp message (if auto-send is on) is sent by the server in the background. */
+  async function save() {
     const err = validate();
     if (err) return toast.error(err);
-
-    // Open the tab now (inside the click) so WhatsApp isn't blocked as a popup after the async save.
-    shareNow = shareNow && !walkin; // a walk-in bill never opens WhatsApp
-    const waWindow = shareNow && !editing ? window.open("", "_blank") : null;
     setSaving(true);
     try {
-      const created = await api<Bill & { customerCreated?: boolean; whatsappNotSent?: boolean }>(bill ? `/api/bills/${bill.id}` : "/api/bills", {
+      const created = await api<Bill & { customerCreated?: boolean; whatsapp?: "sent" | "disconnected" | "none" }>(bill ? `/api/bills/${bill.id}` : "/api/bills", {
         method: bill ? "PUT" : "POST",
         json: {
           customerId: cust.linked?.id ?? null,
@@ -363,29 +357,16 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
         return;
       }
       resetProductCache(); // stock counts changed
-      if (created.whatsappNotSent) toast.warning("Bill saved ✓ — WhatsApp not sent (disconnected)"); // the bill is saved either way
-      else toast.success(created.customerCreated ? `Bill ${created.billNo} saved · customer added` : `Bill ${created.billNo} saved`);
-      const full = await api<Bill>(`/api/bills/${created.id}`);
-      if (shareNow && waWindow) {
-        waWindow.location.href = whatsappShareUrl(full, shop);
-        router.push(`/billing/${full.id}`);
-        return;
-      }
-      waWindow?.close();
-      if (walkin) {
-        router.push(`/billing/${full.id}`); // walk-in: nothing is sent, so there is no "share on WhatsApp?" step
-        return;
-      }
-      setSaved(full); // ask whether to share on WhatsApp, then open the bill
-      setSaving(false);
+      // The bill is saved either way; the toast says what is happening with the customer's WhatsApp message.
+      if (created.whatsapp === "sent") toast.success("Bill saved ✓ — Sent on WhatsApp");
+      else if (created.whatsapp === "disconnected") toast.warning("Bill saved ✓ — WhatsApp not sent (disconnected)");
+      else toast.success(created.customerCreated ? "Bill saved ✓ · customer added" : "Bill saved ✓");
+      router.push(`/billing/${created.id}`);
     } catch (e) {
-      waWindow?.close();
       toast.error((e as Error).message);
       setSaving(false);
     }
   }
-
-  const goToBill = () => saved && router.push(`/billing/${saved.id}`);
 
   // keep the last item row focused-friendly: scroll the new row into view on phones
   const lastRowRef = useRef<HTMLDivElement>(null);
@@ -924,56 +905,26 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
               <Link href={`/billing/${bill.id}`} className="btn-secondary min-h-[46px]">
                 Cancel
               </Link>
-              <button className="btn-primary min-h-[46px]" disabled={saving || overpaid > 0} onClick={() => save(false)}>
+              <button className="btn-primary min-h-[46px]" disabled={saving || overpaid > 0} onClick={() => save()}>
                 {saving ? "Saving…" : "Save Changes"}
               </button>
             </>
           ) : quotation ? (
             <>
               <Link href="/billing" className="btn-secondary min-h-[46px]">Cancel</Link>
-              <button className="btn-primary min-h-[46px]" disabled={saving} onClick={() => save(false)}>
+              <button className="btn-primary min-h-[46px]" disabled={saving} onClick={() => save()}>
                 {saving ? "Saving…" : "Save Quotation"}
               </button>
             </>
           ) : (
             <>
-              <button className={`btn-primary min-h-[46px] ${walkin ? "col-span-2" : ""}`} disabled={saving || overpaid > 0} onClick={() => save(false)}>
+              <button className="btn-primary col-span-2 min-h-[46px]" disabled={saving || overpaid > 0} onClick={() => save()}>
                 {saving ? "Saving…" : "Save Bill"}
               </button>
-              {!walkin && (
-                <button className="btn min-h-[46px] bg-green-600 text-white hover:bg-green-700 disabled:opacity-50" disabled={saving || overpaid > 0} onClick={() => save(true)}>
-                  Save &amp; Share WhatsApp
-                </button>
-              )}
             </>
           )}
         </div>
       </div>
-
-      {/* After "Save Bill": offer to share on WhatsApp (the bill page also keeps a manual button) */}
-      {saved && (
-        <Modal title="Bill saved!" onClose={goToBill}>
-          <p className="mb-1 text-sm text-gray-700">
-            Bill <b>{saved.billNo}</b> · {formatMoney(saved.total)}
-            {saved.amountDue > 0 && <span className="font-semibold text-red-600"> · Balance due {formatMoney(saved.amountDue)}</span>}
-          </p>
-          <p className="mb-4 text-sm text-gray-600">Share with customer?</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <a
-              href={whatsappShareUrl(saved, shop)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn bg-green-600 text-white hover:bg-green-700"
-              onClick={() => setTimeout(goToBill, 150)}
-            >
-              Share on WhatsApp
-            </a>
-            <button type="button" className="btn bg-gray-200 text-gray-800 hover:bg-gray-300" onClick={goToBill}>
-              Skip
-            </button>
-          </div>
-        </Modal>
-      )}
     </div>
   );
 }

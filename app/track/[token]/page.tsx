@@ -228,7 +228,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
         </section>
       )}
 
-      <section className="card p-4">
+      <section id="download-bill" className="card scroll-mt-4 p-4">
         <h2 className="mb-2 font-semibold text-gray-800">Your bill</h2>
         <div className="mb-3 flex items-baseline justify-between">
           <span className="text-sm text-gray-600">Bill total</span>
