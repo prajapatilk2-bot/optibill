@@ -447,7 +447,7 @@ model PurchaseItem {
 model Notification {
   id        String   @id @default(cuid())
   shopId    String   @default("1")
-  type      String // WHATSAPP_DISCONNECTED | WHATSAPP_RECONNECTED | BILL_WHATSAPP_FAILED | DELIVERY_REQUESTED | BALANCE_PAYMENT
+  type      String // WHATSAPP_DISCONNECTED | WHATSAPP_RECONNECTED | BILL_WHATSAPP_FAILED | PAYMENT_CLAIM | DELIVERY_REQUEST | PAYMENT_AND_DELIVERY (older: DELIVERY_REQUESTED | BALANCE_PAYMENT)
   message   String
   read      Boolean  @default(false)
   createdAt DateTime @default(now())

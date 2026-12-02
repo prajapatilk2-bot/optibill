@@ -4,7 +4,7 @@ import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { deliveryChargeFor, deliveryOffered, isDeliveryPaymentMethod } from "@/lib/delivery";
 import { upiShown } from "@/lib/upi";
-import { createNotification, N_DELIVERY_REQUESTED } from "@/lib/whatsappAlerts";
+import { createNotification, N_DELIVERY_REQUEST, N_PAYMENT_AND_DELIVERY } from "@/lib/whatsappAlerts";
 import { balanceToCollect, upiReference } from "@/lib/balance";
 import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyShopOwner } from "@/lib/whatsappNotify";
@@ -63,8 +63,13 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
   if (claimed.count === 0) throw new HttpError(409, "A delivery request already exists for this order");
 
   // Tell the shop at once: the bell (short) and WhatsApp to the owner (in the background; if WhatsApp is down the bell is all they get)
-  const customer = bill.customerName?.trim() || "a customer";
-  await createNotification(N_DELIVERY_REQUESTED, `New ${balance > 0 ? "payment + delivery" : "delivery"} request from ${customer} for Bill ${bill.billNo}`);
+  const customer = bill.customerName?.trim() || "A customer";
+  await createNotification(
+    balance > 0 ? N_PAYMENT_AND_DELIVERY : N_DELIVERY_REQUEST,
+    balance > 0
+      ? `${customer} submitted payment and requested delivery for Bill ${bill.billNo} — ₹${total} via ${body.paymentMethod === "UPI" ? "UPI" : "COD"}`
+      : `${customer} requested delivery for Bill ${bill.billNo} — ${address.length > 100 ? `${address.slice(0, 100)}…` : address}`
+  );
   const link = `${appBaseUrl(req)}/billing/${bill.id}`;
   waitUntil(
     notifyShopOwner(

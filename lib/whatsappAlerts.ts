@@ -8,8 +8,10 @@ export const SHOP_ID = "1"; // one shop per deployment
 export const N_DISCONNECTED = "WHATSAPP_DISCONNECTED";
 export const N_RECONNECTED = "WHATSAPP_RECONNECTED";
 export const N_BILL_FAILED = "BILL_WHATSAPP_FAILED";
-export const N_DELIVERY_REQUESTED = "DELIVERY_REQUESTED";
-export const N_BALANCE_PAYMENT = "BALANCE_PAYMENT";
+// A customer acting on their tracking page (the shop confirms each one on the bill page)
+export const N_PAYMENT_CLAIM = "PAYMENT_CLAIM";
+export const N_DELIVERY_REQUEST = "DELIVERY_REQUEST";
+export const N_PAYMENT_AND_DELIVERY = "PAYMENT_AND_DELIVERY";
 
 export async function createNotification(type: string, message: string): Promise<void> {
   try {

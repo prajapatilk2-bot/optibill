@@ -26,7 +26,8 @@ export async function confirmBalanceTx(tx: Prisma.TransactionClient, billId: num
       amount,
       note: online ? `Paid via UPI (tracking link) - Ref: ${ref}` : b.balancePaymentMethod === "COD" ? "Balance collected on delivery" : "Balance collected at the shop",
       paidAt: new Date().toISOString(),
-      ...(online ? { via: "TRACKING_LINK" as const, ref } : {}),
+      source: online ? ("tracking_link" as const) : ("manual" as const), // cash collected at the shop / on delivery is a normal manual payment
+      ...(online ? { ref, ...(b.balancePaymentAt ? { claimedAt: b.balancePaymentAt.toISOString() } : {}) } : {}),
     },
     { capToDue: true }
   );

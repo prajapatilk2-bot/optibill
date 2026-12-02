@@ -55,8 +55,8 @@ export function shopBalanceClaimMessage(p: { customerName?: string | null; billN
     `Bill: ${p.billNo}`,
     `Amount: ${inr(p.amount)}`,
     "Method: UPI",
-    `Reference: ${p.reference}`,
-    `${E.warn} Please verify in your UPI app and confirm in OptiBill.`,
+    `Ref: ${p.reference}`,
+    `${E.warn} Verify in your UPI app then confirm in OptiBill.`,
     `Open bill: ${p.link}`,
   ].join("\n");
 }
@@ -81,20 +81,20 @@ export function shopDeliveryRequestMessage(p: { customerName?: string | null; bi
     `Bill: ${p.billNo}`,
     `Address: ${p.address}`,
     `Payment: ${p.method === "UPI" ? `UPI ${inr(p.charge)} - pending verification` : `COD ${inr(p.charge)}`}`,
-    `Open bill: ${p.link}`,
+    `Open bill to confirm: ${p.link}`,
   ].join("\n");
 }
 
 /** Owner: the balance and a home delivery asked together (one combined payment). */
 export function shopCombinedMessage(p: { customerName?: string | null; billNo: string; balance: number; delivery: number; method: "COD" | "UPI"; reference: string; link: string }): string {
   return [
-    `${E.bag}${E.scooter} Payment + Delivery Request!`,
+    `${E.bag}${E.scooter} Payment + Delivery!`,
     `Customer: ${who(p.customerName)}`,
     `Bill: ${p.billNo}`,
     `Balance: ${inr(p.balance)} | Delivery: ${inr(p.delivery)} | Total: ${inr(p.balance + p.delivery)}`,
-    `Method: ${p.method === "UPI" ? "UPI (pending)" : "COD"}`,
-    ...(p.method === "UPI" ? [`Reference: ${p.reference}`] : []),
-    `Open bill: ${p.link}`,
+    ...(p.method === "UPI"
+      ? [`Ref: ${p.reference}`, `${E.warn} Verify UPI then confirm in OptiBill.`, `Open bill: ${p.link}`]
+      : ["Payment: COD (collect on delivery)", `Open bill to confirm: ${p.link}`]),
   ].join("\n");
 }
 
@@ -104,7 +104,7 @@ export function paymentConfirmedMessage(p: { customerName?: string | null; billN
   return [
     `${name ? `Hello ${name}!` : "Hello!"} ${E.wave}`,
     `Payment confirmed for Bill ${p.billNumber} from ${p.shopName}.`,
-    `${E.check} Amount received: ${inr(p.amount)}`,
+    `${E.check} Received: ${inr(p.amount)}`,
     `${E.bag} Total: ${inr(p.total)} | Paid: ${inr(p.paid)} | Due: ${inr(p.due)}`,
     `${E.doc} View updated bill: ${p.trackUrl}`,
     `Thank you! ${E.smile}`,
@@ -112,14 +112,14 @@ export function paymentConfirmedMessage(p: { customerName?: string | null; billN
 }
 
 /** Customer: the shop confirmed the (UPI) payment and the home delivery. */
-export function deliveryScheduledMessage(p: { customerName?: string | null; billNumber: string; amount: number; address: string; trackUrl: string }): string {
+export function deliveryScheduledMessage(p: { customerName?: string | null; address: string; amount: number; trackUrl: string }): string {
   const name = p.customerName?.trim();
   return [
     `${name ? `Hello ${name}!` : "Hello!"} ${E.wave}`,
-    `Payment confirmed and delivery scheduled for Bill ${p.billNumber}.`,
-    `${E.check} Amount received: ${inr(p.amount)}`,
-    `${E.scooter} Your order will be delivered to: ${p.address}`,
-    `${E.doc} Track your delivery: ${p.trackUrl}`,
+    "Payment confirmed and delivery scheduled!",
+    `${E.check} Received: ${inr(p.amount)}`,
+    `${E.scooter} Delivering to: ${p.address}`,
+    `${E.doc} Track your order: ${p.trackUrl}`,
     `Thank you! ${E.smile}`,
   ].join("\n");
 }

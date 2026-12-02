@@ -624,8 +624,8 @@ function BillView() {
                 {payments.map((p, i) => (
                   <tr key={i}>
                     <td className="py-1.5 pr-2 align-top">
-                      {p.via ? "Online UPI via link" : p.mode}
-                      {p.via && (
+                      {p.source === "tracking_link" ? "Online UPI via link" : p.mode}
+                      {p.source === "tracking_link" && (
                         <span className="mt-0.5 block w-fit whitespace-nowrap rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700" title="The customer paid from their tracking link and the shop confirmed it">🌐 Paid via tracking link</span>
                       )}
                     </td>
@@ -633,7 +633,14 @@ function BillView() {
                     <td className="py-1.5 align-top text-gray-600">
                       {p.note || <span className="text-gray-300">—</span>}
                       {p.ref && !p.note?.includes(p.ref) && <span className="block text-xs font-medium text-indigo-700">Ref: {p.ref}</span>}
-                      {p.paidAt && <span className="block text-xs text-gray-400">{formatDateTime(p.paidAt)}</span>}
+                      {p.source === "tracking_link" ? (
+                        <>
+                          {p.claimedAt && <span className="block text-xs text-gray-400">Claimed {formatDateTime(p.claimedAt)}</span>}
+                          {p.paidAt && <span className="block text-xs text-gray-400">Confirmed {formatDateTime(p.paidAt)}</span>}
+                        </>
+                      ) : (
+                        p.paidAt && <span className="block text-xs text-gray-400">{formatDateTime(p.paidAt)}</span>
+                      )}
                     </td>
                   </tr>
                 ))}

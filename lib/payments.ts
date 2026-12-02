@@ -17,10 +17,15 @@ export interface PaymentEntry {
   amount: number;
   note?: string;
   paidAt?: string; // ISO time the payment was recorded
-  /** TRACKING_LINK = the customer paid online from their tracking page and the shop confirmed it (audit trail) */
-  via?: "TRACKING_LINK";
-  /** the reference the customer's UPI payment carried, e.g. OPTIBILL-<bill>-BALANCE (only with via) */
+  /**
+   * How the payment was received (audit trail): "tracking_link" = the customer paid online from their tracking page and the shop
+   * confirmed it; "manual" = recorded by the shop (a missing value, on older payments, means the same).
+   */
+  source?: "tracking_link" | "manual";
+  /** the reference the customer's UPI payment carried, e.g. OPTIBILL-<bill>-BALANCE (tracking_link only) */
   ref?: string;
+  /** tracking_link only: when the customer said they had paid (paidAt is when the shop confirmed it) */
+  claimedAt?: string;
 }
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -59,13 +64,15 @@ export function readPayments(json: unknown): PaymentEntry[] {
     if (!e || !(PAYMENT_MODES as readonly string[]).includes(e.mode as string)) continue;
     const amount = Number(e.amount);
     if (!Number.isFinite(amount) || amount <= 0) continue;
+    const tracked = e.source === "tracking_link" || (e as { via?: unknown }).via === "TRACKING_LINK"; // "via" = the first version of this field
     out.push({
       mode: e.mode as PaymentMode,
       amount: round2(amount),
       ...(typeof e.note === "string" && e.note ? { note: e.note } : {}),
       ...(typeof e.paidAt === "string" ? { paidAt: e.paidAt } : {}),
-      ...(e.via === "TRACKING_LINK" ? { via: "TRACKING_LINK" as const } : {}),
-      ...(e.via === "TRACKING_LINK" && typeof e.ref === "string" && e.ref ? { ref: e.ref.slice(0, 80) } : {}),
+      ...(tracked ? { source: "tracking_link" as const } : e.source === "manual" ? { source: "manual" as const } : {}),
+      ...(tracked && typeof e.ref === "string" && e.ref ? { ref: e.ref.slice(0, 80) } : {}),
+      ...(tracked && typeof e.claimedAt === "string" && !Number.isNaN(Date.parse(e.claimedAt)) ? { claimedAt: e.claimedAt } : {}),
     });
   }
   return out;

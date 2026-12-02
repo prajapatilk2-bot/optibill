@@ -16,10 +16,20 @@ export function parsePaymentEntry(raw: unknown, label: string, now: Date, keepPa
   if (note && note.length > 200) throw new HttpError(400, `${label}: note is too long`);
   // When editing a bill, a payment keeps the time it was originally received
   const kept = keepPaidAt && typeof r.paidAt === "string" && !Number.isNaN(Date.parse(r.paidAt)) ? new Date(r.paidAt) : now;
-  // Editing a bill sends its existing payments back: a payment that came in through the tracking link keeps that mark and its reference
-  const viaLink = keepPaidAt && r.via === "TRACKING_LINK";
-  const ref = viaLink && typeof r.ref === "string" && r.ref.trim() ? r.ref.trim().slice(0, 80) : null;
-  return { mode: mode as PaymentEntry["mode"], amount: round2(amount), ...(note ? { note } : {}), paidAt: kept.toISOString(), ...(viaLink ? { via: "TRACKING_LINK" as const } : {}), ...(ref ? { ref } : {}) };
+  // Editing a bill sends its existing payments back: one that came in through the tracking link keeps that mark, its reference and its
+  // claimed time. A payment entered by hand is always "manual": nobody can add a "paid via tracking link" payment from a form.
+  const tracked = keepPaidAt && (r.source === "tracking_link" || r.via === "TRACKING_LINK");
+  const ref = tracked && typeof r.ref === "string" && r.ref.trim() ? r.ref.trim().slice(0, 80) : null;
+  const claimedAt = tracked && typeof r.claimedAt === "string" && !Number.isNaN(Date.parse(r.claimedAt)) ? new Date(r.claimedAt).toISOString() : null;
+  return {
+    mode: mode as PaymentEntry["mode"],
+    amount: round2(amount),
+    ...(note ? { note } : {}),
+    paidAt: kept.toISOString(),
+    source: tracked ? ("tracking_link" as const) : ("manual" as const),
+    ...(ref ? { ref } : {}),
+    ...(claimedAt ? { claimedAt } : {}),
+  };
 }
 
 /** Payments for a new bill. Accepts `payments: [...]` (may be empty = unpaid) or the old single `paymentMode`. */

@@ -107,7 +107,7 @@ export function notifyDeliveryScheduled(billId: number, baseUrl: string, amount:
     "delivery-scheduled",
     billId,
     "autoSend",
-    ({ bill }) => deliveryScheduledMessage({ customerName: bill.customerName, billNumber: bill.billNo, amount, address: bill.deliveryAddress ?? "", trackUrl: `${baseUrl}/track/${bill.trackingToken}` }),
+    ({ bill }) => deliveryScheduledMessage({ customerName: bill.customerName, amount, address: bill.deliveryAddress ?? "", trackUrl: `${baseUrl}/track/${bill.trackingToken}` }),
     "The delivery confirmation message"
   );
 }

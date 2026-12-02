@@ -3,7 +3,7 @@ import { handle, ok, readJson, HttpError } from "@/lib/http";
 import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { upiShown } from "@/lib/upi";
-import { createNotification, N_BALANCE_PAYMENT } from "@/lib/whatsappAlerts";
+import { createNotification, N_PAYMENT_CLAIM } from "@/lib/whatsappAlerts";
 import { balanceToCollect, upiReference } from "@/lib/balance";
 import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyShopOwner } from "@/lib/whatsappNotify";
@@ -36,7 +36,8 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
   if (claimed.count === 0) throw new HttpError(409, "Your balance payment is already waiting for the shop");
 
   // Tell the shop at once: the bell (short) and WhatsApp to the owner (in the background; if WhatsApp is down the bell is all they get)
-  await createNotification(N_BALANCE_PAYMENT, `New payment request from ${bill.customerName?.trim() || "a customer"} for Bill ${bill.billNo}`);
+  const customer = bill.customerName?.trim() || "A customer";
+  await createNotification(N_PAYMENT_CLAIM, method === "UPI" ? `${customer} submitted payment for Bill ${bill.billNo} — ₹${balance} via UPI` : `${customer} will pay ₹${balance} at the shop for Bill ${bill.billNo}`);
   const link = `${appBaseUrl(req)}/billing/${bill.id}`;
   waitUntil(
     notifyShopOwner(

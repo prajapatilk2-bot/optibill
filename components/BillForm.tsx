@@ -65,8 +65,9 @@ interface PayRow {
   amount: string;
   note: string;
   paidAt?: string; // when editing a bill: the time the payment was originally received (kept as is)
-  via?: "TRACKING_LINK"; // paid online from the tracking link (kept as is when editing)
+  source?: "tracking_link" | "manual"; // paid online from the tracking link / by hand (kept as is when editing)
   ref?: string;
+  claimedAt?: string;
 }
 let payKey = 1;
 // The first payment row is the "advance received". It starts at 0 (= unpaid until money is entered).
@@ -105,7 +106,7 @@ function rowsFromBill(bill: Bill, gstOn: boolean): Row[] {
 function paysFromBill(bill: Bill): PayRow[] {
   const list = readPayments(bill.payments);
   if (list.length === 0) return [newPay({ amount: "0" })];
-  return list.map((p) => newPay({ mode: p.mode, amount: String(p.amount), note: p.note ?? "", paidAt: p.paidAt, via: p.via, ref: p.ref }));
+  return list.map((p) => newPay({ mode: p.mode, amount: String(p.amount), note: p.note ?? "", paidAt: p.paidAt, source: p.source, ref: p.ref, claimedAt: p.claimedAt }));
 }
 
 const RX_FIELDS = ["odSph", "odCyl", "odAxis", "osSph", "osCyl", "osAxis", "add", "pd", "remarks"] as const;
@@ -232,8 +233,8 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   // ---- payments: the first row is the advance; extra rows allow a split payment
   const payEntries = (
     editing
-      ? pays.map((p) => ({ mode: p.mode, amount: Number(p.amount), note: p.note.trim(), paidAt: p.paidAt, via: p.via, ref: p.ref }))
-      : ([["Cash", cashIn], ["UPI", upiIn], ["Card", cardIn]] as const).map(([mode, a]) => ({ mode: mode as PaymentMode, amount: Number(a), note: "", paidAt: undefined as string | undefined, via: undefined as "TRACKING_LINK" | undefined, ref: undefined as string | undefined }))
+      ? pays.map((p) => ({ mode: p.mode, amount: Number(p.amount), note: p.note.trim(), paidAt: p.paidAt, source: p.source, ref: p.ref, claimedAt: p.claimedAt }))
+      : ([["Cash", cashIn], ["UPI", upiIn], ["Card", cardIn]] as const).map(([mode, a]) => ({ mode: mode as PaymentMode, amount: Number(a), note: "", paidAt: undefined as string | undefined, source: undefined as "tracking_link" | "manual" | undefined, ref: undefined as string | undefined, claimedAt: undefined as string | undefined }))
   ).filter((p) => p.amount > 0);
   const pay = summarizePayments(total, payEntries);
   const overpaid = round2(pay.amountPaid - total);
@@ -328,7 +329,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
           ...(quotation
             ? {}
             : editing
-            ? { payments: payEntries.map((p) => ({ mode: p.mode, amount: p.amount, note: p.note, paidAt: p.paidAt, via: p.via, ref: p.ref })) }
+            ? { payments: payEntries.map((p) => ({ mode: p.mode, amount: p.amount, note: p.note, paidAt: p.paidAt, source: p.source, ref: p.ref, claimedAt: p.claimedAt })) }
             : { cashAmount: Number(cashIn) || 0, upiAmount: Number(upiIn) || 0, cardAmount: Number(cardIn) || 0, dueAmount: pay.amountDue }),
           dueDate: pay.amountDue > 0 && dueDate ? dueDate : undefined,
           prescription: rxFilled ? rx : undefined,
