@@ -605,6 +605,18 @@ function BillView() {
             </dl>
           </div>
 
+          {/* Outstanding balance: the way to record money received in the shop (cash / UPI), highlighted so it can't be missed */}
+          {bill.amountDue > 0 && (
+            <div className="no-print mt-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4" role="region" aria-label="Outstanding balance">
+              <p className="text-sm font-semibold text-amber-900">⚠️ Outstanding balance</p>
+              <p className="text-3xl font-extrabold tabular-nums text-orange-600">{formatMoney(bill.amountDue)}</p>
+              <p className="mt-1 text-sm text-amber-900">For payments made in-store, use this form.</p>
+              <button type="button" className="btn-primary mt-3 w-full sm:w-auto" onClick={openPayDialog}>
+                💰 Record Payment
+              </button>
+            </div>
+          )}
+
           {bill.amountDue > 0 && bill.dueDate && (
             <p className="mt-2 text-sm text-gray-700">
               Due date: <b>{formatDate(bill.dueDate)}</b>
@@ -655,11 +667,6 @@ function BillView() {
             <CollectPayment shop={shop} amountDue={bill.amountDue} billNo={bill.billNo} />
           </div>
 
-          {bill.amountDue > 0 && (
-            <button type="button" className="btn-primary no-print mt-4 w-full sm:w-auto" onClick={openPayDialog}>
-              💰 Collect Payment
-            </button>
-          )}
         </section>
         )}
 
@@ -702,11 +709,12 @@ function BillView() {
       {sendingWa && <SendWhatsAppModal bill={bill} shop={shop} onClose={() => setSendingWa(false)} />}
 
       {paying && (
-        <Modal title="Collect Payment" onClose={() => setPaying(false)}>
+        <Modal title="Record Payment" onClose={() => setPaying(false)}>
           <form onSubmit={recordPayment} className="space-y-3">
             <p className="text-sm text-gray-600">
               Amount due: <b className="text-red-600">{formatMoney(bill.amountDue)}</b>
             </p>
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">For payments made in-store, use this form. It is added to the bill like any other payment.</p>
             <div>
               <p className="label">Payment mode</p>
               <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Payment mode">

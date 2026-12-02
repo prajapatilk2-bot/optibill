@@ -31,8 +31,9 @@ export const GET = handle(async (req: NextRequest) => {
       orderBy: { date: "desc" },
       include: { customer: { select: { deletedAt: true } }, items: { select: { total: true, quantity: true, costPrice: true, gstRate: true } } },
     }),
-    prisma.$queryRaw<{ mode: string; total: number; older: number }[]>(Prisma.sql`
+    prisma.$queryRaw<{ mode: string; total: number; older: number; online: number }[]>(Prisma.sql`
       SELECT p->>'mode' AS mode, SUM((p->>'amount')::double precision) AS total,
+             SUM(CASE WHEN p->>'source' = 'tracking_link' OR p->>'via' = 'TRACKING_LINK' THEN (p->>'amount')::double precision ELSE 0 END) AS online,
              SUM(CASE WHEN b."date" < ${start} THEN (p->>'amount')::double precision ELSE 0 END) AS older
       FROM "Bill" b, jsonb_array_elements(b."payments") AS p
       WHERE b."deletedAt" IS NULL AND COALESCE((p->>'paidAt')::timestamptz, b."date") >= ${start} AND COALESCE((p->>'paidAt')::timestamptz, b."date") < ${end}
@@ -42,12 +43,15 @@ export const GET = handle(async (req: NextRequest) => {
 
   const mode = (m: string) => round2(Number(received.find((r) => r.mode === m)?.total ?? 0));
   const cashTotal = mode("Cash");
-  const upiTotal = mode("UPI");
+  // UPI is split: money the shop recorded itself (in the shop, on pickup, ...) and money customers paid online from their tracking link
+  // (confirmed by the shop). Together they are all the UPI received today.
+  const onlineUpiTotal = round2(Number(received.find((r) => r.mode === "UPI")?.online ?? 0));
+  const upiTotal = round2(mode("UPI") - onlineUpiTotal);
   const cardTotal = mode("Card");
   const otherTotal = mode("Other");
   // money received today on bills made on an earlier day = dues collected
   const dueCollected = round2(received.reduce((s, r) => s + Number(r.older ?? 0), 0));
-  const receivedTotal = round2(cashTotal + upiTotal + cardTotal + otherTotal);
+  const receivedTotal = round2(cashTotal + upiTotal + onlineUpiTotal + cardTotal + otherTotal);
 
   let totalProfit: number | null = null;
   let itemsWithoutCost = 0;
@@ -66,7 +70,8 @@ export const GET = handle(async (req: NextRequest) => {
     totalBills: bills.length,
     totalRevenue: round2(bills.reduce((s, b) => s + b.total, 0)),
     cashTotal,
-    upiTotal,
+    upiTotal, // UPI recorded by the shop (not via the tracking link)
+    onlineUpiTotal, // UPI paid online from the tracking link
     cardTotal,
     otherTotal,
     creditGiven: round2(bills.reduce((s, b) => s + b.dueAmount, 0)),

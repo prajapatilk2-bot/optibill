@@ -16,6 +16,7 @@ interface Daily {
   totalRevenue: number;
   cashTotal: number;
   upiTotal: number;
+  onlineUpiTotal: number;
   cardTotal: number;
   otherTotal: number;
   creditGiven: number;
@@ -50,7 +51,8 @@ export default function DailySalesPage() {
         { label: "Total Bills", value: String(d.totalBills) },
         { label: "Revenue", value: formatMoney(d.totalRevenue), tone: "text-indigo-700" },
         { label: "Cash", value: formatMoney(d.cashTotal), hint: "received today" },
-        { label: "UPI", value: formatMoney(d.upiTotal), hint: "received today" },
+        { label: "UPI", value: formatMoney(d.upiTotal), hint: "in store, received today" },
+        { label: "Online UPI", value: formatMoney(d.onlineUpiTotal), hint: "via tracking link" },
         { label: "Card", value: formatMoney(d.cardTotal), hint: "received today" },
         { label: "Credit", value: formatMoney(d.creditGiven), tone: d.creditGiven > 0 ? "text-orange-600" : "", hint: "unpaid on today's bills" },
         { label: "Expenses", value: formatMoney(d.totalExpenses), tone: "text-red-600" },
@@ -86,6 +88,28 @@ export default function DailySalesPage() {
             ))}
           </div>
           {d.otherTotal > 0 && <p className="mb-3 text-xs text-gray-500">Other payment modes received today: {formatMoney(d.otherTotal)} (included in Net Cash).</p>}
+
+          {/* Every payment that came in on this day, by how it was received: in the shop (recorded by you) and online from the tracking link */}
+          <section className="card mb-5 p-4" aria-label="Payments received today">
+            <h2 className="mb-2 text-lg font-semibold text-gray-900">Payments received {date === todayStr() ? "today" : `on ${formatDate(d.date)}`}</h2>
+            <table className="w-full max-w-md text-sm">
+              <tbody className="divide-y divide-gray-100">
+                {([["Cash", d.cashTotal], ["UPI", d.upiTotal], ["Online UPI via link", d.onlineUpiTotal], ["Card", d.cardTotal], ...(d.otherTotal > 0 ? [["Other", d.otherTotal]] : [])] as [string, number][]).map(([label, v]) => (
+                  <tr key={label}>
+                    <td className="py-1.5 text-gray-700">{label}</td>
+                    <td className="py-1.5 text-right font-medium tabular-nums">{formatMoney(v)}</td>
+                  </tr>
+                ))}
+                <tr className="font-bold">
+                  <td className="pt-2">Total received</td>
+                  <td className="pt-2 text-right tabular-nums">{formatMoney(d.receivedTotal)}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="mt-2 text-xs text-gray-500">
+              Counts payments recorded on bills in the shop and payments customers made from their tracking link{d.dueCollected > 0 ? `, including ${formatMoney(d.dueCollected)} collected on earlier bills` : ""}.
+            </p>
+          </section>
 
           <h2 className="mb-2 text-lg font-semibold text-gray-900">Bills on {formatDate(d.date)}</h2>
           {d.bills.length === 0 ? <div className="card"><EmptyState icon="🧾" title="No bills on this day" /></div> : <BillList bills={d.bills} />}

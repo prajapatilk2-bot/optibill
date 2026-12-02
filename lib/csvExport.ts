@@ -97,13 +97,14 @@ export function billRows(list: Bill[]) {
 }
 
 // ---------------------------------------------------------------- daily sales
-export const DAILY_COLUMNS = ["Date", "Total Bills", "Total Sales", "Cash", "UPI", "Card", "Due Collected", "New Dues", "Net Revenue"] as const;
+export const DAILY_COLUMNS = ["Date", "Total Bills", "Total Sales", "Cash", "UPI", "Online UPI", "Card", "Due Collected", "New Dues", "Net Revenue"] as const;
 export interface DailyForCsv {
   date: string;
   totalBills: number;
   totalRevenue: number;
   cashTotal: number;
   upiTotal: number;
+  onlineUpiTotal?: number;
   cardTotal: number;
   creditGiven: number;
   dueCollected?: number;
@@ -115,7 +116,7 @@ export interface DailyForCsv {
  * Net Revenue is all the money received that day (every payment mode).
  */
 export function dailyRows(d: DailyForCsv) {
-  return [{ Date: d.date, "Total Bills": d.totalBills, "Total Sales": d.totalRevenue, Cash: d.cashTotal, UPI: d.upiTotal, Card: d.cardTotal, "Due Collected": d.dueCollected ?? 0, "New Dues": d.creditGiven, "Net Revenue": d.receivedTotal ?? r2(d.cashTotal + d.upiTotal + d.cardTotal) }];
+  return [{ Date: d.date, "Total Bills": d.totalBills, "Total Sales": d.totalRevenue, Cash: d.cashTotal, UPI: d.upiTotal, "Online UPI": d.onlineUpiTotal ?? 0, Card: d.cardTotal, "Due Collected": d.dueCollected ?? 0, "New Dues": d.creditGiven, "Net Revenue": d.receivedTotal ?? r2(d.cashTotal + d.upiTotal + (d.onlineUpiTotal ?? 0) + d.cardTotal) }];
 }
 
 // ---------------------------------------------------------------- outstanding dues
