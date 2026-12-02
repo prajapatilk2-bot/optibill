@@ -1,5 +1,6 @@
 import { HttpError, requiredStr, str } from "@/lib/http";
 import { ASSIGNABLE_ROLES, type Role } from "@/lib/roles";
+import { PERMISSION_KEYS, hasPermission, isPermissionKey, resolvePermissions, type PermissionMap, type PermissionSubject } from "@/lib/permissions";
 
 export const MIN_PASSWORD = 6;
 
@@ -39,3 +40,28 @@ export const optionalText = (v: unknown, max: number, label: string) => {
   if (s && s.length > max) throw new HttpError(400, `${label} is too long`);
   return s;
 };
+
+/**
+ * The permission overrides sent from the Users form: null / missing = the role's defaults. Otherwise a map of known permission
+ * keys to true / false. Returns what to store (null for Super Admin: their access is always full) or throws a 400.
+ */
+export function parsePermissionsInput(raw: unknown, role: Role): PermissionMap | null {
+  if (raw === null || raw === undefined || role === "SUPER_ADMIN") return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) throw new HttpError(400, "Permissions must be a list of on / off switches");
+  const given = raw as Record<string, unknown>;
+  for (const [k, v] of Object.entries(given)) {
+    if (!isPermissionKey(k)) throw new HttpError(400, `Unknown permission: ${k}`);
+    if (typeof v !== "boolean") throw new HttpError(400, `Permission ${k} must be on or off`);
+  }
+  // a full map: whatever was not sent keeps the role's default
+  const full = resolvePermissions(role, given);
+  return Object.fromEntries(PERMISSION_KEYS.map((k) => [k, full[k]])) as PermissionMap;
+}
+
+/** Someone with "Manage Users" who is not a Super Admin can't hand out (or change someone who holds) more than they have themselves. */
+export function assertNotMorePowerful(actor: PermissionSubject, role: Role, custom: unknown, what: string) {
+  if (actor.role === "SUPER_ADMIN" || actor.role === "MASTER_ADMIN") return;
+  const perms = resolvePermissions(role, custom);
+  const over = PERMISSION_KEYS.find((k) => perms[k] && !hasPermission(actor, k));
+  if (over) throw new HttpError(403, `You can't ${what}: it includes permissions you don't have yourself`);
+}

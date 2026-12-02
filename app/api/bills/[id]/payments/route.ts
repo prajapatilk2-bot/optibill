@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, readJson, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
 import { addBillPaymentTx, parsePaymentEntry } from "@/lib/billPayments";
@@ -11,7 +11,7 @@ import { stripCost } from "@/lib/profit";
 
 // Record an additional payment (collecting a due amount later). All roles.
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser();
+  const user = await requirePermission("edit_bills", "create_bills");
   const id = parseId(params.id);
   const body = await readJson(req);
   // paidAt (YYYY-MM-DD, optional): when the money really came in. Today = now; an earlier day = noon of that day.

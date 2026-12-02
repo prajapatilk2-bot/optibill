@@ -1,13 +1,13 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, round2, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { parseSupplierBody } from "@/lib/purchases";
 
 export const dynamic = "force-dynamic";
 
 // One supplier with all their purchases, plus the totals: money spent and the GST paid (input tax credit).
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("view_purchases");
   const supplier = await prisma.supplier.findUnique({
     where: { id: params.id },
     include: { purchases: { where: { deletedAt: null }, orderBy: { invoiceDate: "desc" }, include: { _count: { select: { items: true } } } } },
@@ -27,7 +27,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
 
 // Edit the details, or { isActive } alone to deactivate / reactivate (suppliers are never deleted, to keep the purchase history).
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("edit_purchases");
   const body = await readJson(req);
   if (!(await prisma.supplier.findUnique({ where: { id: params.id } }))) throw new HttpError(404, "Supplier not found");
   const data = "name" in body ? parseSupplierBody(body) : {};

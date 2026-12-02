@@ -1,6 +1,6 @@
 import { handle, ok } from "@/lib/http";
 import { requireUser } from "@/lib/session";
-import { canSeeFinance } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { listNotifications } from "@/lib/notificationsList";
 import { currentWhatsappState } from "@/lib/whatsappState";
 import { dueCustomers, reminderDefaults } from "@/lib/reminderDue";
@@ -35,7 +35,7 @@ export const GET = handle(async () => {
   const [notifications, whatsapp, count] = await Promise.all([
     part("notifications", listNotifications, { items: [], unreadCount: 0 }),
     currentWhatsappState(), // never throws, kept for 60 s
-    canSeeFinance(user.role) ? part("reminders", reminderCount, 0) : Promise.resolve(0),
+    hasPermission(user, "edit_customers") ? part("reminders", reminderCount, 0) : Promise.resolve(0),
   ]);
   return ok({ notifications, whatsapp, reminders: { count } });
 });

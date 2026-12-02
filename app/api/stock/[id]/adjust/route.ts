@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, str, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { STOCK_REASONS } from "@/lib/stock";
 import { stockInclude } from "@/lib/stockApi";
 import { waitUntil } from "@vercel/functions";
@@ -12,7 +12,7 @@ const MAX_STOCK = 1_000_000;
 
 // Recent manual adjustments for the "Adjust Stock" dialog
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("view_stock", "edit_stock");
   const stockItemId = parseId(params.id);
   return ok(await prisma.stockAdjustment.findMany({ where: { stockItemId }, orderBy: { id: "desc" }, take: 5 }));
 });
@@ -23,7 +23,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
  *  - { delta }              -> add / subtract (quick +/- buttons; atomic, never below 0).
  */
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const user = await requirePermission("edit_stock");
   const id = parseId(params.id);
   const body = await readJson(req);
   const current = await prisma.stockItem.findUnique({ where: { id } });

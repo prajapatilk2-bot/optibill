@@ -7,7 +7,7 @@ import { api, qs } from "@/lib/api";
 import { useDebounce } from "@/hooks/useDebounce";
 import { todayStr } from "@/lib/format";
 import { APP_TIMEZONE } from "@/lib/dates";
-import { isSuperAdmin } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { useUser } from "@/components/SessionContext";
 import { useToast } from "@/components/Toast";
 import PasswordConfirmModal from "@/components/PasswordConfirmModal";
@@ -71,7 +71,7 @@ export default function RecycleBinPage() {
   const user = useUser();
   const router = useRouter();
   const toast = useToast();
-  const owner = isSuperAdmin(user.role);
+  const owner = hasPermission(user, "permanent_delete"); // permanent deletion / "Empty Recycle Bin"
 
   // ---- password gate: unlocked for this browser tab only (sessionStorage, never localStorage)
   const lockKey = `optibill-recycle-bin:${user.id}`;

@@ -19,6 +19,7 @@ model User {
   passwordHash       String
   role               String               @default("STAFF") // SUPER_ADMIN | MANAGER | STAFF
   isActive           Boolean              @default(true)
+  permissions        Json? // null = the role's default permissions; set = per-user overrides (see lib/permissions.ts)
   mustChangePassword Boolean              @default(false) // set for new accounts (temporary password): the first thing to do is choose a new one
   createdAt          DateTime             @default(now())
 }

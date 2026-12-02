@@ -1,13 +1,13 @@
 import JSZip from "jszip";
 import { handle } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { EXPORTS, stamp } from "@/lib/export";
 
 export const dynamic = "force-dynamic";
 
 // All four CSVs in one ZIP. Super Admin only.
 export const GET = handle(async () => {
-  await requireUser("SUPER_ADMIN");
+  await requirePermission("export_data");
   const zip = new JSZip();
   const files = await Promise.all(Object.values(EXPORTS).map(async (e) => [e.file, await e.build()] as const));
   for (const [name, csv] of files) zip.file(`${name}.csv`, csv);

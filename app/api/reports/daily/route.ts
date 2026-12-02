@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, isDateStr, round2, HttpError } from "@/lib/http";
 import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { isSuperAdmin } from "@/lib/roles";
 import { expensesBetween } from "@/lib/stats";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
  *  - profit (Super Admin only): earned on that day's bills (discounts and GST taken out) minus item cost prices
  */
 export const GET = handle(async (req: NextRequest) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const user = await requirePermission("view_daily_sales");
   const date = req.nextUrl.searchParams.get("date") || toDateStr();
   if (!isDateStr(date)) throw new HttpError(400, "Invalid date");
   const start = dayStart(date);

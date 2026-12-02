@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { sendResetEmail } from "@/lib/passwordReset";
 import { appBaseUrl } from "@/lib/whatsappNotify";
 
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 // Super Admin: email a password-reset link to one of their users. The user chooses their own new password; the owner never
 // sees it. (A user without an email address can't be emailed: set a temporary password for them in Edit instead.)
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const me = await requireUser("SUPER_ADMIN");
+  const me = await requirePermission("manage_users");
   const id = parseId(params.id);
   if (id === me.id) throw new HttpError(400, "Use My Account to change your own password");
   const target = await prisma.user.findUnique({ where: { id } });

@@ -13,25 +13,29 @@ import CategoriesPanel from "@/components/settings/CategoriesPanel";
 import ExportPanel from "@/components/settings/ExportPanel";
 import WhatsAppPanel from "@/components/settings/WhatsAppPanel";
 import { useUser } from "@/components/SessionContext";
-import { isSuperAdmin } from "@/lib/roles";
+import { hasPermission, settingsAccess } from "@/lib/permissions";
+import type { SessionUser } from "@/lib/session-types";
 
+// Which settings tabs a user sees: Change Settings (everything) / the Manager's limited part / Users and Export Data have their own permission.
+const full = (u: SessionUser) => settingsAccess(u) === "full";
+const limited = (u: SessionUser) => settingsAccess(u) !== "none";
 const TABS = [
-  { key: "shop", label: "🏪 Shop", adminOnly: true },
-  { key: "tax", label: "🧾 Tax / GST", adminOnly: false },
-  { key: "delivery", label: "🚚 Delivery", adminOnly: true },
-  { key: "payments", label: "💳 Payments", adminOnly: true },
-  { key: "categories", label: "🏷️ Categories", adminOnly: false },
-  { key: "whatsapp", label: "💬 WhatsApp", adminOnly: false },
-  { key: "export", label: "📤 Export Data", adminOnly: true },
-  { key: "users", label: "👥 Users", adminOnly: true },
-  { key: "account", label: "🔑 Account", adminOnly: false },
+  { key: "shop", label: "🏪 Shop", allow: full },
+  { key: "tax", label: "🧾 Tax / GST", allow: limited },
+  { key: "delivery", label: "🚚 Delivery", allow: full },
+  { key: "payments", label: "💳 Payments", allow: full },
+  { key: "categories", label: "🏷️ Categories", allow: limited },
+  { key: "whatsapp", label: "💬 WhatsApp", allow: limited },
+  { key: "export", label: "📤 Export Data", allow: (u: SessionUser) => hasPermission(u, "export_data") },
+  { key: "users", label: "👥 Users", allow: (u: SessionUser) => hasPermission(u, "manage_users") },
+  { key: "account", label: "🔑 Account", allow: () => true },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
 export default function SettingsPage() {
   const user = useUser();
   // Super Admin sees every tab. A Manager only gets Tax / GST (the server enforces this too).
-  const tabs = TABS.filter((t) => !t.adminOnly || isSuperAdmin(user.role));
+  const tabs = TABS.filter((t) => t.allow(user));
   // "/settings?tab=whatsapp" (the banner and the sidebar link) opens that tab
   const wanted = useSearchParams().get("tab");
   const [tab, setTab] = useState<TabKey>(tabs.find((t) => t.key === wanted)?.key ?? tabs[0].key);

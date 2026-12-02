@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { handle, ok, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { dueCustomers, reminderDefaults } from "@/lib/reminderDue";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // Customers due for the annual eye checkup (Super Admin / Manager). ?minDays= (default: the shop's setting, 365) and
 // ?notRemindedDays= (default 30). Returns { enabled, minDays, notRemindedDays, total, customers } most overdue first.
 export const GET = handle(async (req: NextRequest) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("edit_customers");
   const d = await reminderDefaults();
   const num = (k: string, fallback: number) => {
     const raw = req.nextUrl.searchParams.get(k);

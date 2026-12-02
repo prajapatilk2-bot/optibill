@@ -1,7 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { nextBillNo } from "@/lib/bills";
 import { createBillItems } from "@/lib/offerItems";
 import { moveBillStock } from "@/lib/billStock";
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
  * at the new bill.
  */
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser();
+  const user = await requirePermission("create_bills");
   const id = parseId(params.id);
   await expireQuotations();
 

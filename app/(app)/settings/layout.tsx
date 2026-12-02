@@ -1,12 +1,9 @@
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/session";
+import { guardSettings } from "@/lib/pageGuard";
 
 export const dynamic = "force-dynamic";
 
-const ALLOWED = ["MASTER_ADMIN", "SUPER_ADMIN", "MANAGER"];
-
+// The page is only for users with this permission (the role's defaults unless a Super Admin customised it). The APIs enforce it too.
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  const user = await getSessionUser();
-  if (!user || !ALLOWED.includes(user.role)) redirect("/dashboard");
+  await guardSettings();
   return <>{children}</>;
 }

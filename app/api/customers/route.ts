@@ -3,12 +3,12 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, okCached, readJson, HttpError } from "@/lib/http";
 import { findByNameAndMobile, parseCustomerBody } from "@/lib/customers";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async (req: NextRequest) => {
-  const user = await requireUser();
+  const user = await requirePermission("view_customers", "create_bills", "edit_bills");
   const search = req.nextUrl.searchParams.get("search")?.trim();
   const limit = Number(req.nextUrl.searchParams.get("limit")) || undefined;
   const where: Prisma.CustomerWhereInput = { deletedAt: null };
@@ -34,7 +34,7 @@ export const GET = handle(async (req: NextRequest) => {
 });
 
 export const POST = handle(async (req: Request) => {
-  await requireUser();
+  await requirePermission("edit_customers", "create_bills");
   const data = parseCustomerBody(await readJson(req));
   const dup = await findByNameAndMobile(prisma, data.name, data.mobile);
   if (dup) throw new HttpError(409, `${dup.name} is already registered on this number. Use a different name for another person on the same number.`);

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { sendReminderNow } from "@/lib/annualReminders";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ const PAUSE_MS = 700;
  * customer's lastReminderSentAt. Returns { sent, failed, errors: ["Name: why"] }.
  */
 export const POST = handle(async (req: Request) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("edit_customers");
   const body = await readJson(req);
   const raw = Array.isArray(body.customerIds) ? body.customerIds : body.customerId !== undefined ? [body.customerId] : [];
   const ids = [...new Set(raw.map((v: unknown) => Number(v)))];

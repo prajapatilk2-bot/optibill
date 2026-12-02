@@ -12,7 +12,7 @@ import { customerDeleteMessage, customerDeleteUrl } from "@/lib/customerDelete";
 import { ConfirmDialog, EmptyState, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
-import { canEditRecords } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { STATUS_STYLES, isOrderStatus, statusLabel } from "@/lib/orderStatus";
 
 type Detail = Customer & {
@@ -28,7 +28,9 @@ export default function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
-  const canEdit = canEditRecords(useUser().role); // Edit / Delete: Super Admin and Manager only
+  const me = useUser();
+  const canEdit = hasPermission(me, "edit_customers"); // Edit and reminders
+  const canDelete = hasPermission(me, "delete_customers");
   const [deleting, setDeleting] = useState(false);
   const [rxCount, setRxCount] = useState(0); // prescriptions that go with the customer (asked when the dialog opens)
   const [reminding, setReminding] = useState(false);
@@ -108,7 +110,7 @@ export default function CustomerDetailPage() {
             {reminding ? "Sending…" : "📩 Send Checkup Reminder Now"}
           </button>
         )}
-        {canEdit && (
+        {canDelete && (
           <button className="btn-secondary border-red-300 text-red-600 hover:bg-red-50" onClick={startDelete}>🗑️ Delete</button>
         )}
         <Link href={`/billing/new?customerId=${customer.id}`} className="btn-primary">+ New Bill</Link>

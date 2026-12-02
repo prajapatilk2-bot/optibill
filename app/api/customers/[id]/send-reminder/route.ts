@@ -1,13 +1,13 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { sendReminderNow } from "@/lib/annualReminders";
 
 export const dynamic = "force-dynamic";
 
 // "Send Checkup Reminder Now": the annual eye-checkup WhatsApp to this customer immediately (Super Admin / Manager).
 export const POST = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const user = await requirePermission("edit_customers");
   const id = parseId(params.id);
   const customer = await prisma.customer.findFirst({ where: { id, deletedAt: null }, select: { id: true, name: true, mobile: true } });
   if (!customer) throw new HttpError(404, "Customer not found");

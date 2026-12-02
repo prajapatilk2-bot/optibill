@@ -3,6 +3,7 @@ import { COOKIE_NAME, verifyToken } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import { isRole, type Role } from "@/lib/roles";
+import { hasAnyPermission, resolvePermissions, settingsAccess, type PermissionKey } from "@/lib/permissions";
 import { getSubscription } from "@/lib/subscription";
 import type { SessionUser } from "@/lib/session-types";
 
@@ -26,6 +27,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     username: u.username,
     role: u.role,
     mustChangePassword: u.mustChangePassword,
+    permissions: resolvePermissions(u.role, u.permissions),
   };
 }
 
@@ -34,6 +36,20 @@ export const PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
 
 export async function requireUser(...roles: Role[]): Promise<SessionUser> {
   return requireUserWith({ allowPasswordChange: false }, roles);
+}
+
+/** For API routes: the user, or 401 / 403 unless they have at least one of the permissions (custom overrides first, then the role's defaults). */
+export async function requirePermission(...keys: PermissionKey[]): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!hasAnyPermission(user, ...keys)) throw new HttpError(403, "You don't have permission to do this");
+  return user;
+}
+
+/** Settings screens: needs the Change Settings permission, or the Manager role (who always reach the limited part: Tax / GST, alerts, WhatsApp). */
+export async function requireSettingsAccess(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (settingsAccess(user) === "none") throw new HttpError(403, "You don't have permission to do this");
+  return user;
 }
 
 /** Like requireUser, but also lets through a user who still has to choose a new password (only the change-password endpoint). */

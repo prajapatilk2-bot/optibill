@@ -67,6 +67,14 @@ npm run dev              # http://localhost:3000
   item (% or ₹), a bill-level discount (type % or ₹ — the other follows), advance received (the first payment; *Full* =
   paid in full) and an optional prescription saved with the bill. Order of maths: item discounts → subtotal → bill
   discount → grand total. *Subtotal* is shown before discounts so the lines add up top-to-bottom.
+  **Permissions:** Settings → Users → Add / Edit User has a *Permissions* section: *Use Role Defaults* or *Customize* (22 grouped
+  switches, pre-ticked from the role). Stored in `User.permissions` (JSON, null = role defaults; Super Admin is always full).
+  Every check goes through `hasPermission(user, "view_bills")` (`lib/permissions.ts`; API routes use `requirePermission(...)`,
+  pages use `guardPage(...)`), custom value first, then the role default; changes apply on the next request. Someone who is not a
+  Super Admin but may manage users can only grant permissions they hold themselves and can't change their own. Still owner-only by
+  role: cost prices / profit, UPI QR codes, WhatsApp session ID. *Change Settings* = full settings; a Manager always keeps the
+  limited part (Tax / GST, alerts, reminders, WhatsApp). *Export Data* = Settings → Export Data (the per-page CSV / PDF buttons follow
+  the page's own permission).
   **Category path on bills:** every place a bill line is shown (bill page, PDF, receipt, tracking page, WhatsApp text) prints the
   path of the deepest level chosen, "Branded Frame › VOGUE › VM1234" (only the levels that were chosen), under the description; it is
   left out when the description already is the path (`lib/categoryPath.ts`).

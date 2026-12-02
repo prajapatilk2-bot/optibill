@@ -1,13 +1,13 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
 import { findByNameAndMobile, parseCustomerBody } from "@/lib/customers";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { hideDeletedLink } from "@/lib/softDelete";
 
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser();
+  await requirePermission("view_customers", "create_bills", "edit_bills");
   const id = parseId(params.id);
   // the reminder settings are read while the customer is being loaded
   const settingsQuery = prisma.shopSettings.findUnique({ where: { id: 1 }, select: { annualReminderEnabled: true, annualReminderDays: true } });
@@ -40,7 +40,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
 
 // Edit / delete: Super Admin and Manager only.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("edit_customers");
   const id = parseId(params.id);
   const data = parseCustomerBody(await readJson(req));
   const existing = await prisma.customer.findFirst({ where: { id, deletedAt: null } });
@@ -56,7 +56,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 // again; restoring puts it back (if nobody else has taken it meanwhile). A customer who has prescriptions is only deleted when the
 // caller confirms with ?deletePrescriptions=true (the app asks first; see GET /api/customers/[id]/delete-preview).
 export const DELETE = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("delete_customers");
   const id = parseId(params.id);
   const existing = await prisma.customer.findFirst({ where: { id, deletedAt: null } });
   if (!existing) throw new HttpError(404, "Customer not found");

@@ -2,7 +2,7 @@
 
 import { categoryDeleteMessage, subCategoryDeleteMessage, type CategoryUsage } from "@/lib/categoryDeleteMessage";
 import { useUser } from "@/components/SessionContext";
-import { canEditRecords } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -13,7 +13,7 @@ import { useToast } from "@/components/Toast";
 type SubEdit = { category: Category; sub: SubCategory | null }; // sub = null -> adding
 
 export default function CategoriesPage() {
-  const canDelete = canEditRecords(useUser().role); // Super Admin and Manager (the server enforces it too)
+  const canDelete = hasPermission(useUser(), "delete_stock"); // the server enforces it too
   const toast = useToast();
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [search, setSearch] = useState("");

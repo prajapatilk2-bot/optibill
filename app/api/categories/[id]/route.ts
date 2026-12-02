@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requireUser, requirePermission } from "@/lib/session";
 import { softDeleteCategory } from "@/lib/categoryDelete";
 
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
@@ -20,7 +20,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 // Soft delete (Super Admin / Manager): the category and its sub-categories disappear from forms and lists; past bills, purchases
 // and stock lines keep their history. (Also reachable as DELETE /api/stock/categories/[id].)
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("delete_stock");
   const id = parseId(params.id);
   if (!(await softDeleteCategory(id))) throw new HttpError(404, "Category not found");
   return ok({ ok: true });

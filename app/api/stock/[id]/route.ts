@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { costFields, priceOrNull, stockInclude, wholeNumber } from "@/lib/stockApi";
 
 // Rename the product label, set its cost / selling price and/or change the low-stock alert level.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("edit_stock");
   const id = parseId(params.id);
   const body = await readJson(req);
   const current = await prisma.stockItem.findUnique({ where: { id } });
@@ -23,7 +23,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 
 // Stop tracking: the stock line goes to the Recycle Bin (its adjustment log stays with it; restorable for 30 days).
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("delete_stock");
   const id = parseId(params.id);
   if (!(await prisma.stockItem.findUnique({ where: { id } }))) throw new HttpError(404, "Stock line not found");
   await prisma.stockItem.update({ where: { id }, data: { deletedAt: new Date() } });

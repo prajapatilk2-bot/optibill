@@ -18,12 +18,13 @@ import useSWR from "swr";
 import { fresh } from "@/lib/swr";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
-import { canEditRecords } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 
 export default function CustomersPage() {
   const toast = useToast();
-  const role = useUser().role;
-  const canEdit = canEditRecords(role); // Edit / Delete: Super Admin and Manager only
+  const me = useUser();
+  const canEdit = hasPermission(me, "edit_customers");
+  const canDelete = hasPermission(me, "delete_customers");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
   const [adding, setAdding] = useState(false);
@@ -108,10 +109,10 @@ export default function CustomersPage() {
                     View
                   </Link>
                 </div>
-                {canEdit && (
+                {(canEdit || canDelete) && (
                   <div className="mt-3 flex gap-2">
-                    <button className="btn-secondary min-h-[40px] flex-1 text-sm" onClick={() => setEditing(c)}>✏️ Edit</button>
-                    <button className="btn-secondary min-h-[40px] flex-1 border-red-300 text-sm text-red-600 hover:bg-red-50" onClick={() => startDelete(c)}>🗑️ Delete</button>
+                    {canEdit && <button className="btn-secondary min-h-[40px] flex-1 text-sm" onClick={() => setEditing(c)}>✏️ Edit</button>}
+                    {canDelete && <button className="btn-secondary min-h-[40px] flex-1 border-red-300 text-sm text-red-600 hover:bg-red-50" onClick={() => startDelete(c)}>🗑️ Delete</button>}
                   </div>
                 )}
               </li>
@@ -144,10 +145,10 @@ export default function CustomersPage() {
                       <Link href={`/billing/new?customerId=${c.id}`} className="ml-4 font-medium text-indigo-600 hover:underline">
                         New Bill
                       </Link>
-                      {canEdit && (
+                      {(canEdit || canDelete) && (
                         <>
-                          <button className="ml-4 font-medium text-indigo-600 hover:underline" onClick={() => setEditing(c)}>Edit</button>
-                          <button className="ml-4 font-medium text-red-600 hover:underline" onClick={() => startDelete(c)}>Delete</button>
+                          {canEdit && <button className="ml-4 font-medium text-indigo-600 hover:underline" onClick={() => setEditing(c)}>Edit</button>}
+                          {canDelete && <button className="ml-4 font-medium text-red-600 hover:underline" onClick={() => startDelete(c)}>Delete</button>}
                         </>
                       )}
                     </td>

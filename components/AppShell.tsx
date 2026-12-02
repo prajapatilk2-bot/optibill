@@ -9,7 +9,8 @@ import NotificationBell from "@/components/NotificationBell";
 import { useWhatsappStatus } from "@/lib/useWhatsappStatus";
 import { useAppState } from "@/lib/useAppState";
 import { SessionProvider } from "@/components/SessionContext";
-import { ROLE_LABELS, canManageStock, canSeeFinance, isMasterAdmin, type Role } from "@/lib/roles";
+import { ROLE_LABELS, isMasterAdmin } from "@/lib/roles";
+import { hasAnyPermission, hasPermission, settingsAccess } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/session-types";
 import type { ShopInfo } from "@/lib/types";
 
@@ -17,40 +18,41 @@ interface NavItem {
   href: string;
   label: string;
   icon: string;
-  allow?: (role: Role) => boolean; // omitted = every logged-in user
+  allow?: (user: SessionUser) => boolean; // omitted = every logged-in user
   /** A group: expands / collapses in the sidebar to show these links */
-  children?: { href: string; label: string; icon: string }[];
+  children?: { href: string; label: string; icon: string; allow?: (user: SessionUser) => boolean }[];
   /** shows the "customers due" count next to the label */
   badge?: "reminders" | "whatsapp";
 }
 
+const canSettings = (u: SessionUser) => settingsAccess(u) !== "none" || hasAnyPermission(u, "manage_users", "export_data");
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "📊" },
-  { href: "/billing", label: "Billing", icon: "🧾" },
-  { href: "/customers", label: "Customers", icon: "👤" },
-  { href: "/prescriptions", label: "Prescriptions", icon: "👁️" },
+  { href: "/billing", label: "Billing", icon: "🧾", allow: (u) => hasAnyPermission(u, "view_bills", "create_bills", "edit_bills") },
+  { href: "/customers", label: "Customers", icon: "👤", allow: (u) => hasAnyPermission(u, "view_customers", "edit_customers") },
+  { href: "/prescriptions", label: "Prescriptions", icon: "👁️", allow: (u) => hasAnyPermission(u, "view_customers", "edit_customers", "create_bills") },
   { href: "/categories", label: "Categories", icon: "🏷️" },
-  { href: "/stock", label: "Stock", icon: "📦", allow: canManageStock },
-  { href: "/suppliers", label: "Suppliers", icon: "🚚", allow: canSeeFinance },
-  { href: "/purchases", label: "Purchases", icon: "🛒", allow: canSeeFinance },
-  { href: "/reminders", label: "Reminders", icon: "📋", allow: canSeeFinance, badge: "reminders" },
-  { href: "/expenses", label: "Expenses", icon: "💸", allow: canSeeFinance },
+  { href: "/stock", label: "Stock", icon: "📦", allow: (u) => hasPermission(u, "view_stock") },
+  { href: "/suppliers", label: "Suppliers", icon: "🚚", allow: (u) => hasPermission(u, "view_purchases") },
+  { href: "/purchases", label: "Purchases", icon: "🛒", allow: (u) => hasPermission(u, "view_purchases") },
+  { href: "/reminders", label: "Reminders", icon: "📋", allow: (u) => hasPermission(u, "edit_customers"), badge: "reminders" },
+  { href: "/expenses", label: "Expenses", icon: "💸", allow: (u) => hasPermission(u, "manage_expenses") },
   {
     href: "/reports",
     label: "Reports",
     icon: "📈",
-    allow: canSeeFinance,
+    allow: (u) => hasAnyPermission(u, "view_daily_sales", "view_outstanding", "view_gst_report", "view_sales_report"),
     children: [
-      { href: "/reports/daily", label: "Daily Sales", icon: "📅" },
-      { href: "/reports/sales", label: "Sales Report", icon: "📊" },
-      { href: "/reports/outstanding", label: "Outstanding Dues", icon: "⏳" },
-      { href: "/reports", label: "GST Report", icon: "🧮" },
+      { href: "/reports/daily", label: "Daily Sales", icon: "📅", allow: (u) => hasPermission(u, "view_daily_sales") },
+      { href: "/reports/sales", label: "Sales Report", icon: "📊", allow: (u) => hasPermission(u, "view_sales_report") },
+      { href: "/reports/outstanding", label: "Outstanding Dues", icon: "⏳", allow: (u) => hasPermission(u, "view_outstanding") },
+      { href: "/reports", label: "GST Report", icon: "🧮", allow: (u) => hasPermission(u, "view_gst_report") },
     ],
   },
-  { href: "/recycle-bin", label: "Recycle Bin", icon: "🗑️", allow: canSeeFinance },
-  { href: "/settings", label: "Settings", icon: "⚙️", allow: canSeeFinance },
-  { href: "/settings?tab=whatsapp", label: "WhatsApp", icon: "💬", allow: canSeeFinance, badge: "whatsapp" },
-  { href: "/admin/clients", label: "Clients", icon: "🏢", allow: isMasterAdmin },
+  { href: "/recycle-bin", label: "Recycle Bin", icon: "🗑️", allow: (u) => hasPermission(u, "manage_recycle_bin") },
+  { href: "/settings", label: "Settings", icon: "⚙️", allow: canSettings },
+  { href: "/settings?tab=whatsapp", label: "WhatsApp", icon: "💬", allow: (u) => settingsAccess(u) !== "none", badge: "whatsapp" },
+  { href: "/admin/clients", label: "Clients", icon: "🏢", allow: (u) => isMasterAdmin(u.role) },
 ];
 
 export default function AppShell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; children: React.ReactNode }) {
@@ -70,7 +72,11 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
   const [drawer, setDrawer] = useState(false);
   const [closedGroups, setClosedGroups] = useState<string[]>([]); // groups the user collapsed (a group opens by itself when you are inside it)
 
-  const nav = NAV.filter((n) => !n.allow || n.allow(user.role));
+  const nav = NAV.filter((n) => !n.allow || n.allow(user)).map((n) => {
+    if (!n.children) return n;
+    const kids = n.children.filter((c) => !c.allow || c.allow(user));
+    return kids.length === 1 ? { ...n, href: kids[0].href, children: undefined } : { ...n, children: kids }; // a group of one is just a link
+  });
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + "/");
   // "/billing/new" belongs to the New Bill tab, not the Billing list link.
   const navActive = (href: string) => (href === "/billing" ? isActive(href) && !pathname.startsWith("/billing/new") : isActive(href));
@@ -78,7 +84,7 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
   // The Reminders badge comes from the shared app state (one request for bell + WhatsApp + reminders). It is re-read when the page
   // changes (a send on the Reminders page lowers it).
   const { data: appState, mutate: refreshAppState } = useAppState();
-  const dueCount = canSeeFinance(user.role) ? appState?.reminders.count ?? 0 : 0;
+  const dueCount = hasPermission(user, "edit_customers") ? appState?.reminders.count ?? 0 : 0;
   const firstPath = useRef(true);
   useEffect(() => {
     if (firstPath.current) return void (firstPath.current = false); // the first load already fetched it
@@ -137,7 +143,7 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
               + New Bill
             </Link>
             {nav.map((n) =>
-              n.children && n.children.length >= 3 ? (
+              n.children && n.children.length >= 2 ? (
                 <div key={n.href}>
                   <button
                     type="button"

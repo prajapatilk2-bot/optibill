@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ const MAX_IDS = 500;
 // Delete several prescriptions in one call. Body: { ids: string[] } (numbers are accepted too).
 // Super Admin and Manager only. The reply says how many were deleted.
 export const POST = handle(async (req: Request) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const user = await requirePermission("delete_customers");
   const { ids } = await readJson(req);
   if (!Array.isArray(ids) || ids.length === 0) throw new HttpError(400, "Choose at least one prescription");
   if (ids.length > MAX_IDS) throw new HttpError(400, `Delete at most ${MAX_IDS} prescriptions at a time`);

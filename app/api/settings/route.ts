@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, round2, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requireSettingsAccess, requireUser } from "@/lib/session";
+import { settingsAccess } from "@/lib/permissions";
 import { isSuperAdmin } from "@/lib/roles";
 import { getShop } from "@/lib/shop";
 import { optionalText } from "@/lib/users";
@@ -56,10 +57,10 @@ function parseSlabs(raw: unknown): GstSlab[] {
 // Partial update: send only the fields you want to change.
 // Super Admin: everything. Manager: only the Tax / GST fields and the low-stock and annual-reminder settings.
 export const PUT = handle(async (req: Request) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const user = await requireSettingsAccess(); // Change Settings (everything) or the Manager role (the limited part)
   const body = await readJson(req);
   if (!isSuperAdmin(user.role) && QR_KEYS.some((k) => k in body)) throw new HttpError(403, "Only the shop owner can change UPI QR codes.");
-  if (!isSuperAdmin(user.role) && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
+  if (settingsAccess(user) !== "full" && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
     throw new HttpError(403, "Managers can only change the Tax / GST, low-stock alert and reminder settings");
   }
   const data: Record<string, unknown> = {};

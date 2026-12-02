@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { isSuperAdmin } from "@/lib/roles";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 //   (a balance asked together with the delivery is settled / rejected with it, see below)
 //   cancel:  the request is withdrawn (not once the order is out for delivery / delivered) and the customer may ask again.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser();
+  const user = await requirePermission("edit_bills", "create_bills");
   const id = parseId(params.id);
   const { action, zone } = await readJson(req);
   if (action !== "confirm" && action !== "cancel") throw new HttpError(400, 'action must be "confirm" or "cancel"');

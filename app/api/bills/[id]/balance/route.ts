@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { isSuperAdmin } from "@/lib/roles";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 //   reject  ("Not Received"):      the claim is marked rejected; the customer can pay again.
 // (A balance paid together with a delivery by UPI is answered with the delivery's own Confirm / Cancel buttons.)
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser();
+  const user = await requirePermission("edit_bills", "create_bills");
   const id = parseId(params.id);
   const { action } = await readJson(req);
   if (action !== "confirm" && action !== "reject") throw new HttpError(400, 'action must be "confirm" or "reject"');

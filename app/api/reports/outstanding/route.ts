@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, isDateStr, round2, HttpError } from "@/lib/http";
 import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { DELETED_CUSTOMER } from "@/lib/billCustomerMask";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ const DAY_MS = 86_400_000;
  * search (customer name / mobile / bill no). Oldest first (most days overdue). daysOverdue = days since the bill was made.
  */
 export const GET = handle(async (req: NextRequest) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("view_outstanding");
   const sp = req.nextUrl.searchParams;
   const start = sp.get("startDate");
   const end = sp.get("endDate");

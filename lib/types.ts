@@ -234,4 +234,6 @@ export interface UserRow {
   role: import("@/lib/roles").Role;
   isActive: boolean;
   createdAt: string;
+  /** per-user permission overrides (null = the role's defaults); see lib/permissions.ts */
+  permissions?: Partial<import("@/lib/permissions").PermissionMap> | null;
 }

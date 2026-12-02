@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
 import { parsePrescriptionBody } from "@/lib/prescriptions";
-import { requireUser } from "@/lib/session";
+import { requireUser, requirePermission } from "@/lib/session";
 import { hideDeletedLink } from "@/lib/softDelete";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 
 // Delete one prescription: Super Admin and Manager only. It goes to the Recycle Bin (restorable for 30 days).
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const user = await requirePermission("delete_customers");
   const id = parseId(params.id);
   const existing = await prisma.prescription.findFirst({ where: { id }, select: { id: true } });
   if (!existing) throw new HttpError(404, "Prescription not found");

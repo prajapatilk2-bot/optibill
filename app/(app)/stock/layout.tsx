@@ -1,11 +1,9 @@
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/session";
-import { canManageStock } from "@/lib/roles";
+import { guardPage } from "@/lib/pageGuard";
 
 export const dynamic = "force-dynamic";
 
+// The page is only for users with this permission (the role's defaults unless a Super Admin customised it). The APIs enforce it too.
 export default async function Layout({ children }: { children: React.ReactNode }) {
-  const user = await getSessionUser();
-  if (!user || !canManageStock(user.role)) redirect("/dashboard");
+  await guardPage("view_stock");
   return <>{children}</>;
 }

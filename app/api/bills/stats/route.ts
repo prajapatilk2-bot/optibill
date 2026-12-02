@@ -2,13 +2,13 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { handle, ok, round2 } from "@/lib/http";
 import { buildBillWhere } from "@/lib/bills";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 // Stat cards for the top of the billing list. Same filters as GET /api/bills, so they follow the filters.
 export const GET = handle(async (req: NextRequest) => {
-  const user = await requireUser();
+  const user = await requirePermission("view_bills");
   const where = { ...buildBillWhere(req, user), type: "BILL" }; // quotations are not orders
   const [pending, outstanding] = await Promise.all([
     prisma.bill.count({ where: { ...where, orderStatus: { not: "DELIVERED" } } }),

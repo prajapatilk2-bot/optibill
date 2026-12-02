@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { addPurchaseStock, parsePurchaseBody, undoPurchaseStock } from "@/lib/purchases";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const include = { items: { orderBy: { createdAt: "asc" as const } }, supplier: true };
 
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("view_purchases");
   const purchase = await prisma.purchase.findUnique({ where: { id: params.id }, include });
   if (!purchase) throw new HttpError(404, "Purchase not found");
   return ok(purchase);
@@ -17,7 +17,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
 // Edit a purchase (Super Admin / Manager): items and totals are replaced. If the old version had added stock, that is taken
 // back first, and the new version adds its own (when RECEIVED).
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const user = await requirePermission("edit_purchases");
   const existing = await prisma.purchase.findUnique({ where: { id: params.id }, include: { items: true } });
   if (!existing) throw new HttpError(404, "Purchase not found");
   const { header, items } = await parsePurchaseBody(await readJson(req));

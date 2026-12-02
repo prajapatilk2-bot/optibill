@@ -14,12 +14,11 @@ import { RowsSkeleton } from "@/components/Skeleton";
 import useSWR from "swr";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
-import { canEditRecords } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 
 export default function PrescriptionsPage() {
   const toast = useToast();
-  const role = useUser().role;
-  const canDelete = canEditRecords(role); // Manager and above
+  const canDelete = hasPermission(useUser(), "delete_customers");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
   const [selected, setSelected] = useState<Set<number>>(new Set());

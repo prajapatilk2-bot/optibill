@@ -10,7 +10,7 @@ import { DashboardSkeleton } from "@/components/Skeleton";
 import useSWR from "swr";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
-import { canManageStock } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import WhatsappBanner from "@/components/WhatsappBanner";
 import { useAppState } from "@/lib/useAppState";
 
@@ -28,7 +28,8 @@ export default function DashboardPage() {
   const user = useUser();
   // Cached (SWR): coming back to the dashboard shows the last numbers at once and refreshes them quietly.
   // The two requests start together, not one after the other.
-  const sees = canManageStock(user.role); // Super Admin / Manager (same people who may open the Reminders page)
+  const sees = hasPermission(user, "edit_customers"); // same people who may open the Reminders page
+  const canStock = hasPermission(user, "view_stock");
   const { data: d, error } = useSWR<Dashboard>("/api/dashboard");
   const { data: app } = useAppState(); // shared with the sidebar: customers due for the annual checkup
   const due = sees ? app?.reminders.count ?? 0 : 0;
@@ -111,9 +112,9 @@ export default function DashboardPage() {
           </ul>
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
             {d.lowStock.length > 5 ? (
-              canManageStock(user.role) ? <Link href="/stock?filter=low" className="text-sm font-medium text-indigo-600 hover:underline">+{d.lowStock.length - 5} more</Link> : <span className="text-sm text-gray-500">+{d.lowStock.length - 5} more</span>
+              canStock ? <Link href="/stock?filter=low" className="text-sm font-medium text-indigo-600 hover:underline">+{d.lowStock.length - 5} more</Link> : <span className="text-sm text-gray-500">+{d.lowStock.length - 5} more</span>
             ) : <span />}
-            {canManageStock(user.role) && <Link href="/stock?filter=low" className="btn-secondary">View All Stock</Link>}
+            {canStock && <Link href="/stock?filter=low" className="btn-secondary">View All Stock</Link>}
           </div>
         </section>
       )}

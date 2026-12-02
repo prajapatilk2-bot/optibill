@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, readJson, round2, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { isOrderStatus } from "@/lib/orderStatus";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
@@ -23,7 +23,7 @@ import { appBaseUrl, notifyStatusChange } from "@/lib/whatsappNotify";
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser();
+  const user = await requirePermission("view_bills");
   const id = parseId(params.id);
   const bill = await prisma.bill.findFirst({ where: { id }, include: billInclude });
   if (!bill) throw new HttpError(404, "Bill not found");
@@ -34,7 +34,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
 
 // Update the order status (all roles may do this).
 export const PATCH = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser();
+  const user = await requirePermission("edit_bills", "create_bills");
   const id = parseId(params.id);
   const { orderStatus } = await readJson(req);
   if (!isOrderStatus(orderStatus)) throw new HttpError(400, "Invalid order status");
@@ -64,7 +64,7 @@ export const PATCH = handle(async (req: Request, { params }: { params: { id: str
 // Edit a bill (Super Admin / Manager): its items, customer, payments, discount and prescription are replaced by what the
 // form sends, and every total is recalculated. Bill number, date and tracking link stay the same.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const user = await requirePermission("edit_bills");
   const id = parseId(params.id);
   const body = await readJson(req);
   const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true, prescriptions: { where: { deletedAt: null }, orderBy: { id: "asc" }, take: 1 } } });
@@ -145,7 +145,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 // delivery requests stay attached (they come back with it); the stock it used is put back now and taken again if it is restored.
 // A prescription that was entered with it stays (its bill link is simply hidden while the bill is deleted).
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("delete_bills");
   const id = parseId(params.id);
   const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true } });
   if (!existing) throw new HttpError(404, "Bill not found");

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requireUser, requirePermission } from "@/lib/session";
 import { softDeleteVariant } from "@/lib/categoryDelete";
 
 // Rename a variant (the name is the only thing that can change). Past bill lines keep showing the new name.
@@ -20,7 +20,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 
 // Soft delete (Super Admin / Manager): gone from forms and lists; past bills and its stock lines keep their history.
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("delete_stock");
   const id = parseId(params.id);
   if (!(await softDeleteVariant(id))) throw new HttpError(404, "Variant not found");
   return ok({ ok: true });

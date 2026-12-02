@@ -15,7 +15,7 @@ import { createBillItems } from "@/lib/offerItems";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { summarizePayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { newTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { customerDeletedSelect, maskDeletedCustomer } from "@/lib/billCustomerMask";
@@ -30,7 +30,7 @@ export const dynamic = "force-dynamic";
 // Returns { bills, total, page, totalPages, counts: { all, bills, quotations } } — the counts ignore `type` (they feed the tabs).
 // Without `type` only real bills are listed, so older callers never see quotations by accident.
 export const GET = handle(async (req: NextRequest) => {
-  const user = await requireUser();
+  const user = await requirePermission("view_bills");
   const sp = req.nextUrl.searchParams;
   const limit = Math.min(500, Math.max(1, Math.floor(Number(sp.get("limit"))) || 20));
   const wantedType = sp.get("type")?.toUpperCase();
@@ -63,7 +63,7 @@ export const GET = handle(async (req: NextRequest) => {
 });
 
 export const POST = handle(async (req: Request) => {
-  const user = await requireUser();
+  const user = await requirePermission("create_bills");
   const body = await readJson(req);
   // A quotation (estimate): same document, but no payments, no stock change, its own numbering and a validity period.
   const isQuotation = body.type === "QUOTATION";

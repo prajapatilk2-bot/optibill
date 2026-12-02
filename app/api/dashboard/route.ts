@@ -5,7 +5,7 @@ import { monthEndStr, monthStartStr, toDateStr } from "@/lib/dates";
 import { expensesBetween, outstandingDues, salesBetween } from "@/lib/stats";
 import { lowStockItems } from "@/lib/stockAlerts";
 import { requireUser } from "@/lib/session";
-import { canSeeFinance } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ export const GET = handle(async () => {
     salesBetween(today, today),
     salesBetween(monthStartStr(), monthEndStr()),
     // Expenses are only visible to Super Admin / Manager
-    canSeeFinance(user.role) ? expensesBetween(monthStartStr(), monthEndStr()) : Promise.resolve(null),
+    hasPermission(user, "manage_expenses") ? expensesBetween(monthStartStr(), monthEndStr()) : Promise.resolve(null),
     prisma.bill.findMany({ where: { type: "BILL" }, orderBy: { date: "desc" }, take: 10, include: { customer: customerDeletedSelect } }),
     outstandingDues(),
     lowStockItems(), // stock lines at or below their alert level: runs with the rest, not after

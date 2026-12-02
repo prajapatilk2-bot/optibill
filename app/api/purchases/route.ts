@@ -3,14 +3,14 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, isDateStr, HttpError } from "@/lib/http";
 import { dayEndExclusive, dayStart } from "@/lib/dates";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { addPurchaseStock, parsePurchaseBody } from "@/lib/purchases";
 
 export const dynamic = "force-dynamic";
 
 // ?supplierId= &from= &to= (YYYY-MM-DD, by invoice date)
 export const GET = handle(async (req: NextRequest) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("view_purchases");
   const sp = req.nextUrl.searchParams;
   const where: Prisma.PurchaseWhereInput = {};
   const supplierId = sp.get("supplierId");
@@ -30,7 +30,7 @@ export const GET = handle(async (req: NextRequest) => {
 
 // Save a purchase. A RECEIVED purchase also brings its goods into Stock: existing products get more, new ones are created (see addPurchaseStock).
 export const POST = handle(async (req: Request) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  const user = await requirePermission("edit_purchases");
   const { header, items } = await parsePurchaseBody(await readJson(req));
   const result = await prisma.$transaction(async (tx) => {
     const purchase = await tx.purchase.create({ data: { ...header, items: { create: items } }, include: { items: true, supplier: true } });

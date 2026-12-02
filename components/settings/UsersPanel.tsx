@@ -7,8 +7,9 @@ import type { UserRow } from "@/lib/types";
 import { ConfirmDialog, EmptyState, Modal, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
+import { PERMISSION_GROUPS, PERMISSION_KEYS, hasCustomPermissions, hasPermission, resolvePermissions, roleDefaults, type PermissionMap } from "@/lib/permissions";
 
-const blank = { name: "", username: "", email: "", password: "", role: "STAFF" as Role, isActive: true };
+const blank = { name: "", username: "", email: "", password: "", role: "STAFF" as Role, isActive: true, customize: false, perms: roleDefaults("STAFF") as PermissionMap };
 
 /** Managers sign in with an email, so "Forgot password" can reach them (Staff don't need one). */
 const usesEmail = (r: Role) => r === "SUPER_ADMIN" || r === "MANAGER";
@@ -57,7 +58,7 @@ export default function UsersPanel() {
     setEditing(u);
     setError("");
     setShowPw(false);
-    setForm(u === "new" ? blank : { name: u.name, username: u.username, email: u.email ?? "", password: "", role: u.role, isActive: u.isActive });
+    setForm(u === "new" ? blank : { name: u.name, username: u.username, email: u.email ?? "", password: "", role: u.role, isActive: u.isActive, customize: hasCustomPermissions(u.permissions), perms: resolvePermissions(u.role, u.permissions) });
   }
 
   async function save(e: React.FormEvent) {
@@ -75,6 +76,8 @@ export default function UsersPanel() {
         role: form.role,
         email: usesEmail(form.role) ? form.email : "",
         isActive: form.isActive,
+        // null = the role's defaults; a customised set that equals the defaults is also just the defaults
+        permissions: form.role !== "SUPER_ADMIN" && form.customize && PERMISSION_KEYS.some((k) => form.perms[k] !== roleDefaults(form.role)[k]) ? form.perms : null,
         ...(form.password ? { password: form.password } : {}), // blank on edit = keep the current password
       };
       if (editing === "new") await api("/api/users", { method: "POST", json: { ...body, username: form.username } });
@@ -155,7 +158,14 @@ export default function UsersPanel() {
         )}
       </div>
     );
-  const RoleBadge = ({ u }: { u: UserRow }) => <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${ROLE_BADGE[u.role]}`}>{ROLE_LABELS[u.role]}</span>;
+  const RoleBadge = ({ u }: { u: UserRow }) => (
+    <>
+      <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${ROLE_BADGE[u.role]}`}>{ROLE_LABELS[u.role]}</span>
+      {u.role !== "SUPER_ADMIN" && hasCustomPermissions(u.permissions) && (
+        <span className="ml-1.5 whitespace-nowrap rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800" title="This user's permissions differ from the role's defaults">Customized ✎</span>
+      )}
+    </>
+  );
   const StatusBadge = ({ u }: { u: UserRow }) => <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${u.isActive ? "bg-green-100 text-green-800" : "bg-gray-200 text-gray-700"}`}>{u.isActive ? "Active" : "Inactive"}</span>;
   const Name = ({ u }: { u: UserRow }) => (
     <>
@@ -243,7 +253,7 @@ export default function UsersPanel() {
             </div>
             <div>
               <label className="label" htmlFor="u-role">Role *</label>
-              <select id="u-role" className="input" value={form.role} disabled={editingSelf} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
+              <select id="u-role" className="input" value={form.role} disabled={editingSelf} onChange={(e) => { const role = e.target.value as Role; setForm({ ...form, role, perms: roleDefaults(role) }); }}>
                 {roleOptions.map((r) => (
                   <option key={r} value={r}>{ROLE_LABELS[r]}</option>
                 ))}
@@ -256,14 +266,49 @@ export default function UsersPanel() {
                 // what each role can do, side by side, with the chosen one highlighted
                 <ul className="mt-2 space-y-1.5 text-xs text-gray-600" aria-label="What each role can do">
                   <li className={`rounded-lg border px-3 py-2 ${form.role === "MANAGER" ? "border-indigo-300 bg-indigo-50 text-indigo-900" : "border-gray-200"}`}>
-                    <b>Manager</b> — can do everything except delete users, change settings (apart from Tax / GST), or use financial exports.
+                    <b>Manager</b> — everything except managing users, changing settings (apart from Tax / GST, alerts and WhatsApp), permanently deleting from the Recycle Bin and bulk data export.
                   </li>
                   <li className={`rounded-lg border px-3 py-2 ${form.role === "STAFF" ? "border-indigo-300 bg-indigo-50 text-indigo-900" : "border-gray-200"}`}>
-                    <b>Staff</b> — can create bills and customers; cannot delete, and cannot open reports or settings.
+                    <b>Staff</b> — can create and view bills and view customers; cannot edit or delete, and cannot open stock, reports or settings.
                   </li>
                 </ul>
               )}
             </div>
+            {form.role !== "SUPER_ADMIN" && (
+              <fieldset className="rounded-lg border border-gray-200 p-3" aria-label="Permissions">
+                <legend className="label px-1">Permissions</legend>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg bg-gray-100 p-1" role="group" aria-label="Permission mode">
+                    <button type="button" aria-pressed={!form.customize} disabled={editingSelf} onClick={() => setForm({ ...form, customize: false, perms: roleDefaults(form.role) })} className={`rounded-md px-3 py-1.5 text-sm font-medium ${!form.customize ? "bg-white text-indigo-700 shadow" : "text-gray-600"}`}>Use Role Defaults</button>
+                    <button type="button" aria-pressed={form.customize} disabled={editingSelf} onClick={() => setForm({ ...form, customize: true })} className={`rounded-md px-3 py-1.5 text-sm font-medium ${form.customize ? "bg-white text-indigo-700 shadow" : "text-gray-600"}`}>Customize</button>
+                  </div>
+                  {!form.customize && <span className="text-xs text-gray-500">The {ROLE_LABELS[form.role]} defaults apply.</span>}
+                </div>
+                {editingSelf && <p className="mt-1 text-xs text-gray-500">You can&apos;t change your own permissions.</p>}
+                {form.customize && (
+                  <div className="mt-3 space-y-3">
+                    <p className="text-xs text-gray-500">Ticked boxes start from the {ROLE_LABELS[form.role]} defaults. Change any of them for this person only.</p>
+                    {PERMISSION_GROUPS.map((g) => (
+                      <div key={g.label} role="group" aria-label={g.label}>
+                        <p className="mb-1 text-xs font-bold uppercase tracking-wide text-gray-500">{g.label}</p>
+                        <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
+                          {g.items.map((it) => {
+                            const cannotGrant = !hasPermission(me, it.key); // someone without Super Admin can't hand out what they don't have
+                            return (
+                              <label key={it.key} className={`flex min-h-[36px] items-center gap-2 text-sm ${cannotGrant || editingSelf ? "opacity-50" : "cursor-pointer"}`} title={cannotGrant ? "You don't have this permission yourself" : undefined}>
+                                <input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={form.perms[it.key]} disabled={cannotGrant || editingSelf} onChange={(e) => setForm({ ...form, perms: { ...form.perms, [it.key]: e.target.checked } })} aria-label={it.label} />
+                                {it.label}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
+            )}
+            {form.role === "SUPER_ADMIN" && <p className="text-xs text-gray-500">Permissions: a Super Admin always has full access (not editable).</p>}
             {usesEmail(form.role) && (
               <div>
                 <label className="label" htmlFor="u-email">Email *</label>

@@ -29,11 +29,12 @@ const isPublic = (p: string) =>
   p.startsWith("/track/") ||
   p.startsWith("/api/track/");
 
-const SUPER_ADMIN_ONLY = ["/api/users", "/api/settings/users", "/api/settings/license", "/api/export"];
+// Only the vendor's own panel and the licence key stay gated by role here. Everything else is a per-user PERMISSION (see lib/permissions.ts):
+// the cookie only knows the role, so every API route and every restricted page checks the user's saved permissions against the
+// database (lib/session.ts requirePermission / the page layouts), which also makes a changed permission apply immediately.
+const SUPER_ADMIN_ONLY = ["/api/settings/license"];
 // The vendor's client panel
 const MASTER_ONLY = ["/admin", "/api/admin"];
-// Super Admin + Manager. (/settings: a Manager sees only the Tax / GST tab; the API enforces the rest)
-const FINANCE_ONLY = ["/expenses", "/reports", "/stock", "/settings", "/api/expenses", "/api/reports", "/api/whatsapp", "/suppliers", "/purchases", "/api/suppliers", "/api/purchases", "/reminders", "/api/reminders", "/recycle-bin", "/api/recycle-bin"];
 
 const matches = (p: string, prefixes: string[]) => prefixes.some((x) => p === x || p.startsWith(x + "/"));
 
@@ -68,8 +69,7 @@ export async function middleware(req: NextRequest) {
 
   const forbidden =
     (matches(pathname, MASTER_ONLY) && role !== "MASTER_ADMIN") ||
-    (matches(pathname, SUPER_ADMIN_ONLY) && role !== "SUPER_ADMIN" && role !== "MASTER_ADMIN") ||
-    (matches(pathname, FINANCE_ONLY) && pathname !== "/api/whatsapp/status" && role !== "SUPER_ADMIN" && role !== "MASTER_ADMIN" && role !== "MANAGER");
+    (matches(pathname, SUPER_ADMIN_ONLY) && role !== "SUPER_ADMIN" && role !== "MASTER_ADMIN");
   if (forbidden) {
     if (isApi) return NextResponse.json({ error: "You don't have permission to do this" }, { status: 403 });
     return NextResponse.redirect(new URL("/dashboard", req.url));

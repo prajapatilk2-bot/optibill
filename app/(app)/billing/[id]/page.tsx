@@ -10,7 +10,8 @@ import { trackingUrl } from "@/lib/trackingUrl";
 import { STATUS_LABELS, STATUS_STYLES, isOrderStatus, orderStatusOptions, type OrderStatus } from "@/lib/orderStatus";
 import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS, tierLabel } from "@/lib/delivery";
 import { upiReference } from "@/lib/balance";
-import { canEditRecords, canSeeFinance, isSuperAdmin } from "@/lib/roles";
+import { isSuperAdmin } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { billProfit } from "@/lib/profit-math";
 import { quotationState } from "@/lib/quotationDates";
 import { QuotationStatusBadge, QuotationTag, WalkinTag } from "@/components/QuotationBadge";
@@ -40,7 +41,8 @@ function BillView() {
   const shop = useShop();
   const user = useUser();
   const router = useRouter();
-  const canEdit = canEditRecords(user.role); // edit / delete a bill: Super Admin and Manager only
+  const canEdit = hasPermission(user, "edit_bills");
+  const canDeleteBill = hasPermission(user, "delete_bills");
   const [deleting, setDeleting] = useState(false);
   const [converting, setConverting] = useState(false); // "Convert to Bill" confirmation
   const [bill, setBill] = useState<Bill | null>(null);
@@ -214,7 +216,7 @@ function BillView() {
             ✏️ Edit {quotation ? "Quotation" : "Bill"}
           </Link>
         )}
-        {canEdit && (
+        {canDeleteBill && (
           <button type="button" className="btn border border-red-600 bg-white text-red-600 hover:bg-red-50" onClick={() => setDeleting(true)}>
             🗑️ Delete {quotation ? "Quotation" : "Bill"}
           </button>

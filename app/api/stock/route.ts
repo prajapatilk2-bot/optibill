@@ -1,27 +1,27 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, okCached, readJson, requiredStr, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { activeStock } from "@/lib/categoryDelete";
-import { canSeeFinance } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { costFields, priceOrNull, stockInclude, wholeNumber } from "@/lib/stockApi";
 
 export const dynamic = "force-dynamic";
 
 // Everyone logged in can read stock (the bill form shows hints); only Super Admin / Manager change it.
 export const GET = handle(async () => {
-  const user = await requireUser();
+  const user = await requirePermission("view_stock", "create_bills", "edit_bills");
   const rows = await prisma.stockItem.findMany({
     where: activeStock, // lines of deleted categories are hidden
     include: stockInclude,
     orderBy: [{ category: { name: "asc" } }, { subCategory: { name: "asc" } }, { variant: { name: "asc" } }, { id: "asc" }],
   });
   // Cost prices are for Super Admin / Manager (staff only need the counts)
-  return okCached(canSeeFinance(user.role) ? rows : rows.map(({ costPrice: _c, ...r }) => r));
+  return okCached(hasPermission(user, "edit_stock") ? rows : rows.map(({ costPrice: _c, ...r }) => r));
 });
 
 // Start tracking a stock line (a product) in a category, one of its sub-categories, or one of that sub-category's variants.
 export const POST = handle(async (req: Request) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("edit_stock");
   const body = await readJson(req);
   const categoryId = Number(body.categoryId);
   if (!Number.isInteger(categoryId)) throw new HttpError(400, "Choose a category");

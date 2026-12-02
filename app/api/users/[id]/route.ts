@@ -1,14 +1,15 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import type { Role } from "@/lib/roles";
-import { needsEmail, parseEmail, parsePassword, parseRole } from "@/lib/users";
+import { assertNotMorePowerful, needsEmail, parseEmail, parsePassword, parsePermissionsInput, parseRole } from "@/lib/users";
+import { Prisma } from "@prisma/client";
 
-// Edit name / role, reset password, or (de)activate. (DELETE removes the account for good.)
+// Edit name / role / permissions, reset password, or (de)activate. (DELETE removes the account for good.)
 // A shop owner (Super Admin) manages Managers and Staff; other Super Admin accounts and the Master Admin are not theirs to change.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const me = await requireUser("SUPER_ADMIN");
+  const me = await requirePermission("manage_users");
   const id = parseId(params.id);
   const body = await readJson(req);
   const target = await prisma.user.findUnique({ where: { id } });
@@ -22,6 +23,14 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 
   const name = body.name !== undefined ? requiredStr(body.name, "Name") : target.name;
   const role = body.role !== undefined ? parseRole(body.role) : (target.role as Role);
+  // Permissions: "permissions" in the body sets them (null = back to the role's defaults); a new role without them also resets to its defaults
+  const changesPerms = "permissions" in body;
+  const permissions = changesPerms ? parsePermissionsInput(body.permissions, role) : role !== target.role ? null : (target.permissions as ReturnType<typeof parsePermissionsInput>);
+  if (me.role !== "SUPER_ADMIN" && me.role !== "MASTER_ADMIN") {
+    if (id === me.id && (changesPerms || role !== target.role)) throw new HttpError(403, "You can't change your own permissions");
+    assertNotMorePowerful(me, target.role as Role, target.permissions, "change this account"); // not someone more powerful than you
+    assertNotMorePowerful(me, role, permissions, "give these permissions");
+  }
   const isActive = typeof body.isActive === "boolean" ? body.isActive : target.isActive;
 
   if (id === me.id && !isActive) throw new HttpError(400, "You can't deactivate your own account");
@@ -48,20 +57,21 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const user = await prisma.user.update({
     where: { id },
     // A new password signs the user out everywhere (older logins stop working)
-    data: { name, role, isActive, email, ...(passwordHash ? { passwordHash, passwordChangedAt: new Date(), ...(id !== me.id ? { mustChangePassword: true } : {}) } : {}) },
-    select: { id: true, name: true, username: true, email: true, role: true, isActive: true },
+    data: { name, role, isActive, email, permissions: permissions ?? Prisma.DbNull, ...(passwordHash ? { passwordHash, passwordChangedAt: new Date(), ...(id !== me.id ? { mustChangePassword: true } : {}) } : {}) },
+    select: { id: true, name: true, username: true, email: true, role: true, isActive: true, permissions: true },
   });
   return ok(user);
 });
 
 // Delete a Manager / Staff account: they lose all access straight away (every request re-checks the account).
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  const me = await requireUser("SUPER_ADMIN");
+  const me = await requirePermission("manage_users");
   const id = parseId(params.id);
   if (id === me.id) throw new HttpError(400, "You can't delete your own account");
   const target = await prisma.user.findUnique({ where: { id } });
   if (!target || (target.role === "MASTER_ADMIN" && me.role !== "MASTER_ADMIN")) throw new HttpError(404, "User not found");
   if (target.role === "MASTER_ADMIN") throw new HttpError(400, "The Master Admin login can't be deleted here");
+  assertNotMorePowerful(me, target.role as Role, target.permissions, "delete this account");
   if (target.role === "SUPER_ADMIN") {
     if (me.role !== "MASTER_ADMIN") throw new HttpError(403, "Super Admin accounts can't be deleted here");
     const others = await prisma.user.count({ where: { role: "SUPER_ADMIN", isActive: true, NOT: { id } } });

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, readJson, HttpError } from "@/lib/http";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { sendWhatsAppDetailed } from "@/lib/whatsappServer";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // "📱 Send WhatsApp" on a bill: sends the (editable) message to the (editable) number. Every role may do this for
 // the bills they can see.
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser();
+  const user = await requirePermission("edit_bills", "create_bills");
   const id = parseId(params.id);
   const body = await readJson(req);
   const bill = await prisma.bill.findFirst({ where: { id }, select: { id: true } });

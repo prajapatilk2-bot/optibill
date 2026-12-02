@@ -2,14 +2,14 @@ import { NextRequest } from "next/server";
 import { handle, ok, isDateStr, round2, HttpError } from "@/lib/http";
 import { dayEndExclusive, dayStart, monthEndStr, monthStartStr } from "@/lib/dates";
 import { prisma } from "@/lib/db";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { expensesBetween, salesBetween } from "@/lib/stats";
 
 export const dynamic = "force-dynamic";
 
 // Aggregates for the Reports page. The bill list itself comes from GET /api/bills?from=&to=
 export const GET = handle(async (req: NextRequest) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("view_gst_report");
   const from = req.nextUrl.searchParams.get("from") || monthStartStr();
   const to = req.nextUrl.searchParams.get("to") || monthEndStr();
   if (!isDateStr(from) || !isDateStr(to)) throw new HttpError(400, "Invalid date range");

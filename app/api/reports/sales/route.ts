@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { handle, ok, isDateStr, round2, HttpError } from "@/lib/http";
 import { dayEndExclusive, dayStart, monthEndStr, monthStartStr } from "@/lib/dates";
-import { requireUser } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { DELETED_CUSTOMER } from "@/lib/billCustomerMask";
 import { CHANNELS, bucketsOf, emptyBuckets, methodsText, type SalesReport } from "@/lib/salesReport";
 
@@ -15,7 +15,7 @@ const LIMIT = 5000;
  * method and whenever it was paid), so the channels add up to "collected". Deleted bills and quotations are not included.
  */
 export const GET = handle(async (req: NextRequest) => {
-  await requireUser("SUPER_ADMIN", "MANAGER");
+  await requirePermission("view_sales_report");
   const sp = req.nextUrl.searchParams;
   const from = sp.get("from") || monthStartStr();
   const to = sp.get("to") || monthEndStr();
