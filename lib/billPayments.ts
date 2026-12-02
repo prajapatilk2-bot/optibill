@@ -16,7 +16,10 @@ export function parsePaymentEntry(raw: unknown, label: string, now: Date, keepPa
   if (note && note.length > 200) throw new HttpError(400, `${label}: note is too long`);
   // When editing a bill, a payment keeps the time it was originally received
   const kept = keepPaidAt && typeof r.paidAt === "string" && !Number.isNaN(Date.parse(r.paidAt)) ? new Date(r.paidAt) : now;
-  return { mode: mode as PaymentEntry["mode"], amount: round2(amount), ...(note ? { note } : {}), paidAt: kept.toISOString() };
+  // Editing a bill sends its existing payments back: a payment that came in through the tracking link keeps that mark and its reference
+  const viaLink = keepPaidAt && r.via === "TRACKING_LINK";
+  const ref = viaLink && typeof r.ref === "string" && r.ref.trim() ? r.ref.trim().slice(0, 80) : null;
+  return { mode: mode as PaymentEntry["mode"], amount: round2(amount), ...(note ? { note } : {}), paidAt: kept.toISOString(), ...(viaLink ? { via: "TRACKING_LINK" as const } : {}), ...(ref ? { ref } : {}) };
 }
 
 /** Payments for a new bill. Accepts `payments: [...]` (may be empty = unpaid) or the old single `paymentMode`. */

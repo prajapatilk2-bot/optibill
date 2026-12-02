@@ -6,6 +6,8 @@ import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
 import { stripCost } from "@/lib/profit";
 import { confirmBalanceTx, rejectBalanceTx } from "@/lib/balanceServer";
+import { waitUntil } from "@vercel/functions";
+import { appBaseUrl, notifyDeliveryScheduled } from "@/lib/whatsappNotify";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +22,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   if (action !== "confirm" && action !== "cancel") throw new HttpError(400, 'action must be "confirm" or "cancel"');
   const bill = await prisma.bill.findFirst({
     where: { id },
-    select: { id: true, deliveryRequested: true, deliveryStatus: true, deliveryPaymentMethod: true, balancePaymentStatus: true, balancePaymentMethod: true, balancePaidWithDelivery: true },
+    select: { id: true, deliveryRequested: true, deliveryStatus: true, deliveryPaymentMethod: true, deliveryCharge: true, balancePaymentStatus: true, balancePaymentMethod: true, balancePaidWithDelivery: true },
   });
   if (!bill) throw new HttpError(404, "Bill not found");
   if (!bill.deliveryRequested) throw new HttpError(409, "This order has no delivery request");
@@ -29,12 +31,14 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 
   if (action === "confirm") {
     if (bill.deliveryStatus !== "REQUESTED") throw new HttpError(409, "This request has already been handled");
-    await prisma.$transaction(async (tx) => {
+    const balanceReceived = await prisma.$transaction(async (tx) => {
       await tx.bill.update({ where: { id }, data: { deliveryStatus: "CONFIRMED" } });
       // "Payment Verified - Confirm Delivery": a combined UPI payment is checked once, so it settles the balance too.
       // (Cash on delivery: the balance is collected when the order arrives, then marked paid.)
-      if (combined && bill.balancePaymentMethod === "UPI") await confirmBalanceTx(tx, id);
+      return combined && bill.balancePaymentMethod === "UPI" ? confirmBalanceTx(tx, id) : 0;
     });
+    // A verified UPI payment + the delivery: tell the customer (background). A cash-on-delivery request gets no message yet.
+    if (bill.deliveryPaymentMethod === "UPI") waitUntil(notifyDeliveryScheduled(id, appBaseUrl(req), Math.round((balanceReceived + (bill.deliveryCharge ?? 0)) * 100) / 100));
   } else {
     if (bill.deliveryStatus === "OUT" || bill.deliveryStatus === "DELIVERED") throw new HttpError(409, "The order is already out for delivery or delivered");
     await prisma.$transaction(async (tx) => {

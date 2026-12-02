@@ -4,7 +4,10 @@ import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { upiShown } from "@/lib/upi";
 import { createNotification, N_BALANCE_PAYMENT } from "@/lib/whatsappAlerts";
-import { balanceToCollect } from "@/lib/balance";
+import { balanceToCollect, upiReference } from "@/lib/balance";
+import { waitUntil } from "@vercel/functions";
+import { appBaseUrl, notifyShopOwner } from "@/lib/whatsappNotify";
+import { shopBalanceAtStoreMessage, shopBalanceClaimMessage } from "@/lib/whatsappTemplates";
 
 export const dynamic = "force-dynamic";
 
@@ -32,11 +35,15 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
   });
   if (claimed.count === 0) throw new HttpError(409, "Your balance payment is already waiting for the shop");
 
-  await createNotification(
-    N_BALANCE_PAYMENT,
-    method === "UPI"
-      ? `Customer claims a UPI payment of ₹${balance} for the balance of Bill #${bill.billNo}${bill.customerName ? ` (${bill.customerName})` : ""}. Verify it in your UPI app, then mark it paid on the bill.`
-      : `Customer will pay the balance ₹${balance} of Bill #${bill.billNo}${bill.customerName ? ` (${bill.customerName})` : ""} at the shop on pickup.`
+  // Tell the shop at once: the bell (short) and WhatsApp to the owner (in the background; if WhatsApp is down the bell is all they get)
+  await createNotification(N_BALANCE_PAYMENT, `New payment request from ${bill.customerName?.trim() || "a customer"} for Bill ${bill.billNo}`);
+  const link = `${appBaseUrl(req)}/billing/${bill.id}`;
+  waitUntil(
+    notifyShopOwner(
+      method === "UPI"
+        ? shopBalanceClaimMessage({ customerName: bill.customerName, billNo: bill.billNo, amount: balance, reference: upiReference(bill.billNo, { balance: true, delivery: false }), link })
+        : shopBalanceAtStoreMessage({ customerName: bill.customerName, billNo: bill.billNo, amount: balance, link })
+    )
   );
   return ok({ requested: true, method, amount: balance, status: "PENDING" }, 201);
 });

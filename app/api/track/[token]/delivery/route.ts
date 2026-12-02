@@ -5,7 +5,10 @@ import { getShop } from "@/lib/shop";
 import { deliveryChargeFor, deliveryOffered, isDeliveryPaymentMethod } from "@/lib/delivery";
 import { upiShown } from "@/lib/upi";
 import { createNotification, N_DELIVERY_REQUESTED } from "@/lib/whatsappAlerts";
-import { balanceToCollect } from "@/lib/balance";
+import { balanceToCollect, upiReference } from "@/lib/balance";
+import { waitUntil } from "@vercel/functions";
+import { appBaseUrl, notifyShopOwner } from "@/lib/whatsappNotify";
+import { shopCombinedMessage, shopDeliveryRequestMessage } from "@/lib/whatsappTemplates";
 
 export const dynamic = "force-dynamic";
 
@@ -59,9 +62,16 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
   });
   if (claimed.count === 0) throw new HttpError(409, "A delivery request already exists for this order");
 
-  await createNotification(
-    N_DELIVERY_REQUESTED,
-    `Home delivery requested for Bill #${bill.billNo}${bill.customerName ? ` (${bill.customerName})` : ""} — ${body.paymentMethod === "UPI" ? `customer claims a UPI payment of ₹${total}${balance > 0 ? ` (₹${balance} balance + ₹${charge} delivery)` : ""}: please verify` : `cash on delivery${balance > 0 ? ` of ₹${total} (₹${balance} balance + ₹${charge} delivery)` : `, charge ₹${charge}`}`}. Open the bill to confirm.`
+  // Tell the shop at once: the bell (short) and WhatsApp to the owner (in the background; if WhatsApp is down the bell is all they get)
+  const customer = bill.customerName?.trim() || "a customer";
+  await createNotification(N_DELIVERY_REQUESTED, `New ${balance > 0 ? "payment + delivery" : "delivery"} request from ${customer} for Bill ${bill.billNo}`);
+  const link = `${appBaseUrl(req)}/billing/${bill.id}`;
+  waitUntil(
+    notifyShopOwner(
+      balance > 0
+        ? shopCombinedMessage({ customerName: bill.customerName, billNo: bill.billNo, balance, delivery: charge, method: body.paymentMethod, reference: upiReference(bill.billNo, { balance: true, delivery: true }), link })
+        : shopDeliveryRequestMessage({ customerName: bill.customerName, billNo: bill.billNo, address, method: body.paymentMethod, charge, link })
+    )
   );
   return ok({ requested: true, deliveryStatus: "REQUESTED", deliveryCharge: charge, balance, total, paymentMethod: body.paymentMethod }, 201);
 });

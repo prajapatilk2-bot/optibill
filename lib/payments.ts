@@ -17,6 +17,10 @@ export interface PaymentEntry {
   amount: number;
   note?: string;
   paidAt?: string; // ISO time the payment was recorded
+  /** TRACKING_LINK = the customer paid online from their tracking page and the shop confirmed it (audit trail) */
+  via?: "TRACKING_LINK";
+  /** the reference the customer's UPI payment carried, e.g. OPTIBILL-<bill>-BALANCE (only with via) */
+  ref?: string;
 }
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -60,6 +64,8 @@ export function readPayments(json: unknown): PaymentEntry[] {
       amount: round2(amount),
       ...(typeof e.note === "string" && e.note ? { note: e.note } : {}),
       ...(typeof e.paidAt === "string" ? { paidAt: e.paidAt } : {}),
+      ...(e.via === "TRACKING_LINK" ? { via: "TRACKING_LINK" as const } : {}),
+      ...(e.via === "TRACKING_LINK" && typeof e.ref === "string" && e.ref ? { ref: e.ref.slice(0, 80) } : {}),
     });
   }
   return out;

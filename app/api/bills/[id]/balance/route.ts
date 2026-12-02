@@ -6,6 +6,8 @@ import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
 import { stripCost } from "@/lib/profit";
 import { confirmBalanceTx, rejectBalanceTx } from "@/lib/balanceServer";
+import { waitUntil } from "@vercel/functions";
+import { appBaseUrl, notifyPaymentConfirmed } from "@/lib/whatsappNotify";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +24,13 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const bill = await prisma.bill.findFirst({ where: { id }, select: { id: true, type: true } });
   if (!bill) throw new HttpError(404, "Bill not found");
   if (bill.type === "QUOTATION") throw new HttpError(400, "A quotation takes no payment");
-  await prisma.$transaction((tx) => (action === "confirm" ? confirmBalanceTx(tx, id) : rejectBalanceTx(tx, id)));
+  const received = await prisma.$transaction(async (tx) => {
+    if (action === "confirm") return confirmBalanceTx(tx, id);
+    await rejectBalanceTx(tx, id);
+    return 0;
+  });
+  // the customer is told on WhatsApp (in the background): "Payment confirmed ... updated bill"
+  if (action === "confirm") waitUntil(notifyPaymentConfirmed(id, appBaseUrl(req), received));
   const updated = await prisma.bill.findFirstOrThrow({ where: { id }, include: billInclude });
   return ok(stripCost(maskDeletedCustomer(updated), isSuperAdmin(user.role)));
 });

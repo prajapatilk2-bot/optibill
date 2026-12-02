@@ -36,3 +36,90 @@ export function statusChangeMessage(p: Parts & { status: string }): string {
     `📦 Track: ${p.trackUrl}`,
   ].join("\n");
 }
+
+// ---- Messages to the SHOP OWNER when a customer pays / asks for delivery from the tracking page, and to the CUSTOMER when the shop confirms.
+// Emoji are written as code points: the production minifier can fold a message like this into one template literal and turn a literal
+// emoji into the text "\\uD83D\\uDE0A" (seen in the compiled bundle), so they must not be plain characters here.
+const E = {
+  bag: String.fromCodePoint(0x1f4b0), scooter: String.fromCodePoint(0x1f6f5), warn: "\u26a0\ufe0f", wave: String.fromCodePoint(0x1f44b), smile: String.fromCodePoint(0x1f60a),
+  check: "\u2705", doc: String.fromCodePoint(0x1f4c4), box: String.fromCodePoint(0x1f4e6), memo: String.fromCodePoint(0x1f4dd),
+};
+const who = (name?: string | null) => name?.trim() || "Customer";
+const inr = (n: number) => rupees(n);
+
+/** Owner: a UPI payment claim for the balance of a bill. */
+export function shopBalanceClaimMessage(p: { customerName?: string | null; billNo: string; amount: number; reference: string; link: string }): string {
+  return [
+    `${E.bag} Payment Claim Received!`,
+    `Customer: ${who(p.customerName)}`,
+    `Bill: ${p.billNo}`,
+    `Amount: ${inr(p.amount)}`,
+    "Method: UPI",
+    `Reference: ${p.reference}`,
+    `${E.warn} Please verify in your UPI app and confirm in OptiBill.`,
+    `Open bill: ${p.link}`,
+  ].join("\n");
+}
+
+/** Owner: the customer will pay the balance at the shop / on pickup (nothing to verify). */
+export function shopBalanceAtStoreMessage(p: { customerName?: string | null; billNo: string; amount: number; link: string }): string {
+  return [
+    `${E.memo} Balance Payment Noted!`,
+    `Customer: ${who(p.customerName)}`,
+    `Bill: ${p.billNo}`,
+    `Amount: ${inr(p.amount)}`,
+    "Method: Pay at store (on pickup)",
+    `Open bill: ${p.link}`,
+  ].join("\n");
+}
+
+/** Owner: a home-delivery request without a balance. */
+export function shopDeliveryRequestMessage(p: { customerName?: string | null; billNo: string; address: string; method: "COD" | "UPI"; charge: number; link: string }): string {
+  return [
+    `${E.scooter} New Delivery Request!`,
+    `Customer: ${who(p.customerName)}`,
+    `Bill: ${p.billNo}`,
+    `Address: ${p.address}`,
+    `Payment: ${p.method === "UPI" ? `UPI ${inr(p.charge)} - pending verification` : `COD ${inr(p.charge)}`}`,
+    `Open bill: ${p.link}`,
+  ].join("\n");
+}
+
+/** Owner: the balance and a home delivery asked together (one combined payment). */
+export function shopCombinedMessage(p: { customerName?: string | null; billNo: string; balance: number; delivery: number; method: "COD" | "UPI"; reference: string; link: string }): string {
+  return [
+    `${E.bag}${E.scooter} Payment + Delivery Request!`,
+    `Customer: ${who(p.customerName)}`,
+    `Bill: ${p.billNo}`,
+    `Balance: ${inr(p.balance)} | Delivery: ${inr(p.delivery)} | Total: ${inr(p.balance + p.delivery)}`,
+    `Method: ${p.method === "UPI" ? "UPI (pending)" : "COD"}`,
+    ...(p.method === "UPI" ? [`Reference: ${p.reference}`] : []),
+    `Open bill: ${p.link}`,
+  ].join("\n");
+}
+
+/** Customer: the shop confirmed the balance payment. */
+export function paymentConfirmedMessage(p: { customerName?: string | null; billNumber: string; shopName: string; amount: number; total: number; paid: number; due: number; trackUrl: string }): string {
+  const name = p.customerName?.trim();
+  return [
+    `${name ? `Hello ${name}!` : "Hello!"} ${E.wave}`,
+    `Payment confirmed for Bill ${p.billNumber} from ${p.shopName}.`,
+    `${E.check} Amount received: ${inr(p.amount)}`,
+    `${E.bag} Total: ${inr(p.total)} | Paid: ${inr(p.paid)} | Due: ${inr(p.due)}`,
+    `${E.doc} View updated bill: ${p.trackUrl}`,
+    `Thank you! ${E.smile}`,
+  ].join("\n");
+}
+
+/** Customer: the shop confirmed the (UPI) payment and the home delivery. */
+export function deliveryScheduledMessage(p: { customerName?: string | null; billNumber: string; amount: number; address: string; trackUrl: string }): string {
+  const name = p.customerName?.trim();
+  return [
+    `${name ? `Hello ${name}!` : "Hello!"} ${E.wave}`,
+    `Payment confirmed and delivery scheduled for Bill ${p.billNumber}.`,
+    `${E.check} Amount received: ${inr(p.amount)}`,
+    `${E.scooter} Your order will be delivered to: ${p.address}`,
+    `${E.doc} Track your delivery: ${p.trackUrl}`,
+    `Thank you! ${E.smile}`,
+  ].join("\n");
+}
