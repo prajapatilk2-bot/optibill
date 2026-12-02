@@ -8,7 +8,7 @@ import { eyeSummary, formatDate, formatDateTime, formatMoney, formatTime, todayS
 import { openBillPdf } from "@/lib/pdf";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { STATUS_LABELS, STATUS_STYLES, isOrderStatus, orderStatusOptions, type OrderStatus } from "@/lib/orderStatus";
-import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/delivery";
+import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS, deliveryPaymentRef } from "@/lib/delivery";
 import { canEditRecords, canSeeFinance, isSuperAdmin } from "@/lib/roles";
 import { billProfit } from "@/lib/profit-math";
 import { quotationState } from "@/lib/quotationDates";
@@ -308,14 +308,22 @@ function BillView() {
             {bill.deliveryRequestedAt && <> · requested {formatDateTime(bill.deliveryRequestedAt)}</>}
           </p>
           {bill.deliveryPaymentMethod === "UPI" && bill.deliveryStatus === "REQUESTED" && (
-            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">The customer says they paid {formatMoney(bill.deliveryCharge ?? 0)} by UPI. Check your UPI app (or the WhatsApp screenshot) before confirming.</p>
+            <div className="mt-2 rounded-lg border border-yellow-300 bg-yellow-50 px-3 py-2 text-sm text-yellow-900" role="alert">
+              <p className="font-semibold">⚠️ Customer claims UPI payment.</p>
+              <p>Verify in your UPI app before confirming.</p>
+              <p>Expected reference: <b className="select-all">{deliveryPaymentRef(bill.billNo)}</b> ({formatMoney(bill.deliveryCharge ?? 0)})</p>
+            </div>
           )}
           {(bill.deliveryStatus === "REQUESTED" || bill.deliveryStatus === "CONFIRMED") && (
             <div className="mt-3 flex flex-wrap gap-2">
               {bill.deliveryStatus === "REQUESTED" && (
-                <button className="btn-primary" disabled={busy} onClick={() => answerDelivery("confirm")}>Confirm delivery</button>
+                <button className="btn-primary" disabled={busy} onClick={() => answerDelivery("confirm")}>
+                  {bill.deliveryPaymentMethod === "UPI" ? "✅ Payment Verified - Confirm Delivery" : "Confirm delivery"}
+                </button>
               )}
-              <button className="btn-secondary" disabled={busy} onClick={() => answerDelivery("cancel")}>Cancel request</button>
+              <button className="btn-secondary" disabled={busy} onClick={() => answerDelivery("cancel")}>
+                {bill.deliveryPaymentMethod === "UPI" && bill.deliveryStatus === "REQUESTED" ? "❌ Not Received - Cancel" : "Cancel request"}
+              </button>
             </div>
           )}
           {bill.deliveryStatus === "CONFIRMED" && <p className="mt-2 text-xs text-gray-500">When the order leaves the shop, set the order status to “Out for Delivery” below: the customer is told on WhatsApp.</p>}

@@ -51,3 +51,6 @@ export const DELIVERY_STATUS_LABELS: Record<DeliveryStatus, string> = {
   DELIVERED: "Delivered",
 };
 export const PAYMENT_METHOD_LABELS: Record<DeliveryPaymentMethod, string> = { COD: "Cash on delivery", UPI: "Paid by UPI" };
+
+/** The payment reference put in the UPI note (tn=) for the delivery charge; the shop looks for it in their UPI app to match a payment to a bill. */
+export const deliveryPaymentRef = (billNo: string) => `OPTIBILL-${billNo}-DELIVERY`;

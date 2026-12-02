@@ -264,7 +264,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
         <section className="card p-4 text-sm" aria-label="Home delivery">
           <h2 className="mb-2 font-semibold text-gray-800">🛵 Home delivery</h2>
           <p className={`mb-2 rounded-lg px-3 py-2 font-semibold ${dStatus === "DELIVERED" ? "bg-green-50 text-green-800" : dStatus === "OUT" ? "bg-purple-50 text-purple-800" : dStatus === "CONFIRMED" ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-900"}`}>
-            {dStatus === "REQUESTED" && "Your delivery request has been sent! The shop will confirm it shortly."}
+            {dStatus === "REQUESTED" && (bill.deliveryPaymentMethod === "UPI" ? "⚠️ Your request is pending shop confirmation. The shop will verify your payment and confirm delivery." : "Your delivery request has been sent! The shop will confirm it shortly.")}
             {dStatus === "CONFIRMED" && "Delivery confirmed ✓ We will bring it to your door."}
             {dStatus === "OUT" && "Out for delivery — our delivery person is on the way!"}
             {dStatus === "DELIVERED" && "Delivered. Thank you!"}
@@ -273,7 +273,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
           {bill.deliveryCharge != null && dStatus !== "DELIVERED" && (
             <p className="mt-2 text-gray-700">
               {bill.deliveryPaymentMethod === "UPI" ? (
-                <>Delivery charge <b>{formatMoney(bill.deliveryCharge)}</b> — paid by UPI. The shop will check the payment.</>
+                <>Delivery charge <b>{formatMoney(bill.deliveryCharge)}</b> — paid by UPI. The shop will verify your payment automatically in their UPI app.</>
               ) : (
                 <>Pay <b>{formatMoney(bill.deliveryCharge)}</b> in cash when delivered.</>
               )}

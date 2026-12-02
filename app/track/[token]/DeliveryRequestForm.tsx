@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMoney } from "@/lib/format";
 import { upiLink } from "@/lib/upi";
-import { deliveryChargeFor } from "@/lib/delivery";
+import { deliveryChargeFor, deliveryPaymentRef } from "@/lib/delivery";
 
 export interface DeliveryFormProps {
   token: string;
   billNo: string;
   shopName: string;
-  /** the shop's WhatsApp / phone, for "share the screenshot with the shop" */
+  /** the shop's WhatsApp number (digits), for questions: a screenshot is never treated as proof of payment */
   shopWhatsapp: string | null;
   chargeType: "fixed" | "per_km";
   fixedCharge: number | null;
@@ -35,7 +35,7 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
   const charge = deliveryChargeFor({ deliveryEnabled: true, deliveryChargeType: p.chargeType, deliveryFixedCharge: p.fixedCharge, deliveryPerKm: p.perKm, deliveryMinOrder: null }, p.chargeType === "per_km" ? distance : null);
 
   // UPI: the deep link opens PhonePe / GPay / Paytm on a phone; the QR is for people on a computer (scan with a phone)
-  const link = p.upi?.id && charge != null ? upiLink({ upiId: p.upi.id, upiName: p.shopName, amount: charge, note: `Delivery for Bill ${p.billNo}` }) : null;
+  const link = p.upi?.id && charge != null ? upiLink({ upiId: p.upi.id, upiName: p.shopName, amount: charge, note: deliveryPaymentRef(p.billNo) }) : null;
   useEffect(() => {
     let cancelled = false;
     if (!link) return setQr(null);
@@ -128,6 +128,12 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
               <p className="text-sm text-gray-600">Enter the distance above to see the amount to pay.</p>
             ) : (
               <>
+                {/* Who the money goes to, BEFORE the QR / button: the customer checks it is the shop they ordered from */}
+                <div className="mb-3 rounded-lg border-2 border-green-600 bg-green-50 px-3 py-2 text-left">
+                  <p className="text-base font-extrabold text-green-900">✅ Paying to: {p.shopName}</p>
+                  {p.upi.id && <p className="text-base font-extrabold text-green-900">UPI ID: <span className="break-all">{p.upi.id}</span></p>}
+                  <p className="mt-0.5 text-xs text-green-800">Check that this is the shop you ordered from before you pay.</p>
+                </div>
                 {/* the QR asks for exactly the delivery charge; without a UPI ID the shop's own QR image is shown instead */}
                 {(link ? qr : p.upi.qrImage) && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -139,10 +145,10 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
                   </a>
                 )}
                 <p className="text-sm font-medium text-gray-800">Scan QR or click to pay {formatMoney(charge)} via UPI</p>
-                <p className="mt-1 text-xs text-gray-600">After paying, share screenshot with the shop on WhatsApp</p>
+                <p className="mt-1 text-xs text-gray-600">The shop will verify your payment automatically in their UPI app.</p>
                 {wa && (
                   <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-semibold text-green-700 underline">
-                    💬 WhatsApp the shop{p.shopWhatsapp ? ` (+${p.shopWhatsapp})` : ""}
+                    💬 Questions? WhatsApp the shop{p.shopWhatsapp ? ` (+${p.shopWhatsapp})` : ""}
                   </a>
                 )}
               </>
