@@ -53,6 +53,7 @@ const NAV: NavItem[] = [
   { href: "/settings", label: "Settings", icon: "⚙️", allow: canSettings },
   { href: "/settings?tab=whatsapp", label: "WhatsApp", icon: "💬", allow: (u) => settingsAccess(u) !== "none", badge: "whatsapp" },
   { href: "/admin/clients", label: "Clients", icon: "🏢", allow: (u) => isMasterAdmin(u.role) },
+  { href: "/admin/customers", label: "All Customers", icon: "📇", allow: (u) => isMasterAdmin(u.role) },
 ];
 
 export default function AppShell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; children: React.ReactNode }) {
@@ -72,7 +73,9 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
   const [drawer, setDrawer] = useState(false);
   const [closedGroups, setClosedGroups] = useState<string[]>([]); // groups the user collapsed (a group opens by itself when you are inside it)
 
-  const nav = NAV.filter((n) => !n.allow || n.allow(user)).map((n) => {
+  // The master deployment has no shop of its own: its menu is the dashboard, the client panel and settings (no billing, customers, stock...)
+  const master = isMasterAdmin(user.role);
+  const nav = NAV.filter((n) => !master || ["/dashboard", "/admin/clients", "/admin/customers", "/settings"].includes(n.href)).filter((n) => !n.allow || n.allow(user)).map((n) => {
     if (!n.children) return n;
     const kids = n.children.filter((c) => !c.allow || c.allow(user));
     return kids.length === 1 ? { ...n, href: kids[0].href, children: undefined } : { ...n, children: kids }; // a group of one is just a link
@@ -139,9 +142,11 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
             <ShopMark shop={shop} />
           </div>
           <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-            <Link prefetch href="/billing/new" className="btn-primary mb-3 w-full">
-              + New Bill
-            </Link>
+            {!master && (
+              <Link prefetch href="/billing/new" className="btn-primary mb-3 w-full">
+                + New Bill
+              </Link>
+            )}
             {nav.map((n) =>
               n.children && n.children.length >= 2 ? (
                 <div key={n.href}>
@@ -212,8 +217,17 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
         {/* Mobile bottom tab bar */}
         <nav className="no-print fixed inset-x-0 bottom-0 z-40 flex border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
           <Tab href="/dashboard" icon="📊" label="Dashboard" active={isActive("/dashboard")} />
-          <Tab href="/billing/new" icon="➕" label="New Bill" active={pathname === "/billing/new"} />
-          <Tab href="/customers" icon="👤" label="Customers" active={isActive("/customers")} />
+          {master ? (
+            <>
+              <Tab href="/admin/clients" icon="🏢" label="Clients" active={isActive("/admin/clients")} />
+              <Tab href="/admin/customers" icon="📇" label="Customers" active={isActive("/admin/customers")} />
+            </>
+          ) : (
+            <>
+              <Tab href="/billing/new" icon="➕" label="New Bill" active={pathname === "/billing/new"} />
+              <Tab href="/customers" icon="👤" label="Customers" active={isActive("/customers")} />
+            </>
+          )}
           <button
             onClick={() => setDrawer(true)}
             className="flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium text-gray-500"

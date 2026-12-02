@@ -67,6 +67,14 @@ npm run dev              # http://localhost:3000
   item (% or ₹), a bill-level discount (type % or ₹ — the other follows), advance received (the first payment; *Full* =
   paid in full) and an optional prescription saved with the bill. Order of maths: item discounts → subtotal → bill
   discount → grand total. *Subtotal* is shown before discounts so the lines add up top-to-bottom.
+  **Master panel (vendor deployment):** the master has no shop, so its Dashboard shows only the number of live client deployments,
+  the deployment statuses and failed deployments (`/api/admin/overview`; `/api/dashboard` refuses the master). *All Customers*
+  (`/admin/customers`, below Clients) reads every LIVE client's `GET <deploymentUrl>/api/master/customers` in parallel (header
+  `X-Master-Key` = that client's licence key; 403 otherwise; one request a minute per caller IP, kept in memory so best effort on
+  serverless) and merges the rows with `clientName`; a row opens that customer's last 3 bills from
+  `/api/master/customers/{id}/bills`. Only id, name, phone, email (always null: customers have no email), city (taken from the
+  address), gender, dob, totals, bill count, last bill date and joined date leave a shop; no prescriptions, bill items or notes.
+  Client addresses must be https (set `MASTER_ALLOW_HTTP_CLIENTS=1` only for local testing).
   **Permissions:** Settings → Users → Add / Edit User has a *Permissions* section: *Use Role Defaults* or *Customize* (22 grouped
   switches, pre-ticked from the role). Stored in `User.permissions` (JSON, null = role defaults; Super Admin is always full).
   Every check goes through `hasPermission(user, "view_bills")` (`lib/permissions.ts`; API routes use `requirePermission(...)`,

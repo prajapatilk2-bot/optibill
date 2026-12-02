@@ -12,6 +12,7 @@ import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
 import { hasPermission } from "@/lib/permissions";
 import WhatsappBanner from "@/components/WhatsappBanner";
+import MasterDashboard from "@/components/MasterDashboard";
 import { useAppState } from "@/lib/useAppState";
 
 interface Dashboard {
@@ -24,6 +25,11 @@ interface Dashboard {
 }
 
 export default function DashboardPage() {
+  // The master deployment has no shop of its own: it shows the client deployments, never any sales figures
+  return useUser().role === "MASTER_ADMIN" ? <MasterDashboard /> : <ShopDashboard />;
+}
+
+function ShopDashboard() {
   const toast = useToast();
   const user = useUser();
   // Cached (SWR): coming back to the dashboard shows the last numbers at once and refreshes them quietly.

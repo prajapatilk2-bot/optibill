@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { customerDeletedSelect, maskDeletedCustomer } from "@/lib/billCustomerMask";
-import { handle, ok } from "@/lib/http";
+import { handle, ok, HttpError } from "@/lib/http";
 import { monthEndStr, monthStartStr, toDateStr } from "@/lib/dates";
 import { expensesBetween, outstandingDues, salesBetween } from "@/lib/stats";
 import { lowStockItems } from "@/lib/stockAlerts";
@@ -11,6 +11,8 @@ export const dynamic = "force-dynamic";
 
 export const GET = handle(async () => {
   const user = await requireUser();
+  // The master deployment has no shop: its dashboard is the client / deployment overview (/api/admin/overview), never sales figures
+  if (user.role === "MASTER_ADMIN") throw new HttpError(403, "The master admin has no shop dashboard");
   const today = toDateStr();
   const [todaySales, monthSales, monthExpenses, recentBills, outstanding, lowStock] = await Promise.all([
     salesBetween(today, today),

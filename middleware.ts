@@ -27,7 +27,8 @@ const isPublic = (p: string) =>
   p === "/api/auth/reset-password" ||
   p.startsWith("/reset-password/") ||
   p.startsWith("/track/") ||
-  p.startsWith("/api/track/");
+  p.startsWith("/api/track/") ||
+  p.startsWith("/api/master/"); // the vendor's master panel (X-Master-Key = this deployment's licence key, checked in the route)
 
 // Only the vendor's own panel and the licence key stay gated by role here. Everything else is a per-user PERMISSION (see lib/permissions.ts):
 // the cookie only knows the role, so every API route and every restricted page checks the user's saved permissions against the
