@@ -132,6 +132,8 @@ model StockItem {
   createdAt     DateTime          @default(now())
   adjustments   StockAdjustment[]
 
+  deletedAt DateTime? // Recycle Bin: set when deleted (hidden everywhere, restorable, purged after 30 days)
+
   @@index([categoryId])
   @@index([subCategoryId])
 }
@@ -207,6 +209,8 @@ model Bill {
   statusUpdatedAt  DateTime          @default(now())
   deliveryRequests DeliveryRequest[]
   prescriptions    Prescription[] // prescriptions entered together with this bill
+
+  deletedAt DateTime? // Recycle Bin: set when deleted (items, payments and the rest stay attached; restorable, purged after 30 days)
 
   @@index([date])
   @@index([type, date])
@@ -289,6 +293,8 @@ model Prescription {
   linkedBill   Bill?     @relation(fields: [linkedBillId], references: [id], onDelete: SetNull)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+
+  deletedAt DateTime? // Recycle Bin
 
   @@index([customerId])
   @@index([linkedBillId])
@@ -374,6 +380,7 @@ model Supplier {
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   purchases   Purchase[]
+  deletedAt   DateTime? // Recycle Bin
 }
 
 model Purchase {
@@ -390,6 +397,8 @@ model Purchase {
   status      String         @default("RECEIVED") // RECEIVED | PARTIAL | PENDING (stock is added only for RECEIVED)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
+
+  deletedAt DateTime? // Recycle Bin
 
   @@index([supplierId])
   @@index([invoiceDate])
@@ -421,7 +430,7 @@ model PurchaseItem {
 model Notification {
   id        String   @id @default(cuid())
   shopId    String   @default("1")
-  type      String   // WHATSAPP_DISCONNECTED | WHATSAPP_RECONNECTED | BILL_WHATSAPP_FAILED
+  type      String // WHATSAPP_DISCONNECTED | WHATSAPP_RECONNECTED | BILL_WHATSAPP_FAILED
   message   String
   read      Boolean  @default(false)
   createdAt DateTime @default(now())

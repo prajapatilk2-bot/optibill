@@ -20,11 +20,11 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   return ok(await prisma.stockItem.update({ where: { id }, data, include: stockInclude }));
 });
 
-// Stop tracking (removes the stock line and its adjustment log).
+// Stop tracking: the stock line goes to the Recycle Bin (its adjustment log stays with it; restorable for 30 days).
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
   if (!(await prisma.stockItem.findUnique({ where: { id } }))) throw new HttpError(404, "Stock line not found");
-  await prisma.stockItem.delete({ where: { id } });
+  await prisma.stockItem.update({ where: { id }, data: { deletedAt: new Date() } });
   return ok({ ok: true });
 });

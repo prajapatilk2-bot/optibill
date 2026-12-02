@@ -16,6 +16,6 @@ export const POST = handle(async (req: Request) => {
   const parsed = ids.map((v: unknown) => (typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v.trim())) ? Number(v) : NaN));
   if (parsed.some((n) => !Number.isSafeInteger(n) || n <= 0)) throw new HttpError(400, "Invalid prescription id");
   const unique = Array.from(new Set(parsed));
-  const { count } = await prisma.prescription.deleteMany({ where: { id: { in: unique } } });
+  const { count } = await prisma.prescription.updateMany({ where: { id: { in: unique }, deletedAt: null }, data: { deletedAt: new Date() } }); // to the Recycle Bin
   return ok({ deleted: count, requested: unique.length });
 });

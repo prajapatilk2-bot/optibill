@@ -4,6 +4,7 @@ import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
 import { HttpError, isDateStr } from "@/lib/http";
 import { isPaymentStatus } from "@/lib/payments";
 import { customerDeletedSelect } from "@/lib/billCustomerMask";
+import { includeDeleted } from "@/lib/softDelete";
 import type { SessionUser } from "@/lib/session";
 
 /** Next number for today: bills YYYYMMDD-0001, 0002, ... ; quotations QT-YYYYMMDD-0001 ... (a counter per kind and day). */
@@ -13,7 +14,7 @@ export async function nextBillNo(tx: Prisma.TransactionClient, now = new Date(),
   await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(481516)) AS l`;
   const prefix = `${kind === "QUOTATION" ? "QT-" : ""}${toDateStr(now).replace(/-/g, "")}-`;
   const last = await tx.bill.findFirst({
-    where: { billNo: { startsWith: prefix } },
+    where: includeDeleted({ billNo: { startsWith: prefix } }), // a bill in the Recycle Bin keeps its number: never hand it out again
     orderBy: { billNo: "desc" },
     select: { billNo: true },
   });
@@ -41,6 +42,7 @@ export const billInclude = {
   deliveryRequests: { orderBy: { requestedAt: "desc" as const } },
   // Prescription(s) entered together with this bill
   prescriptions: {
+    where: { deletedAt: null },
     select: {
       id: true, date: true, odSph: true, odCyl: true, odAxis: true, osSph: true, osCyl: true, osAxis: true, add: true, pd: true, remarks: true,
       odAdd: true, osAdd: true, odVision: true, osVision: true, pdFar: true, pdNear: true, lensType: true, lensCoating: true, frameSize: true, doctorName: true,

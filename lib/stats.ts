@@ -25,7 +25,7 @@ export async function salesBetween(from: string, to: string) {
              SUM((p->>'amount')::double precision) AS total,
              COUNT(DISTINCT b."id") AS count
       FROM "Bill" b, jsonb_array_elements(b."payments") AS p
-      WHERE b."type" = 'BILL' AND b."date" >= ${start} AND b."date" < ${end}
+      WHERE b."type" = 'BILL' AND b."deletedAt" IS NULL AND b."date" >= ${start} AND b."date" < ${end}
       GROUP BY 1`),
   ]);
 

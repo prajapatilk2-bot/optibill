@@ -55,7 +55,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
   const body = await readJson(req);
-  const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true, prescriptions: { orderBy: { id: "asc" }, take: 1 } } });
+  const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true, prescriptions: { where: { deletedAt: null }, orderBy: { id: "asc" }, take: 1 } } });
   if (!existing) throw new HttpError(404, "Bill not found");
   const isQuotation = existing.type === "QUOTATION";
   if (isQuotation && existing.quotationStatus === "CONVERTED") throw new HttpError(400, "This quotation was converted to a bill. Edit the bill instead.");
@@ -128,16 +128,17 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   return ok(stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)));
 });
 
-// Delete a bill for good (Super Admin / Manager). Its items go with it, the stock it used is put back, and a
-// prescription that was entered with it stays (just no longer linked to a bill).
+// Delete a bill (Super Admin / Manager): it goes to the Recycle Bin and can be restored for 30 days. Its items, payments and
+// delivery requests stay attached (they come back with it); the stock it used is put back now and taken again if it is restored.
+// A prescription that was entered with it stays (its bill link is simply hidden while the bill is deleted).
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
   const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true } });
   if (!existing) throw new HttpError(404, "Bill not found");
   await prisma.$transaction(async (tx) => {
     if (existing.type !== "QUOTATION") await moveBillStock(tx, existing.items, "restore"); // a quotation never took any stock
-    await tx.bill.delete({ where: { id } }); // BillItems and delivery requests are removed with it
+    await tx.bill.update({ where: { id }, data: { deletedAt: new Date() } });
   });
   return ok({ deleted: true, billNo: existing.billNo });
 });

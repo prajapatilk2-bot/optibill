@@ -597,7 +597,7 @@ function BillView() {
       {deleting && (
         <ConfirmDialog
           title={quotation ? "Delete quotation?" : "Delete bill?"}
-          message={`Delete ${quotation ? "Quotation" : "Bill"} #${bill.billNo}? This cannot be undone.`}
+          message={`Delete ${quotation ? "Quotation" : "Bill"} #${bill.billNo}? It goes to the Recycle Bin and can be restored for 30 days.`}
           busy={busy}
           onConfirm={deleteBill}
           onCancel={() => setDeleting(false)}

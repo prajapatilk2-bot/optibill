@@ -209,3 +209,11 @@ npm run dev              # http://localhost:3000
 <!-- Redeploy marker: 2026-12-02T04:56Z -->
 
 - **One request per page for the shell:** `GET /api/app-state` returns `{ notifications, whatsapp, reminders }` (the bell, the WhatsApp banner / sidebar dot and the Reminders badge), read by a single SWR hook (`lib/useAppState.ts`, re-checked every 2 minutes), so a page load wakes one serverless function instead of three. The separate `/api/notifications`, `/api/whatsapp/status` and `/api/reminders/count` endpoints still exist.
+
+## Recycle Bin
+
+- Deleting a customer, bill, prescription or stock line **moves it to the Recycle Bin** (`deletedAt`, no row is removed); categories and sub-categories already worked this way. Every read of those models skips deleted rows (`lib/softDelete.ts`, a Prisma client extension), so a deleted record never shows up in a list, search, picker, report or total.
+- `/recycle-bin` (Super Admin and Manager; password gate per browser tab): filter by type / date / search, **Restore**, **Delete Forever** and **Empty Bin** (Super Admin only; Empty Bin asks for the password again). API: `GET /api/recycle-bin`, `POST /api/recycle-bin/restore`, `DELETE /api/recycle-bin/permanent`, `POST /api/recycle-bin/restore-all`, `POST /api/recycle-bin/empty`.
+- A deleted bill keeps its items, payments and delivery requests (they come back with it); its stock is put back when it is deleted and taken again when it is restored. A deleted bill's number is never handed out again.
+- Deleting a customer also puts their prescriptions in the bin; restoring the customer brings them back.
+- The daily cron (`/api/cron/check-subscriptions`) removes everything that has been in the bin for more than 30 days and logs how many records it purged. Categories still used by past bills are kept (hidden) so old bills keep their history.

@@ -433,7 +433,7 @@ export default function StockManager() {
       {removing && (
         <ConfirmDialog
           title="Stop tracking stock?"
-          message={`"${removing.productName}" will no longer be tracked and its adjustment log is removed. Bills are not affected.`}
+          message={`"${removing.productName}" will no longer be tracked. It goes to the Recycle Bin and can be restored for 30 days. Bills are not affected.`}
           confirmLabel="Stop tracking"
           busy={busy}
           onConfirm={remove}

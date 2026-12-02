@@ -15,7 +15,7 @@ export const GET = handle(async (req: NextRequest) => {
   const subs = await prisma.subCategory.findMany({
     where,
     orderBy: [{ categoryId: "asc" }, { name: "asc" }],
-    select: { id: true, name: true, categoryId: true, _count: { select: { items: true, stockItems: true } } },
+    select: { id: true, name: true, categoryId: true, _count: { select: { items: { where: { bill: { deletedAt: null } } }, stockItems: { where: { deletedAt: null } } } } },
   });
   return ok(subs.map(({ _count, ...s }) => ({ ...s, itemCount: _count.items, hasStock: _count.stockItems > 0 })));
 });

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
 import { parsePrescriptionBody } from "@/lib/prescriptions";
 import { requireUser } from "@/lib/session";
+import { hideDeletedLink } from "@/lib/softDelete";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +13,12 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
   const p = await prisma.prescription.findFirst({
     where: { id },
     include: {
-      linkedBill: { select: { id: true, billNo: true, date: true, total: true } },
+      linkedBill: { select: { id: true, billNo: true, date: true, total: true, deletedAt: true } },
       customer: { select: { id: true, name: true, mobile: true, dob: true, gender: true } },
     },
   });
   if (!p) throw new HttpError(404, "Prescription not found");
-  return ok(p);
+  return ok(hideDeletedLink(p));
 });
 
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
@@ -30,12 +31,12 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   return ok(updated);
 });
 
-// Delete one prescription: Super Admin and Manager only.
+// Delete one prescription: Super Admin and Manager only. It goes to the Recycle Bin (restorable for 30 days).
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
   const existing = await prisma.prescription.findFirst({ where: { id }, select: { id: true } });
   if (!existing) throw new HttpError(404, "Prescription not found");
-  await prisma.prescription.delete({ where: { id } });
+  await prisma.prescription.update({ where: { id }, data: { deletedAt: new Date() } });
   return ok({ deleted: true });
 });

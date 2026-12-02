@@ -35,7 +35,7 @@ export const GET = handle(async (req: NextRequest) => {
       SELECT p->>'mode' AS mode, SUM((p->>'amount')::double precision) AS total,
              SUM(CASE WHEN b."date" < ${start} THEN (p->>'amount')::double precision ELSE 0 END) AS older
       FROM "Bill" b, jsonb_array_elements(b."payments") AS p
-      WHERE COALESCE((p->>'paidAt')::timestamptz, b."date") >= ${start} AND COALESCE((p->>'paidAt')::timestamptz, b."date") < ${end}
+      WHERE b."deletedAt" IS NULL AND COALESCE((p->>'paidAt')::timestamptz, b."date") >= ${start} AND COALESCE((p->>'paidAt')::timestamptz, b."date") < ${end}
       GROUP BY 1`),
     expensesBetween(date, date),
   ]);

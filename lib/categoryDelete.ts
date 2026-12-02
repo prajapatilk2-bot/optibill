@@ -32,6 +32,13 @@ export async function softDeleteCategory(id: number): Promise<boolean> {
   return true;
 }
 
+/** What still uses a category: stock lines, bill lines and purchase lines that are NOT in the Recycle Bin. */
+const LIVE_COUNT = {
+  stockItems: { where: { deletedAt: null } },
+  items: { where: { bill: { deletedAt: null } } },
+  purchaseItems: { where: { purchase: { deletedAt: null } } },
+};
+
 export interface Usage {
   name: string;
   /** sub-categories that would go with it (category only) */
@@ -45,7 +52,7 @@ export interface Usage {
 export async function categoryUsage(id: number): Promise<Usage | null> {
   const c = await prisma.category.findFirst({
     where: { id, deletedAt: null },
-    select: { name: true, subCategories: { where: { deletedAt: null }, select: { name: true }, orderBy: { name: "asc" } }, _count: { select: { stockItems: true, items: true, purchaseItems: true } } },
+    select: { name: true, subCategories: { where: { deletedAt: null }, select: { name: true }, orderBy: { name: "asc" } }, _count: { select: LIVE_COUNT } },
   });
   if (!c) return null;
   const n = c._count;
@@ -53,7 +60,7 @@ export async function categoryUsage(id: number): Promise<Usage | null> {
 }
 
 export async function subCategoryUsage(id: number): Promise<Usage | null> {
-  const s = await prisma.subCategory.findFirst({ where: { id, deletedAt: null }, select: { name: true, _count: { select: { stockItems: true, items: true, purchaseItems: true } } } });
+  const s = await prisma.subCategory.findFirst({ where: { id, deletedAt: null }, select: { name: true, _count: { select: LIVE_COUNT } } });
   if (!s) return null;
   const n = s._count;
   return { name: s.name, subCategories: [], stockLines: n.stockItems, billItems: n.items, purchaseItems: n.purchaseItems, hasRecords: n.stockItems + n.items + n.purchaseItems > 0 };

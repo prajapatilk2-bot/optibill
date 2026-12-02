@@ -10,7 +10,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
   await requireUser("SUPER_ADMIN", "MANAGER");
   const supplier = await prisma.supplier.findUnique({
     where: { id: params.id },
-    include: { purchases: { orderBy: { invoiceDate: "desc" }, include: { _count: { select: { items: true } } } } },
+    include: { purchases: { where: { deletedAt: null }, orderBy: { invoiceDate: "desc" }, include: { _count: { select: { items: true } } } } },
   });
   if (!supplier) throw new HttpError(404, "Supplier not found");
   const { purchases, ...s } = supplier;

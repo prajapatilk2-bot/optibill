@@ -33,7 +33,7 @@ export const GET = handle(async (req: NextRequest) => {
   const [bills, purchaseItems] = await Promise.all([
     prisma.bill.findMany({ where: { type: "BILL", date: range }, select: { total: true, items: { select: { total: true, gstRate: true } } } }),
     prisma.purchaseItem.findMany({
-      where: { purchase: { invoiceDate: range } },
+      where: { purchase: { invoiceDate: range, deletedAt: null } },
       select: { costPrice: true, qty: true, gstRate: true, gstAmount: true },
     }),
   ]);

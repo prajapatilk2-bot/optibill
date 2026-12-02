@@ -46,6 +46,7 @@ const NAV: NavItem[] = [
       { href: "/reports", label: "GST Report", icon: "🧮" },
     ],
   },
+  { href: "/recycle-bin", label: "Recycle Bin", icon: "🗑️", allow: canSeeFinance },
   { href: "/settings", label: "Settings", icon: "⚙️", allow: canSeeFinance },
   { href: "/settings?tab=whatsapp", label: "WhatsApp", icon: "💬", allow: canSeeFinance, badge: "whatsapp" },
   { href: "/admin/clients", label: "Clients", icon: "🏢", allow: isMasterAdmin },

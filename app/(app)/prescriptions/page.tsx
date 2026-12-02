@@ -173,7 +173,7 @@ export default function PrescriptionsPage() {
       {confirm && (
         <ConfirmDialog
           title={confirm.bulk ? "Delete prescriptions?" : "Delete prescription?"}
-          message={confirm.bulk ? `Delete ${confirm.ids.length} prescription(s)? This cannot be undone.` : "Delete this prescription? This cannot be undone."}
+          message={confirm.bulk ? `Delete ${confirm.ids.length} prescription(s)? They go to the Recycle Bin and can be restored for 30 days.` : "Delete this prescription? It goes to the Recycle Bin and can be restored for 30 days."}
           onConfirm={runDelete}
           onCancel={() => setConfirm(null)}
         />

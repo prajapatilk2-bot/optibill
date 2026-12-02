@@ -14,7 +14,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
     where: { trackingToken: params.token.toLowerCase() },
     include: {
       items: { orderBy: { id: "asc" } },
-      prescriptions: { orderBy: { id: "asc" }, take: 1 },
+      prescriptions: { where: { deletedAt: null }, orderBy: { id: "asc" }, take: 1 },
     },
   });
   if (!bill || bill.type !== "BILL") throw new HttpError(404, "Order not found"); // a quotation has no tracking page

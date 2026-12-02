@@ -4,6 +4,7 @@ import { handle, ok, HttpError } from "@/lib/http";
 import { logClient, sendRenewalReminder } from "@/lib/clients";
 import { WARN_DAYS, daysLeftUntil } from "@/lib/subscriptionDates";
 import { expireQuotations } from "@/lib/quotations";
+import { purgeExpired } from "@/lib/recycleBin";
 
 export const dynamic = "force-dynamic";
 
@@ -22,9 +23,18 @@ export const GET = handle(async (req: Request) => {
   // Quotations past their validity become EXPIRED (every deployment has quotations; only the vendor's has clients)
   const expiredQuotations = await expireQuotations();
   console.log(`[quotations] ${expiredQuotations} expired`);
+  // Recycle Bin: whatever has been in the bin for more than 30 days is removed for good (every deployment has a bin)
+  let purged = { total: 0, byType: {} as Record<string, number>, kept: 0 };
+  try {
+    const p = await purgeExpired();
+    purged = { total: p.done, byType: p.byType, kept: p.skipped.length };
+    console.log(`[recycle-bin] purged ${p.done} record(s) older than 30 days:`, JSON.stringify(p.byType), p.skipped.length ? `(${p.skipped.length} kept: still in use)` : "");
+  } catch (e) {
+    console.error("[recycle-bin] purge failed:", e instanceof Error ? e.message : e);
+  }
   const now = new Date();
   const clients = await prisma.client.findMany({ where: { status: { in: ["ACTIVE", "TRIAL"] } } });
-  const summary = { checked: clients.length, expiredQuotations, expired: [] as string[], reminded: [] as string[], failed: [] as string[] };
+  const summary = { checked: clients.length, expiredQuotations, purged, expired: [] as string[], reminded: [] as string[], failed: [] as string[] };
 
   for (const c of clients) {
     try {

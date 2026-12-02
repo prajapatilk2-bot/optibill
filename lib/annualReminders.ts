@@ -66,9 +66,9 @@ export async function sendAnnualCheckupReminders(opts: { dryRun?: boolean; now?:
       deletedAt: null,
       mobile: { not: "" },
       OR: [{ lastReminderSentAt: null }, { lastReminderSentAt: { lt: repeatBefore } }],
-      bills: { some: { type: "BILL", date: { gte: windowStart, lte: windowEnd } } },
+      bills: { some: { type: "BILL", deletedAt: null, date: { gte: windowStart, lte: windowEnd } } },
     },
-    select: { id: true, name: true, mobile: true, bills: { where: { type: "BILL" }, orderBy: { date: "desc" }, take: 1, select: { date: true } } },
+    select: { id: true, name: true, mobile: true, bills: { where: { type: "BILL", deletedAt: null }, orderBy: { date: "desc" }, take: 1, select: { date: true } } },
     take: 500,
   });
   // Only when the latest bill is the one in the window (a customer who came back since is not due)

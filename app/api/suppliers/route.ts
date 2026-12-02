@@ -20,7 +20,7 @@ export const GET = handle(async (req: NextRequest) => {
     where,
     orderBy: [{ isActive: "desc" }, { name: "asc" }],
     take: 1000,
-    include: { _count: { select: { purchases: true } } },
+    include: { _count: { select: { purchases: { where: { deletedAt: null } } } } },
   });
   return ok(suppliers.map(({ _count, ...s }) => ({ ...s, purchaseCount: _count.purchases })));
 });

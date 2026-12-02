@@ -16,9 +16,9 @@ export async function dueCustomers(opts: { minDays: number; notRemindedDays: num
       deletedAt: null,
       mobile: { not: "" },
       OR: [{ lastReminderSentAt: null }, { lastReminderSentAt: { lt: remindedBefore } }],
-      bills: { some: { type: "BILL", date: { lte: cutoff } } },
+      bills: { some: { type: "BILL", deletedAt: null, date: { lte: cutoff } } },
     },
-    select: { id: true, name: true, mobile: true, lastReminderSentAt: true, bills: { where: { type: "BILL" }, orderBy: { date: "desc" }, take: 1, select: { date: true } } },
+    select: { id: true, name: true, mobile: true, lastReminderSentAt: true, bills: { where: { type: "BILL", deletedAt: null }, orderBy: { date: "desc" }, take: 1, select: { date: true } } },
     take: 2000,
   });
   return rows

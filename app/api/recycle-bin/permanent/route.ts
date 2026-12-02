@@ -1,0 +1,14 @@
+import { handle, ok, readJson, HttpError } from "@/lib/http";
+import { requireUser } from "@/lib/session";
+import { isBinType, purgeItem } from "@/lib/recycleBin";
+
+export const dynamic = "force-dynamic";
+
+/** Body { type, id }: removes the item from the database for good. Super Admin only (a Manager gets 403). */
+export const DELETE = handle(async (req: Request) => {
+  await requireUser("SUPER_ADMIN");
+  const { type, id } = await readJson(req);
+  if (!isBinType(type) || (typeof id !== "string" && typeof id !== "number")) throw new HttpError(400, "type and id are required");
+  await purgeItem(type, String(id));
+  return ok({ deleted: true });
+});

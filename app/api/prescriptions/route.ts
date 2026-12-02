@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, readJson, HttpError } from "@/lib/http";
 import { parsePrescriptionBody } from "@/lib/prescriptions";
 import { requireUser } from "@/lib/session";
+import { hideDeletedLink } from "@/lib/softDelete";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +24,12 @@ export const GET = handle(async (req: NextRequest) => {
   const page = Math.max(1, Math.floor(Number(sp.get("page"))) || 1);
   const list = await prisma.prescription.findMany({
     where,
-    include: { linkedBill: { select: { id: true, billNo: true } } },
+    include: { linkedBill: { select: { id: true, billNo: true, deletedAt: true } } },
     orderBy: [{ date: "desc" }, { id: "desc" }],
     take: limit,
     skip: (page - 1) * limit,
   });
-  return ok(list);
+  return ok(list.map(hideDeletedLink));
 });
 
 export const POST = handle(async (req: Request) => {

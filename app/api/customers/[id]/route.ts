@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
 import { parseCustomerBody } from "@/lib/customers";
 import { requireUser } from "@/lib/session";
+import { hideDeletedLink } from "@/lib/softDelete";
 
 export const dynamic = "force-dynamic";
 
@@ -13,10 +14,11 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
   const customer = await prisma.customer.findFirst({
     where: { id, deletedAt: null },
     include: {
-      bills: { where: { type: "BILL" }, orderBy: { date: "desc" }, include: { prescriptions: { select: { id: true }, take: 1 } } },
+      bills: { where: { type: "BILL", deletedAt: null }, orderBy: { date: "desc" }, include: { prescriptions: { where: { deletedAt: null }, select: { id: true }, take: 1 } } },
       prescriptions: {
+        where: { deletedAt: null },
         orderBy: [{ date: "desc" }, { id: "desc" }],
-        include: { linkedBill: { select: { id: true, billNo: true } } },
+        include: { linkedBill: { select: { id: true, billNo: true, deletedAt: true } } },
       },
     },
   });
@@ -27,6 +29,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
   const days = settings?.annualReminderDays ?? 365;
   return ok({
     ...customer,
+    prescriptions: customer.prescriptions.map(hideDeletedLink),
     lastVisit: last,
     reminder: { enabled: settings?.annualReminderEnabled ?? true, days, nextDate: last ? new Date(last.getTime() + days * 86_400_000) : null },
   });
@@ -45,23 +48,24 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   return ok(customer);
 });
 
-// Delete: the customer disappears from the app (soft delete) and their prescriptions are deleted for good with them.
-// Their bills stay (they then show "Deleted Customer"). The mobile number is renamed so it can be registered again.
-// Because prescriptions can't be recovered, a customer who has some is only deleted when the caller confirms with
-// ?deletePrescriptions=true (the app asks the user first; see GET /api/customers/[id]/delete-preview).
+// Delete: the customer goes to the Recycle Bin (soft delete) together with their prescriptions; restoring the customer brings the
+// prescriptions back. Their bills stay (they then show "Deleted Customer"). The mobile number is renamed so it can be registered
+// again; restoring puts it back (if nobody else has taken it meanwhile). A customer who has prescriptions is only deleted when the
+// caller confirms with ?deletePrescriptions=true (the app asks first; see GET /api/customers/[id]/delete-preview).
 export const DELETE = handle(async (req: Request, { params }: { params: { id: string } }) => {
-  const user = await requireUser("SUPER_ADMIN", "MANAGER");
+  await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
   const existing = await prisma.customer.findFirst({ where: { id, deletedAt: null } });
   if (!existing) throw new HttpError(404, "Customer not found");
   const confirmed = new URL(req.url).searchParams.get("deletePrescriptions") === "true";
-  const deleted = await prisma.$transaction(async (tx) => {
+  const moved = await prisma.$transaction(async (tx) => {
     const count = await tx.prescription.count({ where: { customerId: id } });
-    if (count > 0 && !confirmed) throw new HttpError(409, `${existing.name} has ${count} prescription(s). Deleting the customer also permanently deletes them; confirm to continue.`);
-    // The customer row is only soft-deleted (so the database cascade never fires): remove the prescriptions explicitly.
-    const { count: prescriptionsDeleted } = await tx.prescription.deleteMany({ where: { customerId: id } });
-    await tx.customer.update({ where: { id }, data: { deletedAt: new Date(), mobile: `${existing.mobile}#deleted-${id}` } });
+    if (count > 0 && !confirmed) throw new HttpError(409, `${existing.name} has ${count} prescription(s). Deleting the customer also moves them to the Recycle Bin; confirm to continue.`);
+    // Same timestamp on the customer and its prescriptions: that is how a restore knows which prescriptions went with the customer.
+    const at = new Date();
+    const { count: prescriptionsDeleted } = await tx.prescription.updateMany({ where: { customerId: id, deletedAt: null }, data: { deletedAt: at } });
+    await tx.customer.update({ where: { id }, data: { deletedAt: at, mobile: `${existing.mobile}#deleted-${id}` } });
     return prescriptionsDeleted;
   });
-  return ok({ deleted: true, prescriptionsDeleted: deleted });
+  return ok({ deleted: true, prescriptionsDeleted: moved });
 });
