@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { AppSWRProvider } from "@/lib/swr";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import NotificationBell from "@/components/NotificationBell";
 import { useWhatsappStatus } from "@/lib/useWhatsappStatus";
+import { useAppState } from "@/lib/useAppState";
 import { SessionProvider } from "@/components/SessionContext";
 import { ROLE_LABELS, canManageStock, canSeeFinance, isMasterAdmin, type Role } from "@/lib/roles";
 import type { SessionUser } from "@/lib/session-types";
@@ -51,10 +52,20 @@ const NAV: NavItem[] = [
 ];
 
 export default function AppShell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; children: React.ReactNode }) {
+  return (
+    <SessionProvider user={user} shop={shop}>
+      <AppSWRProvider>
+        <Shell user={user} shop={shop}>{children}</Shell>
+      </AppSWRProvider>
+    </SessionProvider>
+  );
+}
+
+// Inside the providers, so the layout itself can use the shared app state.
+function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawer, setDrawer] = useState(false);
-  const [dueCount, setDueCount] = useState(0); // customers due for the annual checkup (Manager and above)
   const [closedGroups, setClosedGroups] = useState<string[]>([]); // groups the user collapsed (a group opens by itself when you are inside it)
 
   const nav = NAV.filter((n) => !n.allow || n.allow(user.role));
@@ -62,19 +73,16 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
   // "/billing/new" belongs to the New Bill tab, not the Billing list link.
   const navActive = (href: string) => (href === "/billing" ? isActive(href) && !pathname.startsWith("/billing/new") : isActive(href));
 
-  // The Reminders badge: refreshed when the page changes (a send on the Reminders page lowers it)
-  const wantsCount = canSeeFinance(user.role);
+  // The Reminders badge comes from the shared app state (one request for bell + WhatsApp + reminders). It is re-read when the page
+  // changes (a send on the Reminders page lowers it).
+  const { data: appState, mutate: refreshAppState } = useAppState();
+  const dueCount = canSeeFinance(user.role) ? appState?.reminders.count ?? 0 : 0;
+  const firstPath = useRef(true);
   useEffect(() => {
-    if (!wantsCount) return;
-    let cancelled = false;
-    fetch("/api/reminders/count", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => !cancelled && d && setDueCount(Number(d.count) || 0))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [wantsCount, pathname]);
+    if (firstPath.current) return void (firstPath.current = false); // the first load already fetched it
+    refreshAppState();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
   const labelOf = (n: NavItem) => (n.badge === "reminders" && dueCount > 0 ? `${n.label} (${dueCount})` : n.label);
 
   // A child link is active on its own page only ("/reports" must not light up on /reports/daily)
@@ -115,8 +123,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
   );
 
   return (
-    <SessionProvider user={user} shop={shop}>
-      <AppSWRProvider>
+    <>
       <div className="min-h-screen md:flex">
         {/* Desktop / tablet sidebar */}
         <aside className="no-print hidden w-60 shrink-0 flex-col border-r border-gray-200 bg-white md:fixed md:inset-y-0 md:flex">
@@ -256,8 +263,7 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
           </div>
         )}
       </div>
-      </AppSWRProvider>
-    </SessionProvider>
+    </>
   );
 }
 

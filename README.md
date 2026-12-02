@@ -207,3 +207,5 @@ npm run dev              # http://localhost:3000
 - A bill is always saved, even when its automatic WhatsApp message fails; the failure shows up in the bell.
 
 <!-- Redeploy marker: 2026-12-02T04:56Z -->
+
+- **One request per page for the shell:** `GET /api/app-state` returns `{ notifications, whatsapp, reminders }` (the bell, the WhatsApp banner / sidebar dot and the Reminders badge), read by a single SWR hook (`lib/useAppState.ts`, re-checked every 2 minutes), so a page load wakes one serverless function instead of three. The separate `/api/notifications`, `/api/whatsapp/status` and `/api/reminders/count` endpoints still exist.

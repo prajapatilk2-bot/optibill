@@ -85,7 +85,7 @@ export default function WhatsAppPanel() {
       // the banner / sidebar dot follow a connect or disconnect done here at once (not only at their next 2-minute check)
       if (lastConnected.current !== st.connected) {
         lastConnected.current = st.connected;
-        mutate("/api/whatsapp/status");
+        mutate("/api/app-state");
       }
     } catch {
       setStatus({ connected: false, qr: null, loading: false, noSession: false, offline: true });

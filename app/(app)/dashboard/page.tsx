@@ -12,6 +12,7 @@ import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
 import { canManageStock } from "@/lib/roles";
 import WhatsappBanner from "@/components/WhatsappBanner";
+import { useAppState } from "@/lib/useAppState";
 
 interface Dashboard {
   today: { sales: number; bills: number };
@@ -29,8 +30,8 @@ export default function DashboardPage() {
   // The two requests start together, not one after the other.
   const sees = canManageStock(user.role); // Super Admin / Manager (same people who may open the Reminders page)
   const { data: d, error } = useSWR<Dashboard>("/api/dashboard");
-  const { data: dueData } = useSWR<{ count: number }>(sees ? "/api/reminders/count" : null); // customers due for the annual checkup
-  const due = dueData?.count ?? 0;
+  const { data: app } = useAppState(); // shared with the sidebar: customers due for the annual checkup
+  const due = sees ? app?.reminders.count ?? 0 : 0;
   useEffect(() => {
     if (error) toast.error((error as Error).message);
   }, [error, toast]);

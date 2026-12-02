@@ -1,14 +1,12 @@
 "use client";
 
-import useSWR from "swr";
+import { useAppState } from "@/lib/useAppState";
 
-export type WhatsappLite = { connected: boolean; status: "connected" | "disconnected" | "not_configured" | "error" };
+export type { AppState } from "@/lib/appStateTypes";
 
-/**
- * The WhatsApp connection, shared by the dashboard banner and the sidebar dot: one key, so SWR makes ONE request for both
- * (and re-checks every 2 minutes). Errors and 'error' / 'not_configured' answers never raise an alarm.
- */
+/** The WhatsApp part of the shared app state (banner and sidebar dot). 'error' / 'not_configured' / not loaded yet never raise an alarm. */
 export function useWhatsappStatus() {
-  const { data, mutate } = useSWR<WhatsappLite>("/api/whatsapp/status", { refreshInterval: 2 * 60 * 1000 });
-  return { status: data?.status, disconnected: data?.status === "disconnected", refresh: () => mutate() };
+  const { data, mutate } = useAppState();
+  const status = data?.whatsapp.status;
+  return { status, disconnected: status === "disconnected", refresh: () => mutate() };
 }

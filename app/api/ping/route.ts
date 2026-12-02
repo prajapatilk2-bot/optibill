@@ -11,9 +11,9 @@ export const dynamic = "force-dynamic";
 //    serverless function, so this wakes several of them at once, in the background, after the reply has been sent.
 let lastDb = 0;
 let lastWarm = 0;
-// Every page also asks for the notification bell, the WhatsApp state (banner / sidebar dot) and the reminders count, so those
-// functions are woken too, not only the list routes.
-const WARM_ROUTES = ["/api/dashboard", "/api/customers?limit=1", "/api/bills?limit=1", "/api/admin/clients", "/api/notifications", "/api/whatsapp/status", "/api/reminders/count"];
+// Every page also asks /api/app-state (notification bell + WhatsApp state + reminders count in one request), so that one function is
+// woken too, not only the list routes.
+const WARM_ROUTES = ["/api/dashboard", "/api/customers?limit=1", "/api/bills?limit=1", "/api/admin/clients", "/api/app-state"];
 
 export async function GET(req: Request) {
   const now = Date.now();

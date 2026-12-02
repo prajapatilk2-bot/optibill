@@ -1,11 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import useSWR from "swr";
 import { api } from "@/lib/api";
-
-interface Item { id: string; type: string; message: string; read: boolean; createdAt: string }
-interface Data { items: Item[]; unreadCount: number }
+import { useAppState } from "@/lib/useAppState";
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago" */
 export function timeAgo(iso: string, now = Date.now()): string {
@@ -23,7 +20,8 @@ const ICON: Record<string, string> = { WHATSAPP_DISCONNECTED: "🔴", WHATSAPP_R
 
 /** The bell in the top bar: unread count, and the last 10 notifications in a dropdown (opening it marks them all read). */
 export default function NotificationBell() {
-  const { data, mutate } = useSWR<Data>("/api/notifications", { refreshInterval: 60_000 });
+  const { data: state, mutate } = useAppState(); // the shared app state (bell + WhatsApp + reminders in one request)
+  const data = state?.notifications;
   const [open, setOpen] = useState(false);
   const [newIds, setNewIds] = useState<string[]>([]); // what was unread when the dropdown opened (kept highlighted while it is open)
   const box = useRef<HTMLDivElement>(null);
@@ -45,12 +43,13 @@ export default function NotificationBell() {
   async function toggle() {
     if (open) return setOpen(false);
     setOpen(true);
-    const current = await mutate(); // the freshest list when it opens
-    const items = current?.items ?? data?.items ?? [];
+    const current = await mutate(); // the freshest state when it opens
+    const latest = current ?? state;
+    const items = latest?.notifications.items ?? [];
     setNewIds(items.filter((i) => !i.read).map((i) => i.id));
-    if ((current?.unreadCount ?? unread) > 0) {
+    if (latest && latest.notifications.unreadCount > 0) {
       // mark everything read: the badge goes at once, the server catches up behind it
-      mutate({ items: items.map((i) => ({ ...i, read: true })), unreadCount: 0 }, { revalidate: false });
+      mutate({ ...latest, notifications: { items: items.map((i) => ({ ...i, read: true })), unreadCount: 0 } }, { revalidate: false });
       api("/api/notifications/read-all", { method: "POST" }).catch(() => mutate());
     }
   }
