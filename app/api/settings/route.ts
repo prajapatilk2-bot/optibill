@@ -6,7 +6,7 @@ import { getShop } from "@/lib/shop";
 import { optionalText } from "@/lib/users";
 import { MAX_FAVICON_CHARS, MAX_LOGO_CHARS, MAX_UPI_QR_CHARS, parseImageDataUrl } from "@/lib/imageInput";
 import { isValidUpiId } from "@/lib/upi";
-import { isDeliveryChargeType } from "@/lib/delivery";
+import { checkTiers, isDeliveryChargeType, parseTiers } from "@/lib/delivery";
 import { readSlabs, type GstSlab } from "@/lib/gst";
 import { checkOwnPassword } from "@/lib/passwordGuard";
 
@@ -99,8 +99,17 @@ export const PUT = handle(async (req: Request) => {
   if ("upiQrEnabled" in body) data.upiQrEnabled = body.upiQrEnabled === true;
   if ("deliveryEnabled" in body) data.deliveryEnabled = body.deliveryEnabled === true;
   if ("deliveryChargeType" in body) {
-    if (!isDeliveryChargeType(body.deliveryChargeType)) throw new HttpError(400, 'The delivery charge type must be "fixed" or "per_km"');
+    if (!isDeliveryChargeType(body.deliveryChargeType)) throw new HttpError(400, 'The delivery charge type must be "fixed", "per_km" or "tiered"');
     data.deliveryChargeType = body.deliveryChargeType;
+  }
+  // Tiered zones: 2-3 zones, distances rising, the last one "beyond that". Stored as JSON.
+  if ("deliveryChargeTiers" in body && body.deliveryChargeTiers !== null) {
+    const checked = checkTiers(body.deliveryChargeTiers);
+    if ("error" in checked) throw new HttpError(400, checked.error);
+    data.deliveryChargeTiers = JSON.stringify(checked.tiers);
+  } else if (data.deliveryChargeType === "tiered") {
+    const cur = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { deliveryChargeTiers: true } });
+    if (parseTiers(cur?.deliveryChargeTiers).length < 2) throw new HttpError(400, "Set up the delivery zones first");
   }
   if ("deliveryFixedCharge" in body) data.deliveryFixedCharge = body.deliveryFixedCharge === null || body.deliveryFixedCharge === "" ? null : num(body.deliveryFixedCharge, "Fixed delivery charge");
   if ("deliveryPerKm" in body) data.deliveryPerKm = num(body.deliveryPerKm, "Per-km charge");

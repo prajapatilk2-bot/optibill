@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMoney } from "@/lib/format";
-import { deliveryChargeFor } from "@/lib/delivery";
+import { deliveryChargeFor, tierLabel, type DeliveryTier } from "@/lib/delivery";
 import { upiReference } from "@/lib/balance";
 import UpiPayPanel from "./UpiPayPanel";
 
@@ -13,7 +13,9 @@ export interface DeliveryFormProps {
   shopName: string;
   /** the shop's WhatsApp number (digits), for questions: a screenshot is never treated as proof of payment */
   shopWhatsapp: string | null;
-  chargeType: "fixed" | "per_km";
+  chargeType: "fixed" | "per_km" | "tiered";
+  /** the zones of a tiered shop */
+  tiers?: DeliveryTier[];
   fixedCharge: number | null;
   perKm: number;
   note: string | null;
@@ -29,15 +31,24 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState("");
   const [km, setKm] = useState("");
-  const [method, setMethod] = useState<"COD" | "UPI">("COD");
+  const [methodPick, setMethod] = useState<"COD" | "UPI">("COD");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const distance = Number(km);
-  const charge = deliveryChargeFor({ deliveryEnabled: true, deliveryChargeType: p.chargeType, deliveryFixedCharge: p.fixedCharge, deliveryPerKm: p.perKm, deliveryMinOrder: null }, p.chargeType === "per_km" ? distance : null);
+  const tiers = p.tiers ?? [];
+  const tiered = p.chargeType === "tiered";
+  const charge = deliveryChargeFor(
+    { deliveryEnabled: true, deliveryChargeType: p.chargeType, deliveryFixedCharge: p.fixedCharge, deliveryPerKm: p.perKm, deliveryMinOrder: null, deliveryChargeTiers: tiers },
+    p.chargeType === "fixed" ? null : distance
+  );
+  // A tiered shop without a distance: the shop picks the zone when it confirms, so the amount isn't known yet (cash on delivery only)
+  const chargePending = tiered && charge == null;
+  const method: "COD" | "UPI" = chargePending ? "COD" : methodPick;
+  const range = tiered && tiers.length > 0 ? `${formatMoney(Math.min(...tiers.map((t) => t.charge)))} – ${formatMoney(Math.max(...tiers.map((t) => t.charge)))}` : "";
 
   // Balance + delivery are paid as one amount; the UPI note says so, so the shop can match it to the bill
-  const total = charge != null ? Math.round((charge + p.balance) * 100) / 100 : null;
+  const total = charge != null ? Math.round((charge + p.balance) * 100) / 100 : chargePending && p.balance > 0 ? p.balance : null;
   const note = upiReference(p.billNo, { balance: p.balance > 0, delivery: true });
 
   async function submit(e: React.FormEvent) {
@@ -45,12 +56,13 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
     setError("");
     if (!address.trim()) return setError("Please enter your full address");
     if (p.chargeType === "per_km" && !(distance > 0)) return setError("Please enter the approximate distance in km");
+    if (tiered && km.trim() !== "" && !(distance > 0)) return setError("Enter the distance in km, or leave it empty");
     setBusy(true);
     try {
       const res = await fetch(`/api/track/${p.token}/delivery`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address, paymentMethod: method, ...(p.chargeType === "per_km" ? { distanceKm: distance } : {}) }),
+        body: JSON.stringify({ address, paymentMethod: method, ...(p.chargeType === "per_km" || (tiered && distance > 0) ? { distanceKm: distance } : {}) }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
@@ -93,16 +105,26 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
             <input id="dr-km" className="input" type="number" inputMode="decimal" min="0" step="any" value={km} onChange={(e) => setKm(e.target.value)} placeholder="e.g. 4.5" />
           </div>
         )}
+        {tiered && tiers.length > 0 && (
+          <div>
+            <label className="label" htmlFor="dr-km2">Approximate distance from the shop (km) <span className="font-normal text-gray-400">— optional</span></label>
+            <input id="dr-km2" className="input" type="number" inputMode="decimal" min="0" step="any" value={km} onChange={(e) => setKm(e.target.value)} placeholder="e.g. 4.5" />
+            <ul className="mt-1.5 space-y-0.5 text-xs text-gray-600" aria-label="Delivery zones">
+              {tiers.map((t, i) => <li key={i}>{tierLabel(tiers, i)}: <b>{formatMoney(t.charge)}</b></li>)}
+            </ul>
+            {chargePending && <p className="mt-1 text-xs text-gray-500">Not sure? Leave it empty: the shop will confirm the delivery charge.</p>}
+          </div>
+        )}
         {p.balance > 0 ? (
           <dl className="space-y-1 rounded-lg bg-indigo-50 px-3 py-2 text-sm" aria-label="Amount to pay">
             <div className="flex justify-between gap-3"><dt className="text-indigo-900">💳 Pay Balance</dt><dd className="font-semibold text-indigo-900">{formatMoney(p.balance)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-indigo-900">🛵 Delivery{p.chargeType === "per_km" ? ` (${formatMoney(p.perKm)} per km)` : ""}</dt><dd className="font-semibold text-indigo-900">{chargeText}</dd></div>
-            <div className="flex justify-between gap-3 border-t border-indigo-200 pt-1"><dt className="font-bold text-indigo-900">Total</dt><dd className="text-lg font-extrabold text-indigo-700">{total != null ? formatMoney(total) : "—"}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-indigo-900">🛵 Delivery{p.chargeType === "per_km" ? ` (${formatMoney(p.perKm)} per km)` : ""}</dt><dd className="font-semibold text-indigo-900">{chargePending ? `${range} (shop confirms)` : chargeText}</dd></div>
+            <div className="flex justify-between gap-3 border-t border-indigo-200 pt-1"><dt className="font-bold text-indigo-900">{chargePending ? "Balance now, delivery to be confirmed" : "Total"}</dt><dd className="text-lg font-extrabold text-indigo-700">{total != null ? formatMoney(total) : "—"}</dd></div>
           </dl>
         ) : (
           <div className="flex items-center justify-between gap-3 rounded-lg bg-indigo-50 px-3 py-2 text-sm">
             <span className="text-indigo-900">{p.chargeType === "per_km" ? `Delivery charge (${formatMoney(p.perKm)} per km)` : "Delivery charge"}</span>
-            <span className="shrink-0 text-lg font-bold text-indigo-700">{chargeText}</span>
+            <span className="shrink-0 text-lg font-bold text-indigo-700">{chargePending ? <span className="text-sm">{range}<span className="block text-xs font-normal text-gray-500">the shop confirms</span></span> : chargeText}</span>
           </div>
         )}
 
@@ -113,7 +135,7 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
               <input type="radio" name="dr-method" className="h-4 w-4 accent-indigo-600" checked={method === "COD"} onChange={() => setMethod("COD")} />
               Cash on Delivery (COD)
             </label>
-            {p.upi && (
+            {p.upi && !chargePending && (
               <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-gray-200 px-3 text-sm has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50">
                 <input type="radio" name="dr-method" className="h-4 w-4 accent-indigo-600" checked={method === "UPI"} onChange={() => setMethod("UPI")} />
                 Pay via UPI now
@@ -122,7 +144,12 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
           </div>
         </fieldset>
 
-        {method === "COD" && total != null && (
+        {method === "COD" && chargePending && (
+          <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
+            You will pay {p.balance > 0 && <><b>{formatMoney(p.balance)}</b> balance plus </>}the delivery charge ({range}, confirmed by the shop) in cash when your order is delivered.
+          </p>
+        )}
+        {method === "COD" && !chargePending && total != null && (
           <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
             You will pay <b>{formatMoney(total)}</b> in cash when your order is delivered{p.balance > 0 ? " (balance and delivery together)" : ""}.
           </p>

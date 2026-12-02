@@ -30,18 +30,23 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
   if (body.paymentMethod === "UPI" && !paymentUpi(shop)) throw new HttpError(400, "UPI payment is not available. Please choose cash on delivery.");
 
   let distanceKm: number | null = null;
-  if (shop.deliveryChargeType === "per_km") {
+  const tiered = shop.deliveryChargeType === "tiered";
+  const gaveDistance = body.distanceKm !== undefined && body.distanceKm !== null && body.distanceKm !== "";
+  if (shop.deliveryChargeType === "per_km" || (tiered && gaveDistance)) {
     distanceKm = Number(body.distanceKm);
     if (!Number.isFinite(distanceKm) || distanceKm <= 0 || distanceKm > 200) throw new HttpError(400, "Enter the approximate distance in km (up to 200)");
     distanceKm = round2(distanceKm);
   }
+  // Tiered shop: the distance is optional. Without it the charge is unknown until the shop picks the zone when it confirms,
+  // so only cash on delivery is possible (a UPI amount can't be asked for yet).
   const charge = deliveryChargeFor(shop, distanceKm);
-  if (charge == null) throw new HttpError(400, "Home delivery is not available for this order");
+  if (charge == null && !tiered) throw new HttpError(400, "Home delivery is not available for this order");
+  if (charge == null && body.paymentMethod === "UPI") throw new HttpError(400, "Enter the distance to pay by UPI now, or choose cash on delivery: the shop will confirm the delivery charge");
 
   // The balance still due is paid together with the delivery (one combined payment), unless the customer has already said how they will
   // pay it. Read from the database here, never from the request.
   const balance = balanceToCollect(bill);
-  const total = Math.round((charge + balance) * 100) / 100;
+  const total = Math.round(((charge ?? 0) + balance) * 100) / 100; // a tiered request without a distance: the delivery charge is still to be set
   const now = new Date();
 
   // only one request per order: the first one wins (two taps at once can't make two)
@@ -67,7 +72,7 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
   await createNotification(
     balance > 0 ? N_PAYMENT_AND_DELIVERY : N_DELIVERY_REQUEST,
     balance > 0
-      ? `${customer} submitted payment and requested delivery for Bill ${bill.billNo} — ₹${total} via ${body.paymentMethod === "UPI" ? "UPI" : "COD"}`
+      ? `${customer} submitted payment and requested delivery for Bill ${bill.billNo} — ₹${total}${charge == null ? " + delivery (zone to be set)" : ""} via ${body.paymentMethod === "UPI" ? "UPI" : "COD"}`
       : `${customer} requested delivery for Bill ${bill.billNo} — ${address.length > 100 ? `${address.slice(0, 100)}…` : address}`
   );
   const link = `${appBaseUrl(req)}/billing/${bill.id}`;
@@ -78,5 +83,5 @@ export const POST = handle(async (req: Request, { params }: { params: { token: s
         : shopDeliveryRequestMessage({ customerName: bill.customerName, billNo: bill.billNo, address, method: body.paymentMethod, charge, link })
     )
   );
-  return ok({ requested: true, deliveryStatus: "REQUESTED", deliveryCharge: charge, balance, total, paymentMethod: body.paymentMethod }, 201);
+  return ok({ requested: true, deliveryStatus: "REQUESTED", deliveryCharge: charge, chargePending: charge == null, balance, total, paymentMethod: body.paymentMethod }, 201);
 });

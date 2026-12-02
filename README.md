@@ -67,6 +67,11 @@ npm run dev              # http://localhost:3000
   item (% or ₹), a bill-level discount (type % or ₹ — the other follows), advance received (the first payment; *Full* =
   paid in full) and an optional prescription saved with the bill. Order of maths: item discounts → subtotal → bill
   discount → grand total. *Subtotal* is shown before discounts so the lines add up top-to-bottom.
+  **Offer / free items:** under any item, *＋ Add offer / free item* adds a linked line (description, qty, price 0 by default and
+  editable, tagged "Offer"). It is stored as a bill item with `parentItemId` pointing at the main item, prints under it as
+  "→ Free: Lens Cleaner 30 ML" (price ₹0.00, total "Complimentary"; a priced offer prints "→ Offer: …") on the PDF, bill page,
+  receipt, tracking page and WhatsApp text, and is ignored by the sales-by-category report. It takes no stock unless *Deduct
+  from stock* is ticked and a stock product chosen. Removing the main item removes its offers.
 - **One link**: every bill has one *Track & Download* link (`NEXT_PUBLIC_APP_URL/track/<token>`) used in the PDF, the
   receipt and the WhatsApp message. The public page shows progress, the prescription and a *Download Bill (PDF)* button
   (a wa.me link can't attach files). After saving, the app offers *Share on WhatsApp*, or use *Save & Share WhatsApp*.
@@ -227,7 +232,8 @@ npm run dev              # http://localhost:3000
 
 ## Home delivery
 
-- **Settings → Delivery:** choose a **fixed** charge or a **per-km** rate. "Minimum order for delivery" is internal: it only decides whether delivery is offered for a bill and is never shown to, nor sent to, a customer (the public bill-PDF data carries no delivery settings).
+- **Settings → Delivery:** choose a **fixed** charge, a **per-km** rate, or **Tiered (fixed zones)**. "Minimum order for delivery" is internal: it only decides whether delivery is offered for a bill and is never shown to, nor sent to, a customer (the public bill-PDF data carries no delivery settings).
+- **Tiered zones** (2–3 zones, stored as JSON in `ShopSettings.deliveryChargeTiers`): e.g. *Up to 5 km → ₹50*, *Beyond 5 km → ₹100*; with 3 zones the middle ones are "Up to N km" (distances must rise) and the last is "Beyond". The customer may enter their distance on the tracking page; if they don't, only cash on delivery is offered, the charge stays unset, and the shop picks the zone in the delivery panel of the bill page before it can confirm (for COD the shop may also change the zone; a UPI payment for a known zone can't be changed).
 - **Tracking page** (`/track/<code>`): when delivery is on and the bill reaches the minimum, a highlighted "Want it delivered to your door?" card opens the request form (address, then cash on delivery or UPI). UPI shows a QR for the exact charge, an "Open in PhonePe / GPay / Paytm" deep link (`upi://pay?pa=…&pn=…&am=…&cu=INR&tn=Delivery for Bill …`, no gateway) and the shop's WhatsApp link; the shop verifies the payment itself.
 - The request is stored on the bill (`deliveryRequested`, `deliveryAddress`, `deliveryPaymentMethod`, `deliveryStatus` REQUESTED → CONFIRMED → OUT → DELIVERED, `deliveryCharge`) and the shop gets a bell notification. On the bill page the shop confirms or cancels it; "Out for Delivery" is only offered for orders that asked for delivery, and setting it sends the customer a WhatsApp message (when "auto-send on status change" is on).
 - A client deployment's shop name starts as the client's name (`SHOP_NAME`, set by the deploy pipeline) until the owner changes it in Settings → Shop.

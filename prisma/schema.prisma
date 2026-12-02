@@ -81,7 +81,8 @@ model ShopSettings {
   annualReminderEnabled  Boolean   @default(true) // WhatsApp customers a year after their last visit
   annualReminderDays     Int       @default(365) // days after the last visit
   deliveryEnabled        Boolean   @default(false)
-  deliveryChargeType     String    @default("fixed") // "fixed" or "per_km"
+  deliveryChargeType     String    @default("fixed") // "fixed", "per_km" or "tiered"
+  deliveryChargeTiers    String? // JSON for "tiered": [{"upToKm":5,"charge":50},{"upToKm":null,"charge":100}] (2-3 zones, the last has no limit)
   deliveryFixedCharge    Float? // the flat charge when deliveryChargeType = "fixed"
   deliveryPerKm          Float     @default(0) // the rate when deliveryChargeType = "per_km"
   deliveryMinOrder       Float?
@@ -300,8 +301,14 @@ model BillItem {
   stockItemId      Int?
   stockItem        StockItem?   @relation(fields: [stockItemId], references: [id], onDelete: SetNull)
   total            Float // after the item discount: price x quantity - itemDiscount
+  // An offer / free item printed under another line ("Buy spectacles, get a lens cleaner free"): it points at its main line.
+  // Price 0 by default (editable: a discounted item). It only takes stock when a stock product (stockItemId) was chosen for it.
+  parentItemId     Int?
+  parent           BillItem?    @relation("BillItemOffers", fields: [parentItemId], references: [id], onDelete: Cascade)
+  offers           BillItem[]   @relation("BillItemOffers")
 
   @@index([stockItemId])
+  @@index([parentItemId])
 }
 
 model Prescription {

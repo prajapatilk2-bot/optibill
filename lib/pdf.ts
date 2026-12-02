@@ -6,6 +6,7 @@ import { billAmounts } from "@/lib/discount";
 import { imageFormat, upiConfigured, upiLink, upiQrAmount, upiShown, upiSlots } from "@/lib/upi";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
 import { quotationExpiry } from "@/lib/quotationDates";
+import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
 
 /** What the PDF needs from a bill (the public tracking page supplies exactly this, without private fields). */
 export type PdfBill = Pick<
@@ -28,7 +29,7 @@ export type PdfBill = Pick<
 > & {
   isWalkin?: boolean; // "Walk-in / items ready now": a small "Walk-in" label is printed next to the bill number
   // Customers only ever see the description. (categoryName is only a fallback for old bills that have no description.)
-  items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "categoryName" | "itemDiscount" | "itemDiscountType" | "gstRate">>)[];
+  items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "id" | "parentItemId" | "categoryName" | "itemDiscount" | "itemDiscountType" | "gstRate">>)[];
   prescriptions?: PrescriptionLite[];
 };
 
@@ -156,7 +157,7 @@ async function drawBill(bill: PdfBill, mainShop: ShopInfo, L: Level) {
   // A quotation is an estimate: titled QUOTATION, no GST breakdown, no payment / QR / prescription / tracking parts
   const quotation = bill.type === "QUOTATION";
   const validTill = quotation ? quotationExpiry({ date: bill.date, quotationValidDays: bill.quotationValidDays }) : null;
-  const items = bill.items ?? [];
+  const items = orderWithOffers(bill.items ?? []); // each offer / free item sits right under its main line
   const taxed = !quotation && billHasGst(items);
   const gst = gstBreakdown(items.map((it) => ({ total: it.total, gstRate: it.gstRate })), bill.total);
   y += 7 * H;
@@ -215,6 +216,17 @@ async function drawBill(bill: PdfBill, mainShop: ShopInfo, L: Level) {
       startY,
       head: [["Description", "Qty", "Price", ...(showDisc ? ["Disc"] : []), "Total"]],
       body: list.map((it) => {
+        // An offer / free item: indented under its main line, "→ Free: Lens Cleaner 30 ML", price ₹0.00, total "Complimentary"
+        if (isOfferItem(it)) {
+          const OFFER: { textColor: [number, number, number] } = { textColor: [107, 70, 10] };
+          return [
+            { content: `    → ${offerLabel(it)}: ${it.description || "—"}`, styles: OFFER },
+            { content: String(it.quantity), styles: OFFER },
+            { content: money(it.price), styles: OFFER },
+            ...(showDisc ? [{ content: "—", styles: OFFER }] : []),
+            { content: it.total === 0 ? "Complimentary" : money(it.total), styles: OFFER },
+          ];
+        }
         const d = it.itemDiscount ?? 0;
         const pct = grossOf(it) > 0 ? Math.round((d / grossOf(it)) * 1000) / 10 : 0;
         return [

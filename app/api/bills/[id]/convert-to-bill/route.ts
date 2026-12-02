@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, parseId, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { nextBillNo } from "@/lib/bills";
+import { createBillItems } from "@/lib/offerItems";
 import { moveBillStock } from "@/lib/billStock";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { costsFor } from "@/lib/profit";
@@ -50,15 +51,18 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
         paymentStatus: q.total > 0 ? "UNPAID" : "PAID",
         payments: [],
         trackingToken: newTrackingToken(),
-        items: {
-          create: q.items.map((it, i) => ({
-            categoryId: it.categoryId, categoryName: it.categoryName, subCategoryId: it.subCategoryId, subCategoryName: it.subCategoryName,
-            description: it.description, price: it.price, quantity: it.quantity, itemDiscount: it.itemDiscount, itemDiscountType: it.itemDiscountType,
-            gstRate: it.gstRate, costPrice: costs[i] || it.costPrice, total: it.total, stockItemId: it.stockItemId,
-          })),
-        },
       },
     });
+    await createBillItems(
+      tx,
+      bill.id,
+      q.items.map((it, i) => ({
+        categoryId: it.categoryId, categoryName: it.categoryName, subCategoryId: it.subCategoryId, subCategoryName: it.subCategoryName,
+        description: it.description, price: it.price, quantity: it.quantity, itemDiscount: it.itemDiscount, itemDiscountType: it.itemDiscountType,
+        gstRate: it.gstRate, costPrice: costs[i] || it.costPrice, total: it.total, stockItemId: it.stockItemId,
+        parentIndex: it.parentItemId != null ? q.items.findIndex((p) => p.id === it.parentItemId) : null, // offer items stay under their main line
+      }))
+    );
     const stockChanges = await moveBillStock(tx, q.items, "deduct");
     await tx.bill.update({ where: { id }, data: { convertedToBillId: bill.id, quotationStatus: "CONVERTED" } });
     return { bill, stockChanges };

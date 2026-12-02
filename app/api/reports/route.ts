@@ -20,7 +20,7 @@ export const GET = handle(async (req: NextRequest) => {
     // Internal view: what sold per category / sub-category (after item discounts, before any bill-level discount)
     prisma.billItem.groupBy({
       by: ["categoryName", "subCategoryName"],
-      where: { bill: { type: "BILL", deletedAt: null, date: { gte: dayStart(from), lt: dayEndExclusive(to) } } },
+      where: { parentItemId: null, bill: { type: "BILL", deletedAt: null, date: { gte: dayStart(from), lt: dayEndExclusive(to) } } }, // offer / free items are not sales of their own
       _sum: { quantity: true, total: true },
     }),
   ]);

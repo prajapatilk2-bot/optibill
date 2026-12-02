@@ -72,6 +72,7 @@ export interface BillItem {
   costPrice?: number; // what the shop paid per unit; only sent to Super Admin
   total: number; // after the item discount
   stockItemId?: number | null; // the stock line (product) picked on the bill
+  parentItemId?: number | null; // set on an offer / free item: the main line it is printed under
 }
 
 export interface Bill {
@@ -214,7 +215,8 @@ export interface ShopInfo {
   gstSlabs: import("@/lib/gst").GstSlab[];
   defaultGstRate: number | null;
   deliveryEnabled: boolean;
-  deliveryChargeType: "fixed" | "per_km";
+  deliveryChargeType: "fixed" | "per_km" | "tiered";
+  deliveryChargeTiers?: import("@/lib/delivery").DeliveryTier[] | null;
   deliveryFixedCharge: number | null;
   deliveryPerKm: number;
   deliveryMinOrder: number | null;

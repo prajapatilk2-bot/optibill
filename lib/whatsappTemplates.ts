@@ -74,24 +74,27 @@ export function shopBalanceAtStoreMessage(p: { customerName?: string | null; bil
 }
 
 /** Owner: a home-delivery request without a balance. */
-export function shopDeliveryRequestMessage(p: { customerName?: string | null; billNo: string; address: string; method: "COD" | "UPI"; charge: number; link: string }): string {
+export function shopDeliveryRequestMessage(p: { customerName?: string | null; billNo: string; address: string; method: "COD" | "UPI"; charge: number | null; link: string }): string {
   return [
     `${E.scooter} New Delivery Request!`,
     `Customer: ${who(p.customerName)}`,
     `Bill: ${p.billNo}`,
     `Address: ${p.address}`,
-    `Payment: ${p.method === "UPI" ? `UPI ${inr(p.charge)} - pending verification` : `COD ${inr(p.charge)}`}`,
+    // charge null = a tiered shop and the customer gave no distance: the shop picks the zone when it confirms
+    ...(p.charge == null ? ["Payment: COD - delivery charge: choose the zone when you confirm"] : [`Payment: ${p.method === "UPI" ? `UPI ${inr(p.charge)} - pending verification` : `COD ${inr(p.charge)}`}`]),
     `Open bill to confirm: ${p.link}`,
   ].join("\n");
 }
 
 /** Owner: the balance and a home delivery asked together (one combined payment). */
-export function shopCombinedMessage(p: { customerName?: string | null; billNo: string; balance: number; delivery: number; method: "COD" | "UPI"; reference: string; link: string }): string {
+export function shopCombinedMessage(p: { customerName?: string | null; billNo: string; balance: number; delivery: number | null; method: "COD" | "UPI"; reference: string; link: string }): string {
   return [
     `${E.bag}${E.scooter} Payment + Delivery!`,
     `Customer: ${who(p.customerName)}`,
     `Bill: ${p.billNo}`,
-    `Balance: ${inr(p.balance)} | Delivery: ${inr(p.delivery)} | Total: ${inr(p.balance + p.delivery)}`,
+    p.delivery == null
+      ? `Balance: ${inr(p.balance)} | Delivery: choose the zone when you confirm`
+      : `Balance: ${inr(p.balance)} | Delivery: ${inr(p.delivery)} | Total: ${inr(p.balance + p.delivery)}`,
     ...(p.method === "UPI"
       ? [`Ref: ${p.reference}`, `${E.warn} Verify UPI then confirm in OptiBill.`, `Open bill: ${p.link}`]
       : ["Payment: COD (collect on delivery)", `Open bill to confirm: ${p.link}`]),

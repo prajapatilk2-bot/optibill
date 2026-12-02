@@ -13,6 +13,7 @@ import DeliveryRequestForm from "./DeliveryRequestForm";
 import BalancePaymentCard from "./BalancePaymentCard";
 import { balanceToCollect } from "@/lib/balance";
 import DownloadBillButton from "./DownloadBillButton";
+import { isOfferItem, orderWithOffers } from "@/lib/offerItems";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ async function loadBill(token: string) {
     include: {
       // Items: only what the customer may see (no prices)
       // prices are never shown here; total + gstRate are only used to work out the GST included in the bill
-      items: { select: { id: true, description: true, quantity: true, total: true, gstRate: true }, orderBy: { id: "asc" } },
+      items: { select: { id: true, description: true, quantity: true, total: true, gstRate: true, parentItemId: true }, orderBy: { id: "asc" } },
       // the prescription entered together with this bill (if any)
       prescriptions: { orderBy: { id: "asc" }, take: 1 },
     },
@@ -149,6 +150,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
           shopName={shop.shopName}
           shopWhatsapp={whatsappNumber(shop.phone)}
           chargeType={shop.deliveryChargeType}
+          tiers={shop.deliveryChargeTiers ?? []}
           fixedCharge={shop.deliveryFixedCharge}
           perKm={shop.deliveryPerKm}
           note={shop.deliveryNote}
@@ -195,7 +197,12 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
       <section className="card p-4">
         <h2 className="mb-2 font-semibold text-gray-800">Items ordered</h2>
         <ul className="divide-y divide-gray-100 text-sm">
-          {bill.items.map((it) => (
+          {orderWithOffers(bill.items).map((it) => isOfferItem(it) ? (
+            <li key={it.id} className="py-1.5 pl-5 text-gray-700">
+              → <b className="text-amber-700">{it.total === 0 ? "Free" : "Offer"}:</b> {it.description}
+              {it.quantity > 1 && <span className="text-gray-500"> × {it.quantity}</span>}
+            </li>
+          ) : (
             <li key={it.id} className="py-2">
               {/* only what was typed on the bill: category / sub-category are internal */}
               <span className="font-medium text-gray-900">{it.description}</span>
@@ -292,6 +299,11 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
               ) : (
                 <>Pay <b>{formatMoney(bill.deliveryCharge)}</b> in cash when delivered.</>
               )}
+            </p>
+          )}
+          {bill.deliveryCharge == null && dStatus !== "DELIVERED" && (
+            <p className="mt-2 text-gray-700">
+              The shop will confirm your delivery charge{combinedPending ? <> (plus your balance of <b>{formatMoney(bill.balancePaymentAmount ?? 0)}</b>)</> : null}. Pay in cash when delivered.
             </p>
           )}
           <p className="mt-1 text-xs text-gray-500">Status: {DELIVERY_STATUS_LABELS[dStatus]}</p>

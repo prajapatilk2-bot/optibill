@@ -14,7 +14,7 @@ export async function billsCsv(): Promise<string> {
     orderBy: { date: "desc" },
     select: {
       billNo: true, date: true, customerName: true, customerMobile: true, total: true, amountPaid: true, amountDue: true, paymentStatus: true,
-      items: { orderBy: { id: "asc" }, select: { description: true, quantity: true, total: true, gstRate: true } },
+      items: { orderBy: { id: "asc" }, select: { description: true, quantity: true, total: true, gstRate: true, parentItemId: true } },
     },
   });
   const rows = bills.map((b) => ({
@@ -22,7 +22,7 @@ export async function billsCsv(): Promise<string> {
     Date: toDateStr(b.date),
     "Customer Name": b.customerName ?? "",
     "Customer Phone": b.customerMobile ?? "",
-    "Items": b.items.map((i) => `${i.description} x${i.quantity}`).join(", "),
+    "Items": b.items.map((i) => `${i.description} x${i.quantity}${i.parentItemId != null ? " (offer)" : ""}`).join(", "),
     Total: b.total,
     GST: gstBreakdown(b.items, b.total).totalGst, // tax included in the total (prices are GST-inclusive)
     Paid: b.amountPaid,

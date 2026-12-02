@@ -11,6 +11,7 @@ import { isSuperAdmin } from "@/lib/roles";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
 import { moveBillStock, validStockIds } from "@/lib/billStock";
+import { createBillItems } from "@/lib/offerItems";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { summarizePayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
@@ -126,9 +127,10 @@ export const POST = handle(async (req: Request) => {
             dueDate,
             trackingToken: newTrackingToken(),
             ...(isWalkin ? { isWalkin: true } : {}),
-            items: { create: items },
           },
         });
+
+        await createBillItems(tx, bill.id, items); // in order, offer items linked to their main line
 
         // Prescription linked to this bill (and the customer, when there is one)
         let prescriptionId: number | null = existingRxId;

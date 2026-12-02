@@ -9,6 +9,7 @@ import { getShop } from "@/lib/shop";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
 import { moveBillStock, validStockIds, type StockChange } from "@/lib/billStock";
+import { createBillItems } from "@/lib/offerItems";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { parseDueDate, parseNewBillPayments, paymentColumns } from "@/lib/billPayments";
 import { costsFor, stripCost } from "@/lib/profit";
@@ -121,9 +122,10 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
         payments: payments as unknown as Prisma.InputJsonValue,
         dueDate,
         ...(isQuotation ? { quotationValidDays: validDays } : {}),
-        items: { create: items },
       },
     });
+
+    await createBillItems(tx, id, items);
 
     // The prescription entered with this bill: update it, or create it if there wasn't one. (Remove one from the
     // Prescriptions page.)

@@ -39,6 +39,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
       payments: readPayments(bill.payments).map(({ mode, amount }) => ({ mode, amount })),
       items: bill.items.map((it) => ({
         id: it.id,
+        parentItemId: it.parentItemId, // an offer / free item: printed under its main line
         description: it.description, // customers only ever see what was typed (no category / sub-category)
         quantity: it.quantity,
         price: it.price,

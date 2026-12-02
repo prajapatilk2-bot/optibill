@@ -25,6 +25,14 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
     const variantRaw = r.variantId == null || r.variantId === "" ? null : Number(r.variantId);
     const variant = variantRaw != null ? variantById.get(variantRaw) : undefined;
     const row = i + 1;
+    // An offer / free item belongs to an earlier, normal line (parentIndex = that line's position in the list). One level only.
+    const parentRaw = r.parentIndex == null || r.parentIndex === "" ? null : Number(r.parentIndex);
+    if (parentRaw != null) {
+      const parent = Number.isInteger(parentRaw) && parentRaw >= 0 && parentRaw < i ? ((rawItems[parentRaw] ?? {}) as Record<string, unknown>) : null;
+      if (!parent) throw new HttpError(400, `Item ${row}: an offer item must come after the item it belongs to`);
+      if (parent.parentIndex != null && parent.parentIndex !== "") throw new HttpError(400, `Item ${row}: an offer item can't belong to another offer item`);
+    }
+    const isOffer = parentRaw != null;
     const stockRaw = r.stockItemId == null || r.stockItemId === "" ? null : Number(r.stockItemId);
     const stockItemId = stockRaw != null && Number.isInteger(stockRaw) && stockRaw > 0 ? stockRaw : null; // checked against the database when the bill is saved
     if (!Number.isFinite(price) || price < 0) throw new HttpError(400, `Item ${row}: enter a valid price`);
@@ -59,12 +67,14 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
     }
 
     return {
-      categoryId: categoryName ? categoryId : null,
-      categoryName,
-      subCategoryId: sub ? sub.id : null,
-      subCategoryName: sub ? cleanName(sub.name) : null,
-      variantId: variant ? variant.id : null,
-      variantName: variant ? cleanName(variant.name) : null,
+      // an offer item is filed under no category: it only takes stock when a stock product was chosen for it
+      categoryId: !isOffer && categoryName ? categoryId : null,
+      categoryName: isOffer ? null : categoryName,
+      subCategoryId: !isOffer && sub ? sub.id : null,
+      subCategoryName: !isOffer && sub ? cleanName(sub.name) : null,
+      variantId: !isOffer && variant ? variant.id : null,
+      variantName: !isOffer && variant ? cleanName(variant.name) : null,
+      parentIndex: parentRaw,
       stockItemId,
       description,
       price: round2(price),

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import type { ShopInfo } from "@/lib/types";
 import { DEFAULT_GST_SLABS, readSlabs } from "@/lib/gst";
+import { parseTiers } from "@/lib/delivery";
 
 export const DEFAULT_SHOP: ShopInfo = {
   shopName: "Optical Shop",
@@ -26,6 +27,7 @@ export const DEFAULT_SHOP: ShopInfo = {
   defaultGstRate: null,
   deliveryEnabled: false,
   deliveryChargeType: "fixed",
+  deliveryChargeTiers: null,
   deliveryFixedCharge: null,
   deliveryPerKm: 0,
   deliveryMinOrder: null,
@@ -59,7 +61,8 @@ export async function getShop(): Promise<ShopInfo> {
     gstSlabs: readSlabs(r.gstSlabs),
     defaultGstRate: r.defaultGstRate,
     deliveryEnabled: r.deliveryEnabled,
-    deliveryChargeType: r.deliveryChargeType === "per_km" ? "per_km" : "fixed",
+    deliveryChargeType: r.deliveryChargeType === "per_km" || r.deliveryChargeType === "tiered" ? r.deliveryChargeType : "fixed",
+    deliveryChargeTiers: r.deliveryChargeType === "tiered" ? parseTiers(r.deliveryChargeTiers) : null,
     deliveryFixedCharge: r.deliveryFixedCharge,
     deliveryPerKm: r.deliveryPerKm,
     deliveryMinOrder: r.deliveryMinOrder,
@@ -72,5 +75,5 @@ export async function getShop(): Promise<ShopInfo> {
  * "minimum order for delivery" is internal and must never reach a customer's browser.
  */
 export function publicShop(shop: ShopInfo): ShopInfo {
-  return { ...shop, deliveryEnabled: false, deliveryChargeType: "fixed", deliveryFixedCharge: null, deliveryPerKm: 0, deliveryMinOrder: null, deliveryNote: null };
+  return { ...shop, deliveryEnabled: false, deliveryChargeType: "fixed", deliveryChargeTiers: null, deliveryFixedCharge: null, deliveryPerKm: 0, deliveryMinOrder: null, deliveryNote: null };
 }

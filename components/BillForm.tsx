@@ -19,6 +19,7 @@ import UpiQrModal from "@/components/UpiQrModal";
 import ProductPicker, { resetProductCache } from "@/components/ProductPicker";
 import CategoryCascade, { cascadeText, type CascadeValue } from "@/components/CategoryCascade";
 import { upiQrOptions } from "@/lib/upi";
+import { orderWithOffers } from "@/lib/offerItems";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
 import { PageHeader } from "@/components/ui";
@@ -40,10 +41,28 @@ interface Row {
   discAmount: string;
   discSource: "percent" | "amount";
   gstRate: string; // GST % included in the price ("" = No GST); only used while GST is switched on
+  parentKey: number | null; // set on an offer / free item: the key of the main row it belongs to
+  deduct: boolean; // offer items only: take it out of stock (stockItemId is then the product)
 }
 
 let rowKey = 1;
-const newRow = (gstRate = ""): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", variantId: "", autoDesc: "", stockItemId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent", gstRate });
+const newRow = (gstRate = ""): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", variantId: "", autoDesc: "", stockItemId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent", gstRate, parentKey: null, deduct: false });
+/** An offer / free item under a main row: price 0 by default (editable: it may be a discounted item) */
+const newOffer = (parentKey: number): Row => ({ ...newRow(), parentKey, price: "0" });
+/** The row's GST rate: an offer item uses its main row's */
+const gstOfRow = (r: Row, all: Row[]) => (r.parentKey != null ? all.find((x) => x.key === r.parentKey)?.gstRate ?? "" : r.gstRate);
+/** Rows that end up on the bill: blank rows are dropped, and so are offer items without a description / with a blank main row */
+const isUsedRow = (r: Row, all: Row[]): boolean =>
+  r.parentKey == null
+    ? !!(r.categoryId || r.description.trim() || r.price)
+    : !!(r.description.trim() || (r.price !== "" && r.price !== "0")) && all.some((p) => p.key === r.parentKey && isUsedRow(p, all));
+/** Item numbers count the main rows only (offer items hang under their main row) */
+const mainNumbers = (all: Row[]) => {
+  const m = new Map<number, number>();
+  let n = 0;
+  for (const r of all) m.set(r.key, r.parentKey == null ? ++n : n);
+  return m;
+};
 
 const grossOf = (r: Row) => round2((Number(r.price) || 0) * (Number(r.quantity) || 0));
 const discOf = (r: Row) => {
@@ -84,15 +103,21 @@ type RxForm = typeof RX_BLANK;
 
 const selectAll = (e: React.FocusEvent<HTMLInputElement>) => e.target.select();
 const LABEL = "block text-xs font-semibold text-gray-600";
+const OFFER_LABEL = "block text-[10px] font-bold uppercase tracking-wide text-gray-500";
 const MOBILE_ONLY = "text-[10px] font-bold uppercase tracking-wide text-gray-500 xl:hidden";
 
 // ---------------------------------------------------------------- editing: bill -> form state
 /** The bill's saved items as form rows. Discounts are loaded as exact rupee amounts (no rounding drift). */
 function rowsFromBill(bill: Bill, gstOn: boolean): Row[] {
-  const rows = (bill.items ?? []).map((it): Row => {
+  const keyOf = new Map<number, number>(); // saved item id -> row key (offer items point at their main line)
+  const rows = orderWithOffers(bill.items ?? []).map((it): Row => {
     const gross = round2(it.price * it.quantity);
+    const key = rowKey++;
+    keyOf.set(it.id, key);
     return {
-      key: rowKey++,
+      key,
+      parentKey: it.parentItemId != null ? keyOf.get(it.parentItemId) ?? null : null,
+      deduct: it.parentItemId != null && it.stockItemId != null,
       categoryId: it.categoryId != null ? String(it.categoryId) : "",
       subCategoryId: it.subCategoryId != null ? String(it.subCategoryId) : "",
       variantId: it.variantId != null ? String(it.variantId) : "",
@@ -233,7 +258,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const total = round2(subtotal - discAmount);
   // GST is inclusive: taken out of the prices, so the total does not change
   const gst = useMemo(
-    () => gstBreakdown(rows.map((r) => ({ total: grossOf(r) - discOf(r), gstRate: gstOn && r.gstRate ? Number(r.gstRate) : null })), total),
+    () => gstBreakdown(rows.map((r) => ({ total: grossOf(r) - discOf(r), gstRate: gstOn && gstOfRow(r, rows) ? Number(gstOfRow(r, rows)) : null })), total),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, total, gstOn]
   );
@@ -254,6 +279,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   // ---- stock: how many of each tracked stock line this bill would use: the product picked on the row, else the most specific line
   // (variant, then sub-category, then category)
   const lineOfRow = (r: Row) =>
+    r.parentKey != null && !r.deduct ? null : // an offer item takes no stock unless asked to
     (r.stockItemId ? stock.find((s) => String(s.id) === r.stockItemId) : undefined) ??
     stockFor(stock, r.categoryId ? Number(r.categoryId) : null, r.subCategoryId ? Number(r.subCategoryId) : null, r.variantId ? Number(r.variantId) : null);
   const wanted = useMemo(() => {
@@ -284,7 +310,19 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   }
 
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const remove = (key: number) => setRows((rs) => (rs.length === 1 ? [newRow(defaultGst)] : rs.filter((r) => r.key !== key)));
+  const remove = (key: number) =>
+    setRows((rs) => {
+      const left = rs.filter((r) => r.key !== key && r.parentKey !== key); // removing a main item removes its offer items too
+      return left.length === 0 ? [newRow(defaultGst)] : left;
+    });
+  /** "＋ Add offer / free item": a new linked line right under the main row (after its other offers) */
+  const addOffer = (parentKey: number) =>
+    setRows((rs) => {
+      let at = rs.findIndex((r) => r.key === parentKey);
+      while (at + 1 < rs.length && rs[at + 1].parentKey === parentKey) at++;
+      return [...rs.slice(0, at + 1), newOffer(parentKey), ...rs.slice(at + 1)];
+    });
+  const numberOf = useMemo(() => mainNumbers(rows), [rows]);
 
   const rxFilled = showRx && !pickedRx && Object.values(rx).some((v) => v.trim());
   const hasName = !!cust.linked || !!cust.name.trim();
@@ -303,15 +341,19 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
       const d = Number(validDays);
       if (!Number.isInteger(d) || d < 1 || d > MAX_VALID_DAYS) return `Valid for must be a whole number of days, 1 to ${MAX_VALID_DAYS}`;
     }
-    const used = rows.filter((r) => r.categoryId || r.description.trim() || r.price);
-    if (used.length === 0) return "Add at least one item";
-    for (const [i, r] of used.entries()) {
+    const used = rows.filter((r) => isUsedRow(r, rows));
+    if (used.filter((r) => r.parentKey == null).length === 0) return "Add at least one item";
+    const nums = mainNumbers(used);
+    for (const r of used) {
+      const isOffer = r.parentKey != null;
+      const label = isOffer ? `Offer item under item ${nums.get(r.key)}` : `Item ${nums.get(r.key)}`;
       // the description is what the customer sees on their bill
-      if (!r.description.trim()) return `Item ${i + 1}: enter a description (it is printed on the customer's bill)`;
-      if (r.price === "" || Number(r.price) < 0 || Number.isNaN(Number(r.price))) return `Item ${i + 1}: enter a price`;
+      if (!r.description.trim()) return `${label}: enter a description (it is printed on the customer's bill)`;
+      if (r.price === "" || Number(r.price) < 0 || Number.isNaN(Number(r.price))) return `${label}: enter a price`;
       const q = Number(r.quantity);
-      if (!Number.isInteger(q) || q < 1) return `Item ${i + 1}: quantity must be at least 1`;
-      const e = rowError(r, i);
+      if (!Number.isInteger(q) || q < 1) return `${label}: quantity must be at least 1`;
+      if (isOffer && r.deduct && !r.stockItemId) return `${label}: choose the stock product to deduct, or untick "Deduct from stock"`;
+      const e = rowError(r, (nums.get(r.key) ?? 1) - 1);
       if (e) return e;
     }
     if (discountError) return discountError;
@@ -334,6 +376,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   async function save() {
     const err = validate();
     if (err) return toast.error(err);
+    const usedRows = rows.filter((r) => isUsedRow(r, rows));
     setSaving(true);
     try {
       const created = await api<Bill & { customerCreated?: boolean; whatsapp?: "sent" | "disconnected" | "none" }>(bill ? `/api/bills/${bill.id}` : "/api/bills", {
@@ -356,17 +399,16 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
           dueDate: pay.amountDue > 0 && dueDate ? dueDate : undefined,
           prescription: rxFilled ? rx : undefined,
           prescriptionId: !editing && pickedRx ? pickedRx.id : undefined,
-          items: rows
-            .filter((r) => r.categoryId || r.description.trim() || r.price)
-            .map((r) => ({
+          items: usedRows.map((r) => ({
+              parentIndex: r.parentKey != null ? usedRows.findIndex((p) => p.key === r.parentKey) : null, // offer item: position of its main line
               categoryId: r.categoryId ? Number(r.categoryId) : null,
               subCategoryId: r.subCategoryId ? Number(r.subCategoryId) : null,
               variantId: r.variantId ? Number(r.variantId) : null,
-              stockItemId: r.stockItemId ? Number(r.stockItemId) : null,
+              stockItemId: r.parentKey != null && !r.deduct ? null : r.stockItemId ? Number(r.stockItemId) : null, // an offer item only takes stock when asked to
               description: r.description,
               price: Number(r.price),
               quantity: Number(r.quantity),
-              gstRate: gstOn && r.gstRate !== "" ? Number(r.gstRate) : null,
+              gstRate: gstOn && gstOfRow(r, rows) !== "" ? Number(gstOfRow(r, rows)) : null,
               itemDiscountType: r.discSource === "percent" ? "PERCENT" : "AMOUNT",
               itemDiscountValue: Number(r.discSource === "percent" ? r.discPercent : r.discAmount) || 0,
             })),
@@ -442,6 +484,59 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
           </div>
 
           {rows.map((r, i) => {
+            const n = numberOf.get(r.key) ?? 1;
+            // ---- an offer / free item: a slim line under its main row
+            if (r.parentKey != null) {
+              const od = discOf(r);
+              const offerStock = r.deduct ? stock.find((x) => String(x.id) === r.stockItemId) : undefined;
+              return (
+                <div key={r.key} role="row" aria-label={`Offer item for item ${n}`} className="border-b border-gray-200 bg-amber-50/70 py-2 pl-3 pr-1 sm:pl-6">
+                  <div className="flex flex-wrap items-end gap-x-2 gap-y-1.5">
+                    <span className="mb-2 inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800" title="Offer item, printed under its main item">
+                      <span aria-hidden>↳</span> Offer
+                    </span>
+                    <div className="min-w-[10rem] flex-1">
+                      <span className={OFFER_LABEL}>Offer / free item</span>
+                      <input className="input-sm" placeholder="e.g. Lens Cleaner 30 ML" value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} aria-label={`Offer description for item ${n}`} />
+                    </div>
+                    <div className="w-16">
+                      <span className={OFFER_LABEL}>Qty</span>
+                      <input className="input-sm text-center" type="number" inputMode="numeric" min="1" step="1" value={r.quantity} onFocus={selectAll} onChange={(e) => update(r.key, { quantity: e.target.value })} aria-label={`Offer quantity for item ${n}`} />
+                    </div>
+                    <div className="w-24">
+                      <span className={OFFER_LABEL}>Price</span>
+                      <input className="input-sm text-right" type="number" inputMode="decimal" min="0" step="any" placeholder="0" value={r.price} onFocus={selectAll} onChange={(e) => update(r.key, { price: e.target.value })} aria-label={`Offer price for item ${n}`} />
+                    </div>
+                    <div className="w-24 pb-1.5 text-right">
+                      <span className={OFFER_LABEL}>Total</span>
+                      <p className="text-sm font-bold tabular-nums text-gray-900">{grossOf(r) - od === 0 ? <span className="text-amber-700">Free</span> : formatMoney(grossOf(r) - od)}</p>
+                    </div>
+                    <button type="button" className="mb-0.5 h-9 w-9 rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600" onClick={() => remove(r.key)} aria-label={`Remove offer item for item ${n}`}>
+                      ✕
+                    </button>
+                  </div>
+                  {!quotation && (
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <label className="flex min-h-[32px] cursor-pointer items-center gap-1.5 text-xs text-gray-700">
+                        <input type="checkbox" className="h-4 w-4 accent-indigo-600" checked={r.deduct} onChange={(e) => update(r.key, { deduct: e.target.checked, ...(e.target.checked ? {} : { stockItemId: "" }) })} />
+                        Deduct from stock
+                      </label>
+                      {r.deduct && (
+                        <select className="input-sm max-w-xs" value={r.stockItemId} onChange={(e) => update(r.key, { stockItemId: e.target.value })} aria-label={`Stock product for the offer item of item ${n}`}>
+                          <option value="">Choose stock product…</option>
+                          {stock.map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {x.category?.name ? `${x.category.name} › ` : ""}{x.productName} ({x.currentStock} in stock)
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {offerStock && offerStock.currentStock < (Number(r.quantity) || 0) && <span className="text-xs font-medium text-amber-700">⚠️ only {offerStock.currentStock} in stock: you can still save</span>}
+                    </div>
+                  )}
+                </div>
+              );
+            }
             const cat = categories.find((c) => String(c.id) === r.categoryId);
             const subs = cat?.subCategories ?? [];
             const line = lineOfRow(r);
@@ -449,7 +544,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
             const need = line ? Math.max(0, (wanted.get(line.id) ?? 0) - (alreadyUsed.get(line.id) ?? 0)) : 0;
             const g = grossOf(r);
             const d = discOf(r);
-            const err = rowError(r, i);
+            const err = rowError(r, n - 1);
             const stockName = line ? `${cat?.name}${line.subCategoryId ? " › " + subs.find((x) => x.id === line.subCategoryId)?.name : ""}` : "";
             return (
               <div
@@ -458,12 +553,12 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 ref={i === rows.length - 1 ? lastRowRef : undefined}
                 className={`grid grid-cols-4 items-end gap-x-1.5 gap-y-1 border-b border-gray-200 py-2 xl:items-center xl:gap-x-2 ${gstOn ? COLS_GST : COLS} ${i % 2 ? "bg-gray-50/60" : ""}`}
               >
-                <span role="cell" className="hidden text-center text-xs font-semibold text-gray-500 xl:block">{i + 1}</span>
+                <span role="cell" className="hidden text-center text-xs font-semibold text-gray-500 xl:block">{n}</span>
 
                 {/* Category, then (only if it has any) an optional SubCategory underneath */}
                 <div role="cell" className="order-1 col-span-3 space-y-1 xl:order-none xl:col-span-1">
-                  <span className={MOBILE_ONLY}>Item {i + 1} · Category</span>
-                  <CategoryCascade categories={categories} labelPrefix={`Item ${i + 1} `} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId, variantId: r.variantId }} onChange={(v) => onCascade(r, v)} />
+                  <span className={MOBILE_ONLY}>Item {n} · Category</span>
+                  <CategoryCascade categories={categories} labelPrefix={`Item ${n} `} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId, variantId: r.variantId }} onChange={(v) => onCascade(r, v)} />
                 </div>
 
                 {/* Product: the stock products of this category (optional). Picking one fills the description and price, which stay editable. */}
@@ -474,7 +569,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                     subCategoryId={r.subCategoryId}
                     variantId={r.variantId}
                     value={r.stockItemId}
-                    ariaLabel={`Item ${i + 1} product`}
+                    ariaLabel={`Item ${n} product`}
                     onPick={(p) =>
                       update(
                         r.key,
@@ -540,7 +635,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                         max="100"
                         step="any"
                         placeholder="0"
-                        aria-label={`Item ${i + 1} discount %`}
+                        aria-label={`Item ${n} discount %`}
                         aria-invalid={!!err}
                         title={err ?? "Discount in %"}
                         value={shownPct(r)}
@@ -558,7 +653,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                         min="0"
                         step="any"
                         placeholder="0"
-                        aria-label={`Item ${i + 1} discount amount`}
+                        aria-label={`Item ${n} discount amount`}
                         aria-invalid={!!err}
                         title={err ?? "Discount in rupees"}
                         value={shownAmt(r)}
@@ -573,7 +668,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 {gstOn && (
                   <div role="cell" className="order-8 col-span-4 xl:order-none xl:col-span-1">
                     <span className={MOBILE_ONLY}>GST (included in the price)</span>
-                    <select className="input-sm" value={r.gstRate} onChange={(e) => update(r.key, { gstRate: e.target.value })} aria-label={`Item ${i + 1} GST`}>
+                    <select className="input-sm" value={r.gstRate} onChange={(e) => update(r.key, { gstRate: e.target.value })} aria-label={`Item ${n} GST`}>
                       <option value="">No GST</option>
                       {shop.gstSlabs.map((sl) => (
                         <option key={sl.rate} value={sl.rate}>
@@ -591,7 +686,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 </div>
 
                 <div role="cell" className="order-2 self-start text-right xl:order-none xl:self-center">
-                  <button type="button" className="h-10 w-9 rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600 xl:h-8 xl:w-6" onClick={() => remove(r.key)} aria-label={`Remove item ${i + 1}`}>
+                  <button type="button" className="h-10 w-9 rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600 xl:h-8 xl:w-6" onClick={() => remove(r.key)} aria-label={`Remove item ${n}`}>
                     ✕
                   </button>
                 </div>
@@ -606,6 +701,11 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                     ⚠️ This bill uses {need} {stockName}, but only {line.currentStock} in stock — you can still save it.
                   </p>
                 )}
+                <div role="cell" className="order-10 col-span-4 xl:order-none xl:col-span-full">
+                  <button type="button" className="text-xs font-semibold text-indigo-700 hover:underline" onClick={() => addOffer(r.key)} aria-label={`Add offer or free item under item ${n}`}>
+                    ＋ Add offer / free item
+                  </button>
+                </div>
               </div>
             );
           })}

@@ -8,7 +8,7 @@ import { eyeSummary, formatDate, formatDateTime, formatMoney, formatTime, todayS
 import { openBillPdf } from "@/lib/pdf";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { STATUS_LABELS, STATUS_STYLES, isOrderStatus, orderStatusOptions, type OrderStatus } from "@/lib/orderStatus";
-import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/delivery";
+import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS, tierLabel } from "@/lib/delivery";
 import { upiReference } from "@/lib/balance";
 import { canEditRecords, canSeeFinance, isSuperAdmin } from "@/lib/roles";
 import { billProfit } from "@/lib/profit-math";
@@ -17,6 +17,7 @@ import { QuotationStatusBadge, QuotationTag, WalkinTag } from "@/components/Quot
 import { PAYMENT_MODES, type Bill, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
+import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
 import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
 import CollectPayment from "@/components/CollectPayment";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
@@ -44,6 +45,7 @@ function BillView() {
   const [bill, setBill] = useState<Bill | null>(null);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [zoneSel, setZoneSel] = useState("");
   const [sendingWa, setSendingWa] = useState(false); // "📱 Send WhatsApp" dialog
   const [paying, setPaying] = useState(false); // "record additional payment" dialog
   const [payForm, setPayForm] = useState<{ mode: PaymentMode; amount: string; note: string; paidAt: string }>({ mode: "Cash", amount: "", note: "", paidAt: "" });
@@ -104,11 +106,19 @@ function BillView() {
     }
   }
 
+  // Tiered (fixed zones) shop: the zone picked for a delivery request (default: the zone of the distance the customer gave)
+  const tiers = shop.deliveryChargeType === "tiered" ? shop.deliveryChargeTiers ?? [] : [];
+  const askedZone = bill?.deliveryCharge != null ? tiers.findIndex((t) => t.charge === bill.deliveryCharge) : -1;
+  const zoneValue = zoneSel !== "" ? zoneSel : askedZone >= 0 ? String(askedZone) : "";
+  const zoneLocked = bill?.deliveryCharge != null && bill.deliveryPaymentMethod === "UPI"; // already paid by UPI: can't change
+  const needsZone = tiers.length > 0 && bill?.deliveryStatus === "REQUESTED";
+
   async function answerDelivery(action: "confirm" | "cancel") {
     if (!bill) return;
+    if (action === "confirm" && needsZone && zoneValue === "" && bill.deliveryCharge == null) return toast.error("Choose the delivery zone first");
     setBusy(true);
     try {
-      setBill(await api<Bill>(`/api/bills/${bill.id}/delivery`, { method: "PUT", json: { action } }));
+      setBill(await api<Bill>(`/api/bills/${bill.id}/delivery`, { method: "PUT", json: { action, ...(action === "confirm" && needsZone && zoneValue !== "" ? { zone: Number(zoneValue) } : {}) } }));
       toast.success(action === "confirm" ? "Delivery confirmed" : "Delivery request cancelled");
     } catch (e) {
       toast.error((e as Error).message);
@@ -349,7 +359,7 @@ function BillView() {
           <p className="whitespace-pre-line text-sm text-gray-700">{bill.deliveryAddress}</p>
           <p className="mt-2 text-sm text-gray-600">
             {bill.deliveryDistanceKm != null && <>~{bill.deliveryDistanceKm} km · </>}
-            Delivery charge <b>{formatMoney(bill.deliveryCharge ?? 0)}</b> ·{" "}
+            Delivery charge {bill.deliveryCharge != null ? <b>{formatMoney(bill.deliveryCharge)}</b> : <b className="text-amber-700">not set — choose the zone</b>} ·{" "}
             <b>{bill.deliveryPaymentMethod ? PAYMENT_METHOD_LABELS[bill.deliveryPaymentMethod] : "—"}</b>
             {bill.deliveryRequestedAt && <> · requested {formatDateTime(bill.deliveryRequestedAt)}</>}
           </p>
@@ -375,13 +385,27 @@ function BillView() {
           )}
           {bill.deliveryPaymentMethod === "COD" && bill.balancePaidWithDelivery && bill.balancePaymentStatus === "PENDING" && (
             <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
-              Collect {formatMoney((bill.deliveryCharge ?? 0) + (bill.balancePaymentAmount ?? 0))} in cash on delivery ({formatMoney(bill.balancePaymentAmount ?? 0)} balance + {formatMoney(bill.deliveryCharge ?? 0)} delivery). Mark the balance paid below once you have it.
+              {bill.deliveryCharge != null
+                ? <>Collect {formatMoney(bill.deliveryCharge + (bill.balancePaymentAmount ?? 0))} in cash on delivery ({formatMoney(bill.balancePaymentAmount ?? 0)} balance + {formatMoney(bill.deliveryCharge)} delivery). Mark the balance paid below once you have it.</>
+                : <>Collect {formatMoney(bill.balancePaymentAmount ?? 0)} balance plus the delivery charge (choose the zone above) in cash on delivery. Mark the balance paid below once you have it.</>}
             </p>
+          )}
+          {needsZone && (
+            <div className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2">
+              <label className="label" htmlFor="d-zone">Delivery zone{bill.deliveryDistanceKm != null ? ` (customer said ~${bill.deliveryDistanceKm} km)` : " (the customer gave no distance)"}</label>
+              <select id="d-zone" className="input max-w-xs" value={zoneValue} disabled={busy || zoneLocked} onChange={(e) => setZoneSel(e.target.value)}>
+                <option value="">Select zone…</option>
+                {tiers.map((t, i) => (
+                  <option key={i} value={i}>{tierLabel(tiers, i)} — {formatMoney(t.charge)}</option>
+                ))}
+              </select>
+              {zoneLocked && <p className="mt-1 text-xs text-gray-500">The customer has already paid this charge by UPI.</p>}
+            </div>
           )}
           {(bill.deliveryStatus === "REQUESTED" || bill.deliveryStatus === "CONFIRMED") && (
             <div className="mt-3 flex flex-wrap gap-2">
               {bill.deliveryStatus === "REQUESTED" && (
-                <button className="btn-primary" disabled={busy} onClick={() => answerDelivery("confirm")}>
+                <button className="btn-primary" disabled={busy || (needsZone && bill.deliveryCharge == null && zoneValue === "")} onClick={() => answerDelivery("confirm")}>
                   {bill.deliveryPaymentMethod === "UPI" ? "✅ Payment Verified - Confirm Delivery" : "Confirm delivery"}
                 </button>
               )}
@@ -437,7 +461,14 @@ function BillView() {
 
         {/* Mobile: item cards */}
         <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200 sm:hidden">
-          {bill.items?.map((it) => (
+          {orderWithOffers(bill.items ?? []).map((it) => isOfferItem(it) ? (
+            <li key={it.id} className="bg-amber-50/60 py-2 pl-7 pr-3 text-sm">
+              <div className="flex justify-between gap-2">
+                <span className="text-gray-800">→ <b>{offerLabel(it)}:</b> {it.description}{it.quantity > 1 ? ` × ${it.quantity}` : ""}</span>
+                <span className="font-semibold">{it.total === 0 ? "Complimentary" : formatMoney(it.total)}</span>
+              </div>
+            </li>
+          ) : (
             <li key={it.id} className="p-3 text-sm">
               <div className="flex justify-between gap-2">
                 <span className="font-medium">{it.description || it.categoryName || "—"}</span>
@@ -472,7 +503,18 @@ function BillView() {
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
-            {bill.items?.map((it) => (
+            {orderWithOffers(bill.items ?? []).map((it) => isOfferItem(it) ? (
+              <tr key={it.id} className="bg-amber-50/60 print:bg-transparent">
+                <td className="td print:hidden" />
+                <td className="td print:hidden" />
+                <td className="td pl-6">→ <b>{offerLabel(it)}:</b> {it.description || "—"}</td>
+                <td className="td text-center">{it.quantity}</td>
+                <td className="td text-right">{formatMoney(it.price)}</td>
+                <td className="td text-right"><span className="text-gray-300">—</span></td>
+                {hasGst && <td className="td text-right"><span className="text-gray-300">—</span></td>}
+                <td className="td text-right font-medium">{it.total === 0 ? "Complimentary" : formatMoney(it.total)}</td>
+              </tr>
+            ) : (
               <tr key={it.id}>
                 <td className="td text-indigo-700 print:hidden">{it.categoryName || "—"}</td>
                 <td className="td text-indigo-700 print:hidden">{it.subCategoryName || "—"}</td>

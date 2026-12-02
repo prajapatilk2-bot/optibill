@@ -83,7 +83,7 @@ export function billRows(list: Bill[]) {
       Date: csvDateTime(b.date),
       "Customer Name": b.customerName ?? "",
       Mobile: b.customerMobile ?? "",
-      Items: items.map((it) => `${it.description || it.categoryName || "Item"} x${it.quantity}`).join("; "),
+      Items: items.map((it) => `${it.description || it.categoryName || "Item"} x${it.quantity}${it.parentItemId != null ? " (offer)" : ""}`).join("; "),
       Subtotal: a.gross,
       Discount: a.savings,
       GST: r2(gstBreakdown(items.map((it) => ({ total: it.total, gstRate: it.gstRate })), b.total).totalGst),
