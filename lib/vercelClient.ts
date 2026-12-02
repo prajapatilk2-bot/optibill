@@ -4,7 +4,7 @@ import { Vercel } from "@vercel/sdk";
 const client = () => {
   const bearerToken = process.env.VERCEL_API_TOKEN;
   if (!bearerToken) throw new Error("VERCEL_API_TOKEN not set");
-  return new Vercel({ bearerToken, ...(process.env.VERCEL_API_URL ? { serverURL: process.env.VERCEL_API_URL } : {}) }); // VERCEL_API_URL: for tests only
+  return new Vercel({ bearerToken, timeoutMs: 15_000, ...(process.env.VERCEL_API_URL ? { serverURL: process.env.VERCEL_API_URL } : {}) }); // VERCEL_API_URL: for tests only
 };
 const team = () => (process.env.VERCEL_TEAM_ID ? { teamId: process.env.VERCEL_TEAM_ID } : {});
 

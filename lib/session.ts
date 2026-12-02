@@ -30,15 +30,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
 /** For API routes: returns the user or throws 401 / 403. Pass roles to restrict access. */
 export async function requireUser(...roles: Role[]): Promise<SessionUser> {
-  const user = await getSessionUser();
+  // The login lookup and the subscription check (cached for 30 s) start together, not one after the other
+  const [user, sub] = await Promise.all([getSessionUser(), getSubscription()]);
   if (!user) throw new HttpError(401, "Unauthorized");
   // A Master Admin can do everything a Super Admin can
   const allowed = roles.length === 0 || roles.includes(user.role) || (user.role === "MASTER_ADMIN" && roles.includes("SUPER_ADMIN"));
   if (!allowed) throw new HttpError(403, "You don't have permission to do this");
   // A suspended / expired subscription locks the whole app (the Master Admin is never locked out)
-  if (user.role !== "MASTER_ADMIN") {
-    const sub = await getSubscription();
-    if (sub.blocked) throw new HttpError(402, "Your subscription has expired. Contact your vendor to renew.");
-  }
+  if (user.role !== "MASTER_ADMIN" && sub.blocked) throw new HttpError(402, "Your subscription has expired. Contact your vendor to renew.");
   return user;
 }

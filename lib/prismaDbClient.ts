@@ -121,7 +121,7 @@ export function parseCreateReply(data: unknown): PrismaDbResult {
 // ------------------------------------------------------------------------------------------------ API calls
 async function get(path: string): Promise<unknown | null> {
   try {
-    const res = await fetch(`${PRISMA_API}${path}`, { headers: { Authorization: `Bearer ${token()}` } });
+    const res = await fetch(`${PRISMA_API}${path}`, { headers: { Authorization: `Bearer ${token()}` }, signal: AbortSignal.timeout(10_000) });
     console.log(`[prisma-db] GET ${path} -> ${res.status}`);
     if (!res.ok) return null;
     const j = await res.json();
@@ -138,6 +138,7 @@ export async function createPrismaDatabase(clientSlug: string): Promise<PrismaDb
     method: "POST",
     headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
     body: JSON.stringify({ name: `optibill-${clientSlug}`, region: REGION }),
+    signal: AbortSignal.timeout(25_000),
   });
   if (!res.ok) throw new Error(`Prisma DB creation failed: ${res.status} ${maskUrl((await res.text()).slice(0, 300))}`);
   const created = await res.json();
@@ -162,6 +163,6 @@ export async function createPrismaDatabase(clientSlug: string): Promise<PrismaDb
 }
 
 export async function deletePrismaDatabase(projectId: string): Promise<void> {
-  const res = await fetch(`${PRISMA_API}/projects/${encodeURIComponent(projectId)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token()}` } });
+  const res = await fetch(`${PRISMA_API}/projects/${encodeURIComponent(projectId)}`, { method: "DELETE", headers: { Authorization: `Bearer ${token()}` }, signal: AbortSignal.timeout(15_000) });
   if (!res.ok && res.status !== 404) throw new Error(`Prisma DB deletion failed: ${res.status} ${maskUrl((await res.text()).slice(0, 300))}`);
 }

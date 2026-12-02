@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   await requireUser();
   const id = parseId(params.id);
+  // the reminder settings are read while the customer is being loaded
+  const settingsQuery = prisma.shopSettings.findUnique({ where: { id: 1 }, select: { annualReminderEnabled: true, annualReminderDays: true } });
   const customer = await prisma.customer.findFirst({
     where: { id, deletedAt: null },
     include: {
@@ -21,7 +23,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
   if (!customer) throw new HttpError(404, "Customer not found");
   // Last visit = their latest bill; the next annual reminder is due `days` after it
   const last = customer.bills.find((b) => b.type === "BILL")?.date ?? null; // bills are newest first
-  const settings = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { annualReminderEnabled: true, annualReminderDays: true } });
+  const settings = await settingsQuery;
   const days = settings?.annualReminderDays ?? 365;
   return ok({
     ...customer,

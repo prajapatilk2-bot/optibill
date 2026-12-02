@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import useSWR from "swr";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { hasExpiry } from "@/lib/subscriptionDates";
 import { DEPLOY_IN_PROGRESS, DEPLOY_STEP_LABEL, statusBadge, type ClientRow, type DeploymentStatus } from "@/lib/clientTypes";
-import { ConfirmDialog, EmptyState, Modal, PageHeader, Spinner } from "@/components/ui";
+import { ConfirmDialog, EmptyState, Modal, PageHeader } from "@/components/ui";
+import { RowsSkeleton } from "@/components/Skeleton";
+import { fresh } from "@/lib/swr";
 import { useToast } from "@/components/Toast";
 
 export default function ClientsPage() {
   const toast = useToast();
-  const [clients, setClients] = useState<ClientRow[] | null>(null);
   const [suspending, setSuspending] = useState<ClientRow | null>(null);
   const [dateFor, setDateFor] = useState<{ client: ClientRow; activate: boolean } | null>(null);
   const [date, setDate] = useState("");
@@ -21,17 +23,15 @@ export default function ClientsPage() {
   const [typed, setTyped] = useState("");
   const [login, setLogin] = useState<{ shop: string; username: string; password: string } | null>(null); // first login, shown once
 
-  const load = useCallback(async () => {
-    try {
-      setClients(await api<ClientRow[]>("/api/admin/clients"));
-    } catch (e) {
-      toast.error((e as Error).message);
-      setClients([]);
-    }
-  }, [toast]);
+  // The list comes from our own database only (no Vercel / Prisma calls) and is cached (SWR): opening the page again shows
+  // the last list at once and refreshes it quietly.
+  const { data, error, mutate } = useSWR<ClientRow[]>("/api/admin/clients");
+  const clients = data ?? (error ? [] : undefined);
   useEffect(() => {
-    load();
-  }, [load]);
+    if (error) toast.error((error as Error).message);
+  }, [error, toast]);
+  const load = () => mutate(fresh<ClientRow[]>("/api/admin/clients"), { revalidate: false });
+  const setClients = (fn: (list: ClientRow[] | undefined) => ClientRow[] | undefined) => mutate(fn, { revalidate: false });
 
   async function update(c: ClientRow, json: Record<string, unknown>, done: string) {
     setBusy(true);
@@ -48,30 +48,44 @@ export default function ClientsPage() {
     }
   }
 
-  // While any deployment is running, check its status every 5 seconds (each check also looks at the Vercel build)
+  // Asks the server for one client's deployment status (this is the only thing here that can reach Vercel, and only for a
+  // deployment that is in progress).
+  type DeployState = { deploymentStatus: DeploymentStatus; deploymentUrl: string; deployedAt: string | null; deploymentError: string | null };
+  async function checkStatus(id: string, quiet = true) {
+    try {
+      const st = await api<DeployState>(`/api/admin/clients/${id}/deploy/status`);
+      setClients((list) => list && list.map((c) => (c.id === id ? { ...c, ...st } : c)));
+      if (st.deploymentStatus === "LIVE") toast.success("Deployment is live");
+      else if (st.deploymentStatus === "FAILED") toast.error(st.deploymentError || "Deployment failed");
+      else if (!quiet) toast.success(`Status: ${DEPLOY_STEP_LABEL[st.deploymentStatus] ?? st.deploymentStatus}`);
+    } catch (e) {
+      if (!quiet) toast.error((e as Error).message);
+    }
+  }
+
+  // While a deployment is running the page checks it for you: one check at a time (a slow answer never lets requests pile
+  // up), every 5 s at first, then every 15 s, and it gives up after 30 minutes (use "Check status" after that).
   const running = clients?.filter((c) => c.deploymentStatus && DEPLOY_IN_PROGRESS.includes(c.deploymentStatus)).map((c) => c.id).join(",") ?? "";
   useEffect(() => {
     if (!running) return;
     let stopped = false;
-    const tick = async () => {
+    let timer: ReturnType<typeof setTimeout>;
+    const startedAt = Date.now();
+    const loop = async (n: number) => {
+      if (stopped || Date.now() - startedAt > 30 * 60_000) return;
       for (const id of running.split(",")) {
-        try {
-          const st = await api<{ deploymentStatus: DeploymentStatus; deploymentUrl: string; deployedAt: string | null; deploymentError: string | null }>(`/api/admin/clients/${id}/deploy/status`);
-          if (stopped) return;
-          setClients((list) => list && list.map((c) => (c.id === id ? { ...c, ...st } : c)));
-          if (st.deploymentStatus === "LIVE") toast.success("Deployment is live");
-          if (st.deploymentStatus === "FAILED") toast.error(st.deploymentError || "Deployment failed");
-        } catch {
-          /* keep polling; a failed check is retried */
-        }
+        if (stopped) return;
+        await checkStatus(id);
       }
+      timer = setTimeout(() => loop(n + 1), n < 24 ? 5000 : 15000);
     };
-    const t = setInterval(tick, 5000);
+    timer = setTimeout(() => loop(0), 5000);
     return () => {
       stopped = true;
-      clearInterval(t);
+      clearTimeout(timer);
     };
-  }, [running, toast]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running]);
 
   async function deploy(c: ClientRow) {
     setBusy(true);
@@ -115,7 +129,13 @@ export default function ClientsPage() {
   };
   const deployActions = (c: ClientRow) => {
     const st = c.deploymentStatus ?? "NOT_DEPLOYED";
-    if (DEPLOY_IN_PROGRESS.includes(st)) return <span className="text-xs text-gray-500">{DEPLOY_STEP_LABEL[st]}</span>;
+    if (DEPLOY_IN_PROGRESS.includes(st))
+      return (
+        <div className="text-xs text-gray-500">
+          {DEPLOY_STEP_LABEL[st]}{" "}
+          <button className="font-semibold text-indigo-600 hover:underline" onClick={() => checkStatus(c.id, false)}>Check status</button>
+        </div>
+      );
     if (st === "LIVE")
       return (
         <div className="flex items-center gap-x-3 whitespace-nowrap text-sm font-medium">
@@ -168,8 +188,8 @@ export default function ClientsPage() {
         <Link href="/admin/clients/new" className="btn-primary">+ New Client</Link>
       </PageHeader>
 
-      {clients === null ? (
-        <Spinner />
+      {clients === undefined ? (
+        <RowsSkeleton rows={6} cols={7} />
       ) : clients.length === 0 ? (
         <div className="card">
           <EmptyState icon="🏢" title="No clients yet" hint="Add each shop you deploy OptiBill for, to track its subscription." action={<Link href="/admin/clients/new" className="btn-primary">+ New Client</Link>} />

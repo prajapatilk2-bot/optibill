@@ -10,14 +10,18 @@ import { getShop } from "@/lib/shop";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const user = await getSessionUser();
+  // Everything the layout needs is looked up together (not one after the other)
+  const [user, subscription, login, main] = await Promise.all([
+    getSessionUser(),
+    getSubscription(),
+    verifyToken(cookies().get(COOKIE_NAME)?.value), // its issue time identifies this login
+    getShop(),
+  ]);
   // Deactivated / removed user with a still-valid cookie: send to login (the flag avoids a redirect loop).
   if (!user) redirect("/login?expired=1");
   // Suspended / expired subscription: the whole app is locked (the Master Admin is never locked out)
-  const plan = user.role === "MASTER_ADMIN" ? null : await getSubscription();
+  const plan = user.role === "MASTER_ADMIN" ? null : subscription;
   if (plan?.blocked) redirect("/subscription-expired");
-  const login = await verifyToken(cookies().get(COOKIE_NAME)?.value); // its issue time identifies this login
-  const main = await getShop();
   return (
     <AppShell user={user} shop={main}>
       {plan?.warn && plan.daysLeft !== null && (
