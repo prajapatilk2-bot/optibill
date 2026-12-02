@@ -7,6 +7,7 @@ import { FAVICON_IMAGE, LOGO_IMAGE } from "@/lib/imageUpload";
 import { useShop } from "@/components/SessionContext";
 import { useToast } from "@/components/Toast";
 import ImageField from "@/components/ImageField";
+import LicenseKeyInfo from "@/components/settings/LicenseKeyInfo";
 
 export default function ShopProfileForm() {
   const shop = useShop();
@@ -75,7 +76,8 @@ export default function ShopProfileForm() {
         <label className="label" htmlFor="s-addr">Address</label>
         <textarea id="s-addr" className="input" rows={3} value={form.address} onChange={set("address")} maxLength={500} />
       </div>
-      <p className="text-xs text-gray-500">Shown in the app, on PDF bills, in WhatsApp messages and on the customer tracking page. Branches can have their own (Sub-Stores tab).</p>
+      <p className="text-xs text-gray-500">Shown in the app, on PDF bills, in WhatsApp messages and on the customer tracking page.</p>
+      <LicenseKeyInfo />
       <div className="flex justify-end">
         <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Save profile"}</button>
       </div>

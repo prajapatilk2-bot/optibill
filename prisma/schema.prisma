@@ -9,25 +9,6 @@ datasource db {
   directUrl = env("DIRECT_URL") // Neon *direct* connection (used by migrations)
 }
 
-// Branch / sub-store location. Staff tagged to one only see that branch's records.
-model SubStore {
-  id            Int            @id @default(autoincrement())
-  name          String
-  address       String?
-  phone         String?
-  // Branding used on this branch's bills, receipts and tracking pages
-  tagline       String?
-  email         String?
-  gstNumber     String?
-  logoBase64    String? // base64 data URL
-  faviconBase64 String? // base64 data URL
-  createdAt     DateTime       @default(now())
-  users         User[]
-  bills         Bill[]
-  customers     Customer[]
-  prescriptions Prescription[]
-}
-
 model User {
   id                Int                  @id @default(autoincrement())
   name              String
@@ -36,9 +17,7 @@ model User {
   passwordChangedAt DateTime? // logins issued before this moment are no longer valid
   resetTokens       PasswordResetToken[]
   passwordHash      String
-  role              String               @default("STAFF") // SUPER_ADMIN | MANAGER | STAFF | SUB_STORE_STAFF
-  subStoreId        Int?
-  subStore          SubStore?            @relation(fields: [subStoreId], references: [id])
+  role              String               @default("STAFF") // SUPER_ADMIN | MANAGER | STAFF
   isActive          Boolean              @default(true)
   createdAt         DateTime             @default(now())
 }
@@ -178,8 +157,6 @@ model Customer {
   gender             String? // Male | Female | Other
   address            String?
   notes              String?
-  subStoreId         Int?
-  subStore           SubStore?      @relation(fields: [subStoreId], references: [id])
   // Soft delete: set when a Super Admin / Manager deletes the customer (their bills stay). The mobile number is
   // rewritten to "<mobile>#deleted-<id>" at the same time, so the number can be registered again.
   deletedAt          DateTime?
@@ -187,8 +164,6 @@ model Customer {
   createdAt          DateTime       @default(now())
   bills              Bill[]
   prescriptions      Prescription[]
-
-  @@index([subStoreId])
 }
 
 model Bill {
@@ -225,8 +200,6 @@ model Bill {
   items           BillItem[]
   createdAt       DateTime   @default(now())
 
-  subStoreId       Int?
-  subStore         SubStore?         @relation(fields: [subStoreId], references: [id])
   trackingToken    String            @unique // 8 random chars, used in the public /track/<token> link
   isWalkin         Boolean           @default(false) // walk-in / items ready now: no automatic WhatsApp messages for this bill
   orderStatus      String            @default("ORDER_RECEIVED") // ORDER_RECEIVED | IN_PROGRESS | READY_FOR_PICKUP | OUT_FOR_DELIVERY | DELIVERED
@@ -238,7 +211,6 @@ model Bill {
   @@index([type, date])
   @@index([convertedToBillId])
   @@index([customerId])
-  @@index([subStoreId])
   @@index([paymentStatus])
 }
 
@@ -312,15 +284,12 @@ model Prescription {
   frameSize    String? // e.g. 52-18-140
   doctorName   String?
   remarks      String?
-  subStoreId   Int?
-  subStore     SubStore? @relation(fields: [subStoreId], references: [id])
   linkedBillId Int? // the bill this prescription was created from
   linkedBill   Bill?     @relation(fields: [linkedBillId], references: [id], onDelete: SetNull)
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   @@index([customerId])
-  @@index([subStoreId])
   @@index([linkedBillId])
 }
 

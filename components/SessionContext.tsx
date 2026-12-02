@@ -16,7 +16,7 @@ function useCtx() {
   return v;
 }
 
-/** The logged-in user (role, branch…) */
+/** The logged-in user (name, role) */
 export const useUser = () => useCtx().user;
 /** Shop profile + delivery settings */
 export const useShop = () => useCtx().shop;

@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, readJson, round2, HttpError } from "@/lib/http";
-import { requireUser, scopeFilter } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { isOrderStatus } from "@/lib/orderStatus";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   const user = await requireUser();
   const id = parseId(params.id);
-  const bill = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, include: billInclude });
+  const bill = await prisma.bill.findFirst({ where: { id }, include: billInclude });
   if (!bill) throw new HttpError(404, "Bill not found");
   // A bill made by converting a quotation says where it came from
   const convertedFrom = bill.type === "BILL" ? await prisma.bill.findFirst({ where: { convertedToBillId: id }, select: { id: true, billNo: true } }) : null;
@@ -37,7 +37,7 @@ export const PATCH = handle(async (req: Request, { params }: { params: { id: str
   const id = parseId(params.id);
   const { orderStatus } = await readJson(req);
   if (!isOrderStatus(orderStatus)) throw new HttpError(400, "Invalid order status");
-  const existing = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, select: { id: true, orderStatus: true, type: true } });
+  const existing = await prisma.bill.findFirst({ where: { id }, select: { id: true, orderStatus: true, type: true } });
   if (!existing) throw new HttpError(404, "Bill not found");
   if (existing.type === "QUOTATION") throw new HttpError(400, "A quotation has no order status. Convert it to a bill first.");
   const bill = await prisma.bill.update({
@@ -55,7 +55,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
   const body = await readJson(req);
-  const existing = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, include: { items: true, prescriptions: { orderBy: { id: "asc" }, take: 1 } } });
+  const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true, prescriptions: { orderBy: { id: "asc" }, take: 1 } } });
   if (!existing) throw new HttpError(404, "Bill not found");
   const isQuotation = existing.type === "QUOTATION";
   if (isQuotation && existing.quotationStatus === "CONVERTED") throw new HttpError(400, "This quotation was converted to a bill. Edit the bill instead.");
@@ -120,7 +120,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
       const link = { customerId: customer?.id ?? null, name: customerName!, mobile: customerMobile };
       const current = existing.prescriptions[0];
       if (current) await tx.prescription.update({ where: { id: current.id }, data: { ...rx, ...link } });
-      else await tx.prescription.create({ data: { ...rx, ...link, date: toDateStr(existing.date), subStoreId: existing.subStoreId, linkedBillId: id } });
+      else await tx.prescription.create({ data: { ...rx, ...link, date: toDateStr(existing.date), linkedBillId: id } });
     }
     return tx.bill.findUniqueOrThrow({ where: { id }, include: billInclude });
   });
@@ -133,7 +133,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   const user = await requireUser("SUPER_ADMIN", "MANAGER");
   const id = parseId(params.id);
-  const existing = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, include: { items: true } });
+  const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true } });
   if (!existing) throw new HttpError(404, "Bill not found");
   await prisma.$transaction(async (tx) => {
     if (existing.type !== "QUOTATION") await moveBillStock(tx, existing.items, "restore"); // a quotation never took any stock

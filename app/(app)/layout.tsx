@@ -6,8 +6,6 @@ import SubscriptionWarningBanner from "@/components/SubscriptionWarningBanner";
 import AppShell from "@/components/AppShell";
 import { getSessionUser } from "@/lib/session";
 import { getShop } from "@/lib/shop";
-import { prisma } from "@/lib/db";
-import { resolveBranding, subStoreBrandingSelect } from "@/lib/branding";
 
 export const dynamic = "force-dynamic";
 
@@ -20,10 +18,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (plan?.blocked) redirect("/subscription-expired");
   const login = await verifyToken(cookies().get(COOKIE_NAME)?.value); // its issue time identifies this login
   const main = await getShop();
-  // Branch staff work under their branch's own branding (sidebar logo + name); bills carry their own branding anyway.
-  const sub = user.subStoreId ? await prisma.subStore.findUnique({ where: { id: user.subStoreId }, select: subStoreBrandingSelect }) : null;
   return (
-    <AppShell user={user} shop={resolveBranding(main, sub)}>
+    <AppShell user={user} shop={main}>
       {plan?.warn && plan.daysLeft !== null && (
         <SubscriptionWarningBanner daysLeft={plan.daysLeft} loginKey={String(login?.iat ?? "")} whatsappUrl={vendorWhatsappLink(plan.shopName)} />
       )}

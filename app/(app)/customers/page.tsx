@@ -17,12 +17,11 @@ import useSWR from "swr";
 import { fresh } from "@/lib/swr";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
-import { canEditRecords, canSeeFinance } from "@/lib/roles";
+import { canEditRecords } from "@/lib/roles";
 
 export default function CustomersPage() {
   const toast = useToast();
   const role = useUser().role;
-  const showBranch = canSeeFinance(role);
   const canEdit = canEditRecords(role); // Edit / Delete: Super Admin and Manager only
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
@@ -102,7 +101,7 @@ export default function CustomersPage() {
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{c.name}</p>
                     <a href={`tel:${c.mobile}`} className="text-sm text-indigo-600">{c.mobile}</a>{c.gender && <span className="ml-2 text-xs text-gray-500">{c.gender}</span>}
-                    <p className="mt-0.5 text-xs text-gray-500">Added {formatDate(c.createdAt)}{showBranch ? ` · ${c.subStore?.name ?? "Main"}` : ""}</p>
+                    <p className="mt-0.5 text-xs text-gray-500">Added {formatDate(c.createdAt)}</p>
                   </div>
                   <Link href={`/customers/${c.id}`} className="btn-secondary shrink-0">
                     View
@@ -127,7 +126,6 @@ export default function CustomersPage() {
                   <th className="th">Mobile</th>
                   <th className="th">Gender</th>
                   <th className="th">Created</th>
-                  {showBranch && <th className="th">Branch</th>}
                   <th className="th text-right">Actions</th>
                 </tr>
               </thead>
@@ -138,7 +136,6 @@ export default function CustomersPage() {
                     <td className="td">{c.mobile}</td>
                     <td className="td">{c.gender || <span className="text-gray-400">—</span>}</td>
                     <td className="td">{formatDate(c.createdAt)}</td>
-                    {showBranch && <td className="td">{c.subStore?.name ?? <span className="text-gray-400">Main</span>}</td>}
                     <td className="td text-right">
                       <Link href={`/customers/${c.id}`} className="font-medium text-indigo-600 hover:underline">
                         View

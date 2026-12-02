@@ -106,7 +106,6 @@ export default function AppShell({ user, shop, children }: { user: SessionUser; 
       <p className="truncate text-sm font-semibold text-gray-800">{user.name}</p>
       <p className="truncate text-xs text-gray-500">
         {ROLE_LABELS[user.role]}
-        {user.subStoreName ? ` · ${user.subStoreName}` : ""}
       </p>
     </div>
   );

@@ -7,7 +7,6 @@ import DeliveryForm from "@/components/settings/DeliveryForm";
 import PaymentsForm from "@/components/settings/PaymentsForm";
 import TaxForm from "@/components/settings/TaxForm";
 import UsersPanel from "@/components/settings/UsersPanel";
-import SubStoresPanel from "@/components/settings/SubStoresPanel";
 import CategoriesPanel from "@/components/settings/CategoriesPanel";
 import ExportPanel from "@/components/settings/ExportPanel";
 import WhatsAppPanel from "@/components/settings/WhatsAppPanel";
@@ -23,7 +22,6 @@ const TABS = [
   { key: "whatsapp", label: "💬 WhatsApp", adminOnly: false },
   { key: "export", label: "📤 Export Data", adminOnly: true },
   { key: "users", label: "👥 Users", adminOnly: true },
-  { key: "stores", label: "🏬 Sub-Stores", adminOnly: true },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -57,7 +55,6 @@ export default function SettingsPage() {
         {tab === "whatsapp" && <WhatsAppPanel />}
         {tab === "export" && <ExportPanel />}
         {tab === "users" && <UsersPanel />}
-        {tab === "stores" && <SubStoresPanel />}
       </div>
     </>
   );

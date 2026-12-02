@@ -9,8 +9,8 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export async function signToken(user: { id: number; username: string; role: string; subStoreId: number | null }) {
-  return new SignJWT({ username: user.username, role: user.role, subStoreId: user.subStoreId })
+export async function signToken(user: { id: number; username: string; role: string }) {
+  return new SignJWT({ username: user.username, role: user.role })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(user.id))
     .setIssuedAt()

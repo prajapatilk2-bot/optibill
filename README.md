@@ -40,10 +40,9 @@ npm run dev              # http://localhost:3000
 ## Features
 
 - **Users & roles** (Settings → Users): `SUPER_ADMIN` (everything), `MANAGER` (no users/settings), `STAFF` (billing,
-  customers, prescriptions, order status; no expenses/reports/settings), `SUB_STORE_STAFF` (like staff, but only sees
-  records of their own sub-store; new records are tagged automatically). Users are deactivated, never deleted.
+  customers, prescriptions, order status; no expenses/reports/settings). Users can be disabled or removed by the owner.
   Roles are re-checked against the database on every request, so changes and deactivation apply immediately.
-- **Sub-stores** (Settings → Sub-Stores). Super Admin / Manager see a *Branch* column on bills, customers and prescriptions.
+- **One shop per deployment**: one client = one deployment = one shop. There are no branches / sub-stores. The shop owner's **License Key** (unique per deployment, the proof of purchase) is shown read-only in Settings → Shop.
 - **Shop settings** (Settings → Shop): name, tagline, phone, address and logo — used in the sidebar, login page,
   PDF bills, WhatsApp messages and the customer tracking page.
 - **Order tracking**: every bill gets an 8-character token. Staff set the order status on the bill page; customers see
@@ -72,9 +71,7 @@ npm run dev              # http://localhost:3000
   Stock Count | Low Alert. Saving a bill deducts what it sells from the matching line (the subcategory's own line, otherwise the
   category's; never below 0); the bill form shows hints/warnings but never blocks saving; the dashboard lists low stock;
   *Adjust Stock* sets an exact quantity with an optional reason (kept in a small log). Deleting a bill does not restore stock.
-- **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop. Each branch (Settings →
-  Sub-Stores) can have its own logo, favicon, name, tagline, GST, address, phone and email; a branch's bills use the branch's
-  branding on the PDF, receipt, WhatsApp message, tracking page, and branch staff see it in the app.
+- **Branding**: shop logo, favicon (browser tab icon), GST number and address in Settings → Shop; used on the PDF, receipt, WhatsApp message and tracking page.
 - **Annual eye-checkup reminders (manual)**: **Reminders** in the sidebar (Manager and above, with a count) lists customers whose last
   bill is old enough (default 365 days, set in **Settings → WhatsApp**; the page can change it) and who were not reminded recently.
   Tick customers and press *Send to Selected*, or *Send Now* on one row; each message goes from the shop's WhatsApp and the customer

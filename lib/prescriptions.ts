@@ -2,7 +2,6 @@ import { HttpError, isDateStr, str } from "@/lib/http";
 import { normalizeMobile } from "@/lib/customers";
 import { prisma } from "@/lib/db";
 import { toDateStr } from "@/lib/dates";
-import { scopeFilter, type SessionUser } from "@/lib/session";
 import { LENS_COATINGS, LENS_TYPES, checkValue, type RxField } from "@/lib/rx";
 
 /** One typed value, checked against the optical rules (SPH ±20 in 0.25 steps, AXIS 1–180 …). Empty -> null. */
@@ -29,21 +28,19 @@ const short = (v: unknown, max: number, label: string) => {
  * Prescription form / API body -> Prisma data. Optical values are checked here too, so they are right whatever sent them.
  * An AXIS without a CYL is dropped. `add` / `pd` (the older single fields) are kept in step: right-eye ADD and far PD.
  */
-export async function parsePrescriptionBody(body: Record<string, unknown>, user: SessionUser) {
+export async function parsePrescriptionBody(body: Record<string, unknown>) {
   let name: string | null = str(body.name);
   let mobile = str(body.mobile);
   if (mobile) mobile = normalizeMobile(mobile);
   const date = str(body.date) ?? str(body.examDate) ?? toDateStr();
   if (!isDateStr(date)) throw new HttpError(400, "Invalid exam date");
 
-  // A saved customer (visible to this user) overrides any typed name / mobile.
+  // A saved customer overrides any typed name / mobile.
   let customerId: number | null = null;
-  let customerSubStoreId: number | null = null;
   if (body.customerId != null && body.customerId !== "") {
-    const c = await prisma.customer.findFirst({ where: { id: Number(body.customerId), ...scopeFilter(user), deletedAt: null } });
+    const c = await prisma.customer.findFirst({ where: { id: Number(body.customerId), deletedAt: null } });
     if (!c) throw new HttpError(400, "Selected customer no longer exists");
     customerId = c.id;
-    customerSubStoreId = c.subStoreId;
     name = c.name;
     mobile = c.mobile;
   }
@@ -87,7 +84,7 @@ export async function parsePrescriptionBody(body: Record<string, unknown>, user:
   if ("billNo" in body || "linkedBillId" in body) {
     const billNo = str(body.billNo);
     if (billNo) {
-      const bill = await prisma.bill.findFirst({ where: { billNo, ...scopeFilter(user) }, select: { id: true, customerId: true } });
+      const bill = await prisma.bill.findFirst({ where: { billNo }, select: { id: true, customerId: true } });
       if (!bill) throw new HttpError(400, `Bill ${billNo} was not found`);
       if (customerId && bill.customerId && bill.customerId !== customerId) throw new HttpError(400, "That bill belongs to a different customer");
       data.linkedBillId = bill.id;
@@ -95,5 +92,5 @@ export async function parsePrescriptionBody(body: Record<string, unknown>, user:
       data.linkedBillId = null;
     }
   }
-  return { customerSubStoreId, data };
+  return { data };
 }

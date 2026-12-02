@@ -6,6 +6,4 @@ export interface SessionUser {
   name: string;
   username: string;
   role: Role;
-  subStoreId: number | null;
-  subStoreName: string | null;
 }

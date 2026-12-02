@@ -3,7 +3,6 @@ import { prisma } from "@/lib/db";
 import { getShop } from "@/lib/shop";
 import { isTrackingToken } from "@/lib/tracking";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
-import { resolveBranding } from "@/lib/branding";
 import { iconMetadata } from "@/lib/favicon";
 import { upiConfigured, upiLink } from "@/lib/upi";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
@@ -14,18 +13,13 @@ import DownloadBillButton from "./DownloadBillButton";
 
 export const dynamic = "force-dynamic";
 
-// Customer links are private: keep them out of search engines. The tab shows the (branch's) shop name and favicon.
+// Customer links are private: keep them out of search engines. The tab shows the shop name and favicon.
 export async function generateMetadata({ params }: { params: { token: string } }): Promise<Metadata> {
-  const [shop, bill] = await Promise.all([
-    getShop(),
-    isTrackingToken(params.token)
-      ? prisma.bill.findUnique({ where: { trackingToken: params.token.toLowerCase() }, select: { subStore: { select: { name: true, faviconBase64: true } } } })
-      : null,
-  ]);
+  const shop = await getShop();
   return {
-    title: `Track your order — ${bill?.subStore?.name ?? shop.shopName}`,
+    title: `Track your order — ${shop.shopName}`,
     robots: { index: false, follow: false },
-    ...iconMetadata(bill?.subStore?.faviconBase64, shop.favicon),
+    ...iconMetadata(shop.favicon),
   };
 }
 
@@ -36,8 +30,6 @@ async function loadBill(token: string) {
       // Items: only what the customer may see (no prices)
       // prices are never shown here; total + gstRate are only used to work out the GST included in the bill
       items: { select: { id: true, description: true, quantity: true, total: true, gstRate: true }, orderBy: { id: "asc" } },
-      // the branch's own name / logo / address / GST when the bill belongs to one
-      subStore: { select: { name: true, tagline: true, phone: true, address: true, email: true, gstNumber: true, logoBase64: true } },
       deliveryRequests: { orderBy: { requestedAt: "desc" } },
       // the prescription entered together with this bill (if any)
       prescriptions: { orderBy: { id: "asc" }, take: 1 },
@@ -49,7 +41,7 @@ type LoadedBill = NonNullable<Awaited<ReturnType<typeof loadBill>>>;
 
 export default async function TrackPage({ params }: { params: { token: string } }) {
   const bill = isTrackingToken(params.token) ? await loadBill(params.token) : null;
-  const shop = resolveBranding(await getShop(), bill?.subStore);
+  const shop = await getShop();
 
   return (
     <main className="min-h-screen bg-gradient-to-b from-indigo-50 to-white px-4 py-6">

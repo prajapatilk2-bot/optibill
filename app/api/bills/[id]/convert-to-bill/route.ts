@@ -1,7 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, HttpError } from "@/lib/http";
-import { requireUser, scopeFilter } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { nextBillNo } from "@/lib/bills";
 import { moveBillStock } from "@/lib/billStock";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
@@ -26,7 +26,7 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
   const created = await prisma.$transaction(async (tx) => {
     // Lock the quotation so two people can't convert it twice
     await tx.$queryRaw`SELECT "id" FROM "Bill" WHERE "id" = ${id} FOR UPDATE`;
-    const q = await tx.bill.findFirst({ where: { id, ...scopeFilter(user) }, include: { items: { orderBy: { id: "asc" } } } });
+    const q = await tx.bill.findFirst({ where: { id }, include: { items: { orderBy: { id: "asc" } } } });
     if (!q) throw new HttpError(404, "Quotation not found");
     if (q.type !== "QUOTATION") throw new HttpError(400, "This is not a quotation");
     if (q.quotationStatus === "CONVERTED") throw new HttpError(409, "This quotation was already converted to a bill");
@@ -49,7 +49,6 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
         dueAmount: q.total,
         paymentStatus: q.total > 0 ? "UNPAID" : "PAID",
         payments: [],
-        subStoreId: q.subStoreId,
         trackingToken: newTrackingToken(),
         items: {
           create: q.items.map((it, i) => ({

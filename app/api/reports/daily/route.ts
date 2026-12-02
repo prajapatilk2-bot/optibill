@@ -29,7 +29,7 @@ export const GET = handle(async (req: NextRequest) => {
     prisma.bill.findMany({
       where: { type: "BILL", date: { gte: start, lt: end } },
       orderBy: { date: "desc" },
-      include: { subStore: { select: { name: true } }, customer: { select: { deletedAt: true } }, items: { select: { total: true, quantity: true, costPrice: true, gstRate: true } } },
+      include: { customer: { select: { deletedAt: true } }, items: { select: { total: true, quantity: true, costPrice: true, gstRate: true } } },
     }),
     prisma.$queryRaw<{ mode: string; total: number; older: number }[]>(Prisma.sql`
       SELECT p->>'mode' AS mode, SUM((p->>'amount')::double precision) AS total,

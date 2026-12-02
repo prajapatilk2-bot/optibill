@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, type Role } from "@/lib/roles";
-import type { SubStore, UserRow } from "@/lib/types";
+import type { UserRow } from "@/lib/types";
 import { ConfirmDialog, EmptyState, Modal, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
 
-const blank = { name: "", username: "", email: "", password: "", role: "STAFF" as Role, subStoreId: "", isActive: true };
+const blank = { name: "", username: "", email: "", password: "", role: "STAFF" as Role, isActive: true };
 
 /** Managers sign in with an email, so "Forgot password" can reach them (Staff don't need one). */
 const usesEmail = (r: Role) => r === "SUPER_ADMIN" || r === "MANAGER";
@@ -18,7 +18,6 @@ const ROLE_BADGE: Record<Role, string> = {
   SUPER_ADMIN: "bg-purple-100 text-purple-800",
   MANAGER: "bg-blue-100 text-blue-800",
   STAFF: "bg-gray-100 text-gray-700",
-  SUB_STORE_STAFF: "bg-amber-100 text-amber-800",
 };
 
 export default function UsersPanel() {
@@ -26,7 +25,6 @@ export default function UsersPanel() {
   const me = useUser();
   const isMaster = me.role === "MASTER_ADMIN";
   const [users, setUsers] = useState<UserRow[] | null>(null);
-  const [stores, setStores] = useState<SubStore[]>([]);
   const [editing, setEditing] = useState<UserRow | "new" | null>(null);
   const [toggling, setToggling] = useState<UserRow | null>(null);
   const [deleting, setDeleting] = useState<UserRow | null>(null);
@@ -37,9 +35,7 @@ export default function UsersPanel() {
 
   const load = useCallback(async () => {
     try {
-      const [u, s] = await Promise.all([api<UserRow[]>("/api/users"), api<SubStore[]>("/api/sub-stores")]);
-      setUsers(u);
-      setStores(s);
+      setUsers(await api<UserRow[]>("/api/users"));
     } catch (e) {
       toast.error((e as Error).message);
       setUsers([]);
@@ -49,10 +45,10 @@ export default function UsersPanel() {
     load();
   }, [load]);
 
-  // A shop owner creates Managers and Staff (Sub-Store Staff only when the shop has sub-stores). Another Super Admin is not offered.
+  // A shop owner creates Managers and Staff. Another Super Admin is not offered.
   const editingSelf = editing !== null && editing !== "new" && editing.id === me.id;
   const editingSuper = editing !== null && editing !== "new" && editing.role === "SUPER_ADMIN";
-  const roleOptions: Role[] = ASSIGNABLE_ROLES.filter((r) => (r === "SUPER_ADMIN" ? isMaster || editingSuper : r === "SUB_STORE_STAFF" ? stores.length > 0 || form.role === "SUB_STORE_STAFF" : true));
+  const roleOptions: Role[] = ASSIGNABLE_ROLES.filter((r) => (r === "SUPER_ADMIN" ? isMaster || editingSuper : true));
   // Super Admin accounts (the owner's own, others) are not managed by a shop owner, except editing yourself
   const manageable = (u: UserRow) => isMaster || u.role !== "SUPER_ADMIN" || u.id === me.id;
 
@@ -60,7 +56,7 @@ export default function UsersPanel() {
     setEditing(u);
     setError("");
     setShowPw(false);
-    setForm(u === "new" ? blank : { name: u.name, username: u.username, email: u.email ?? "", password: "", role: u.role, subStoreId: u.subStoreId ? String(u.subStoreId) : "", isActive: u.isActive });
+    setForm(u === "new" ? blank : { name: u.name, username: u.username, email: u.email ?? "", password: "", role: u.role, isActive: u.isActive });
   }
 
   async function save(e: React.FormEvent) {
@@ -69,7 +65,6 @@ export default function UsersPanel() {
     if (editing === "new" && !form.username.trim()) return setError("Username is required");
     if (editing === "new" && form.password.length < 6) return setError("Password must be at least 6 characters");
     if (editing !== "new" && form.password !== "" && form.password.length < 6) return setError("The new password must be at least 6 characters (or leave it blank to keep the current one)");
-    if (form.role === "SUB_STORE_STAFF" && !form.subStoreId) return setError("Choose a sub-store for Sub-Store Staff");
     if (usesEmail(form.role) && !form.email.trim()) return setError("Email is required for Managers");
     setBusy(true);
     setError("");
@@ -77,7 +72,6 @@ export default function UsersPanel() {
       const body = {
         name: form.name,
         role: form.role,
-        subStoreId: form.role === "SUB_STORE_STAFF" ? Number(form.subStoreId) : null,
         email: usesEmail(form.role) ? form.email : "",
         isActive: form.isActive,
         ...(form.password ? { password: form.password } : {}), // blank on edit = keep the current password
@@ -154,7 +148,6 @@ export default function UsersPanel() {
     <>
       <span>{u.username}</span>
       {u.email && <span className="block text-xs text-gray-500">{u.email}</span>}
-      {u.subStore && <span className="block text-xs text-gray-500">{u.subStore.name}</span>}
     </>
   );
 
@@ -237,23 +230,11 @@ export default function UsersPanel() {
               </select>
               <p className="mt-1 text-xs text-gray-500">
                 {editingSelf && "You can't change your own role."}
-                {!editingSelf && form.role === "SUPER_ADMIN" && "Full access, including users, settings and all branches."}
+                {!editingSelf && form.role === "SUPER_ADMIN" && "Full access, including users and settings."}
                 {!editingSelf && form.role === "MANAGER" && "Billing, customers, prescriptions, expenses and reports. No users or settings."}
                 {!editingSelf && form.role === "STAFF" && "Billing, customers, prescriptions and order status. No expenses, reports or settings."}
-                {!editingSelf && form.role === "SUB_STORE_STAFF" && "Same as Staff, but only sees records of their own sub-store."}
               </p>
             </div>
-            {form.role === "SUB_STORE_STAFF" && (
-              <div>
-                <label className="label" htmlFor="u-store">Sub-store *</label>
-                <select id="u-store" className="input" value={form.subStoreId} onChange={(e) => setForm({ ...form, subStoreId: e.target.value })}>
-                  <option value="">Choose…</option>
-                  {stores.map((s) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
-              </div>
-            )}
             {usesEmail(form.role) && (
               <div>
                 <label className="label" htmlFor="u-email">Email *</label>

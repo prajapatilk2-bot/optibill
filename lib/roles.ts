@@ -1,6 +1,6 @@
 // Roles & permissions (safe to import from client and server code).
 // MASTER_ADMIN (the vendor, on the vendor's own deployment) can do everything a SUPER_ADMIN can, plus the /admin client panel.
-export const ROLES = ["MASTER_ADMIN", "SUPER_ADMIN", "MANAGER", "STAFF", "SUB_STORE_STAFF"] as const;
+export const ROLES = ["MASTER_ADMIN", "SUPER_ADMIN", "MANAGER", "STAFF"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -8,12 +8,11 @@ export const ROLE_LABELS: Record<Role, string> = {
   SUPER_ADMIN: "Super Admin",
   MANAGER: "Manager",
   STAFF: "Staff",
-  SUB_STORE_STAFF: "Sub-Store Staff",
 };
 
 export const isRole = (v: unknown): v is Role => typeof v === "string" && (ROLES as readonly string[]).includes(v);
 
-/** Expenses, reports and the Branch column: Super Admin and Manager only. */
+/** Expenses and reports: Super Admin and Manager only. */
 export const canSeeFinance = (r: Role) => isSuperAdmin(r) || r === "MANAGER";
 /** Stock management (the /stock page and its APIs): Super Admin and Manager. */
 export const canManageStock = (r: Role) => isSuperAdmin(r) || r === "MANAGER";

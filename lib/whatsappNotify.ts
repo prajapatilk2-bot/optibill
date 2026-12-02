@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/db";
-import { resolveBranding, subStoreBrandingSelect } from "@/lib/branding";
 import { getShop } from "@/lib/shop";
 import { getWhatsappSettings, isConfigured, sendWhatsAppMessage } from "@/lib/whatsappServer";
 import { newBillMessage, statusChangeMessage } from "@/lib/whatsappTemplates";
@@ -32,14 +31,13 @@ async function loadBill(billId: number) {
       type: true,
       isWalkin: true,
       trackingToken: true,
-      subStore: { select: subStoreBrandingSelect },
       customer: { select: { deletedAt: true } },
     },
   });
   // Nothing is sent automatically for: quotations, customers without a number, deleted customers, and
   // bills flagged "Walk-in / items ready now" (neither the new-bill message nor any later status message).
   if (!bill?.customerMobile || bill.customer?.deletedAt || bill.type !== "BILL" || bill.isWalkin) return null;
-  const shop = resolveBranding(await getShop(), bill.subStore); // a branch bill is sent under the branch's name
+  const shop = await getShop();
   return { bill, shopName: shop.shopName };
 }
 

@@ -17,7 +17,6 @@ import { PAYMENT_MODES, type Bill, type DeliveryRequest, type PaymentMode } from
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
 import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
-import { resolveBranding } from "@/lib/branding";
 import CollectPayment from "@/components/CollectPayment";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
@@ -171,8 +170,7 @@ function BillView() {
   const amounts = billAmounts(bill);
   const hasGst = !quotation && billHasGst(bill.items); // a quotation is an estimate: no tax breakdown
   const gst = gstBreakdown(bill.items ?? [], bill.total); // GST is inclusive: already inside the prices
-  // A branch bill is branded with that branch's logo, name, address, phone and GST
-  const brand = resolveBranding(shop, bill.subStore);
+  const brand = shop;
 
   return (
     <>
@@ -356,12 +354,6 @@ function BillView() {
             <p className="font-semibold">{bill.billNo}{bill.isWalkin && <span className="ml-2 align-middle"><WalkinTag /></span>}</p>
             <p className="mt-2 text-xs font-medium uppercase tracking-wide text-gray-500">Date</p>
             <p>{formatDate(bill.date)} · {formatTime(bill.date)}</p>
-            {canSeeFinance(user.role) && (
-              <>
-                <p className="mt-2 text-xs font-medium uppercase tracking-wide text-gray-500">Branch</p>
-                <p>{bill.subStore?.name ?? "Main store"}</p>
-              </>
-            )}
           </div>
           <div>
             <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Customer</p>

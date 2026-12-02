@@ -3,9 +3,8 @@ import { Prisma } from "@prisma/client";
 import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
 import { HttpError, isDateStr } from "@/lib/http";
 import { isPaymentStatus } from "@/lib/payments";
-import { subStoreBrandingSelect } from "@/lib/branding";
 import { customerDeletedSelect } from "@/lib/billCustomerMask";
-import { scopeFilter, type SessionUser } from "@/lib/session";
+import type { SessionUser } from "@/lib/session";
 
 /** Next number for today: bills YYYYMMDD-0001, 0002, ... ; quotations QT-YYYYMMDD-0001 ... (a counter per kind and day). */
 export async function nextBillNo(tx: Prisma.TransactionClient, now = new Date(), kind: "BILL" | "QUOTATION" = "BILL"): Promise<string> {
@@ -39,7 +38,6 @@ export const PAYMENT_MODE_LIST = ["Cash", "UPI", "Card", "Other"];
 export const billInclude = {
   customer: customerDeletedSelect, // to show "Deleted Customer" for a deleted customer
   items: { orderBy: { id: "asc" as const } },
-  subStore: { select: subStoreBrandingSelect }, // branch branding (logo, GST…) for the bill / PDF
   deliveryRequests: { orderBy: { requestedAt: "desc" as const } },
   // Prescription(s) entered together with this bill
   prescriptions: {
@@ -65,7 +63,7 @@ export function buildBillWhere(req: NextRequest, user: SessionUser, opts: { igno
   const paymentStatus = rawStatus === "DUE" ? "UNPAID" : rawStatus; // "DUE" = nothing paid yet
   const type = sp.get("type")?.trim().toUpperCase();
 
-  const where: Prisma.BillWhereInput = { ...scopeFilter(user) };
+  const where: Prisma.BillWhereInput = {};
   if (!opts.ignoreType && type !== "ALL") where.type = type === "QUOTATION" ? "QUOTATION" : "BILL";
   const date = dateRangeFilter(sp.get("startDate") ?? sp.get("from"), sp.get("endDate") ?? sp.get("to"));
   if (date) where.date = date;

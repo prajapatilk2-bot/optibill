@@ -3,12 +3,11 @@ import { handle, ok, HttpError } from "@/lib/http";
 import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { readPayments } from "@/lib/payments";
-import { subStoreBrandingSelect } from "@/lib/branding";
 
 export const dynamic = "force-dynamic";
 
 // PUBLIC (no login): the data for the "Download Bill" PDF on the customer's tracking page.
-// The 8-character token is the secret. Not included: mobile number, payment notes, branch, internal ids.
+// The 8-character token is the secret. Not included: mobile number, payment notes, internal ids.
 export const GET = handle(async (_req: Request, { params }: { params: { token: string } }) => {
   if (!isTrackingToken(params.token)) throw new HttpError(404, "Order not found");
   const bill = await prisma.bill.findUnique({
@@ -16,7 +15,6 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
     include: {
       items: { orderBy: { id: "asc" } },
       prescriptions: { orderBy: { id: "asc" }, take: 1 },
-      subStore: { select: subStoreBrandingSelect }, // the branch's own name / logo / GST, when the bill belongs to one
     },
   });
   if (!bill || bill.type !== "BILL") throw new HttpError(404, "Order not found"); // a quotation has no tracking page
@@ -30,7 +28,6 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
       customerMobile: null,
       trackingToken: bill.trackingToken,
       isWalkin: bill.isWalkin, // only a small "Walk-in" label on the PDF
-      subStore: bill.subStore,
       total: bill.total,
       discountAmount: bill.discountAmount,
       discountPercent: bill.discountPercent,

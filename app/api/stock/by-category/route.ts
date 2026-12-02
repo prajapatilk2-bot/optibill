@@ -16,7 +16,6 @@ const toId = (v: string | null, label: string): number | null => {
 // The products (stock lines) a bill item can pick for a category / sub-category: GET ?categoryId=X&subcategoryId=Y.
 // Same rule as stock deduction: a sub-category's own line, else its category's line. Everyone logged in may read it
 // (cost prices are not included). Out-of-stock products are included (quantity 0): the bill form greys them out.
-// Stock is not split by branch in this app, so there is no branch filter.
 export const GET = handle(async (req: NextRequest) => {
   await requireUser();
   const categoryId = toId(req.nextUrl.searchParams.get("categoryId"), "category");

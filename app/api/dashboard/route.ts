@@ -4,23 +4,22 @@ import { handle, ok } from "@/lib/http";
 import { monthEndStr, monthStartStr, toDateStr } from "@/lib/dates";
 import { expensesBetween, outstandingDues, salesBetween } from "@/lib/stats";
 import { lowStockItems } from "@/lib/stockAlerts";
-import { requireUser, scopeFilter } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { canSeeFinance } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
 export const GET = handle(async () => {
   const user = await requireUser();
-  const scope = scopeFilter(user); // branch staff only see their own branch's numbers
   const today = toDateStr();
   const [todaySales, monthSales, monthExpenses, recentBills, outstanding, lowStock] = await Promise.all([
-    salesBetween(today, today, scope),
-    salesBetween(monthStartStr(), monthEndStr(), scope),
+    salesBetween(today, today),
+    salesBetween(monthStartStr(), monthEndStr()),
     // Expenses are only visible to Super Admin / Manager
     canSeeFinance(user.role) ? expensesBetween(monthStartStr(), monthEndStr()) : Promise.resolve(null),
-    prisma.bill.findMany({ where: { type: "BILL", ...scope }, orderBy: { date: "desc" }, take: 10, include: { customer: customerDeletedSelect } }),
-    outstandingDues(scope),
-    lowStockItems(), // stock lines at or below their alert level (stock is shared, not per branch): runs with the rest, not after
+    prisma.bill.findMany({ where: { type: "BILL" }, orderBy: { date: "desc" }, take: 10, include: { customer: customerDeletedSelect } }),
+    outstandingDues(),
+    lowStockItems(), // stock lines at or below their alert level: runs with the rest, not after
   ]);
   return ok({
     today: { sales: todaySales.total, bills: todaySales.count },

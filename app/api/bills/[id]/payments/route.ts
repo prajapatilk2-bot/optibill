@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, readJson, HttpError } from "@/lib/http";
-import { requireUser, scopeFilter } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billInclude } from "@/lib/bills";
 import { parsePaymentEntry, paymentColumns } from "@/lib/billPayments";
@@ -12,7 +12,7 @@ import { stripCost } from "@/lib/profit";
 import { readPayments, round2, summarizePayments } from "@/lib/payments";
 import { formatMoney } from "@/lib/format";
 
-// Record an additional payment (collecting a due amount later). All roles; branch staff only on their own bills.
+// Record an additional payment (collecting a due amount later). All roles.
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const user = await requireUser();
   const id = parseId(params.id);
@@ -28,7 +28,7 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
   }
   const entry = parsePaymentEntry(body, "Payment", paidAt);
 
-  const target = await prisma.bill.findFirst({ where: { id, ...scopeFilter(user) }, select: { id: true, type: true } });
+  const target = await prisma.bill.findFirst({ where: { id }, select: { id: true, type: true } });
   if (!target) throw new HttpError(404, "Bill not found");
   if (target.type === "QUOTATION") throw new HttpError(400, "A quotation takes no payment. Convert it to a bill first.");
 

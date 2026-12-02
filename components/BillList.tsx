@@ -5,8 +5,6 @@ import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import type { Bill } from "@/lib/types";
 import { ModeBadge, PaymentStatusBadge } from "@/components/ui";
 import { modesLabel, readPayments } from "@/lib/payments";
-import { useUser } from "@/components/SessionContext";
-import { canSeeFinance } from "@/lib/roles";
 import OrderStatusSelect from "@/components/OrderStatusSelect";
 import { QuotationStatusBadge, QuotationTag, WalkinTag, isQuotation } from "@/components/QuotationBadge";
 
@@ -31,7 +29,6 @@ function AmountCell({ bill, align = "right" }: { bill: Bill; align?: "left" | "r
 
 /** Shared bill list: cards on mobile, table on desktop. `onStatusChange` fires after an order status is saved. */
 export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onStatusChange?: () => void }) {
-  const showBranch = canSeeFinance(useUser().role);
   return (
     <>
       <ul className="space-y-2 md:hidden">
@@ -44,7 +41,7 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
                   <p className="truncate text-sm text-gray-700">{b.customerName || "Walk-in"}</p>
                   <p className="text-xs text-gray-500">
                     {formatDate(b.date)} · {formatTime(b.date)}
-                    {showBranch ? ` · ${b.subStore?.name ?? "Main"}` : ""}
+                    
                   </p>
                 </div>
                 <div className="text-right">
@@ -71,7 +68,6 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
               <th className="th">Bill No</th>
               <th className="th">Date</th>
               <th className="th">Customer</th>
-              {showBranch && <th className="th">Branch</th>}
               <th className="th text-right">Amount</th>
               <th className="th">Mode</th>
               <th className="th">Payment</th>
@@ -90,7 +86,6 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
                   {b.customerName || <span className="text-gray-400">Walk-in</span>}
                   {b.customerMobile && <span className="ml-1 text-xs text-gray-500">{b.customerMobile}</span>}
                 </td>
-                {showBranch && <td className="td">{b.subStore?.name ?? <span className="text-gray-400">Main</span>}</td>}
                 <td className="td">
                   <AmountCell bill={b} />
                 </td>

@@ -14,7 +14,7 @@ import { moveBillStock, validStockIds } from "@/lib/billStock";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
 import { summarizePayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
-import { isScoped, requireUser, scopeFilter } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { newTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { customerDeletedSelect, maskDeletedCustomer } from "@/lib/billCustomerMask";
@@ -45,7 +45,7 @@ export const GET = handle(async (req: NextRequest) => {
   const page = Math.min(totalPages, Math.max(1, Math.floor(Number(sp.get("page"))) || 1));
   const rows = await prisma.bill.findMany({
     where,
-    include: { subStore: { select: { name: true } }, customer: customerDeletedSelect, ...(withItems ? { items: { orderBy: { id: "asc" } } } : {}) },
+    include: { customer: customerDeletedSelect, ...(withItems ? { items: { orderBy: { id: "asc" } } } : {}) },
     orderBy: { date: "desc" },
     take: limit,
     skip: (page - 1) * limit,
@@ -89,7 +89,7 @@ export const POST = handle(async (req: Request) => {
   // …or an existing prescription of this customer, picked on the bill form ("Use This Prescription")
   let existingRxId: number | null = null;
   if (!isQuotation && body.prescriptionId != null && body.prescriptionId !== "") {
-    const found = await prisma.prescription.findFirst({ where: { id: Number(body.prescriptionId), ...scopeFilter(user) }, select: { id: true, customerId: true } });
+    const found = await prisma.prescription.findFirst({ where: { id: Number(body.prescriptionId) }, select: { id: true, customerId: true } });
     if (!found) throw new HttpError(400, "That prescription no longer exists");
     if (found.customerId && custInput.linkedCustomer && found.customerId !== custInput.linkedCustomer.id) throw new HttpError(400, "That prescription belongs to a different customer");
     existingRxId = found.id;
@@ -103,8 +103,6 @@ export const POST = handle(async (req: Request) => {
     try {
       const result = await prisma.$transaction(async (tx) => {
         const { customer, customerCreated, customerName, customerMobile } = await resolveBillCustomer(tx, custInput, user);
-        // Branch staff always tag their own branch; others inherit the branch of the linked customer (if any).
-        const subStoreId = isScoped(user) ? user.subStoreId : customer?.subStoreId ?? null;
 
         const billNo = await nextBillNo(tx, new Date(), isQuotation ? "QUOTATION" : "BILL");
         const bill = await tx.bill.create({
@@ -124,7 +122,6 @@ export const POST = handle(async (req: Request) => {
             paymentStatus: paySummary.paymentStatus,
             payments: payments as unknown as Prisma.InputJsonValue,
             dueDate,
-            subStoreId,
             trackingToken: newTrackingToken(),
             ...(isWalkin ? { isWalkin: true } : {}),
             items: { create: items },
@@ -142,7 +139,6 @@ export const POST = handle(async (req: Request) => {
               name: customerName!,
               mobile: customerMobile,
               date: toDateStr(bill.date),
-              subStoreId,
               linkedBillId: bill.id,
             },
           });

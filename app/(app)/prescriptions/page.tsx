@@ -14,12 +14,11 @@ import { RowsSkeleton } from "@/components/Skeleton";
 import useSWR from "swr";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
-import { canEditRecords, canSeeFinance } from "@/lib/roles";
+import { canEditRecords } from "@/lib/roles";
 
 export default function PrescriptionsPage() {
   const toast = useToast();
   const role = useUser().role;
-  const showBranch = canSeeFinance(role);
   const canDelete = canEditRecords(role); // Manager and above
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
@@ -114,7 +113,7 @@ export default function PrescriptionsPage() {
                   {canDelete && <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300 accent-indigo-600" checked={selected.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Select prescription of ${p.name}`} />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{p.name}</p>
-                    <p className="text-xs text-gray-500">{p.mobile || "—"} · {formatDate(p.date)}{showBranch ? ` · ${p.subStore?.name ?? "Main"}` : ""}</p>
+                    <p className="text-xs text-gray-500">{p.mobile || "—"} · {formatDate(p.date)}</p>
                   </div>
                   <div className="flex shrink-0 gap-1">
                     <Link href={`/prescriptions/${p.id}`} className="btn-secondary">View</Link>
@@ -140,7 +139,6 @@ export default function PrescriptionsPage() {
                   <th className="th">Date</th>
                   <th className="th">Name</th>
                   <th className="th">Mobile</th>
-                  {showBranch && <th className="th">Branch</th>}
                   <th className="th">OD</th>
                   <th className="th">OS</th>
                   <th className="th" />
@@ -157,7 +155,6 @@ export default function PrescriptionsPage() {
                     <td className="td whitespace-nowrap">{formatDate(p.date)}</td>
                     <td className="td font-medium text-gray-900">{p.name}</td>
                     <td className="td">{p.mobile || "—"}</td>
-                    {showBranch && <td className="td">{p.subStore?.name ?? <span className="text-gray-400">Main</span>}</td>}
                     <td className="td text-xs">{eyeSummary(p.odSph, p.odCyl, p.odAxis)}</td>
                     <td className="td text-xs">{eyeSummary(p.osSph, p.osCyl, p.osAxis)}</td>
                     <td className="td whitespace-nowrap text-right">

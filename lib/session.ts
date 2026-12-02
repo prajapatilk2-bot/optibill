@@ -10,13 +10,13 @@ export type { SessionUser };
 
 /**
  * The logged-in user, re-checked against the database on every call, so a deactivated user
- * or a changed role/branch takes effect immediately (not only after the cookie expires).
+ * or a changed role takes effect immediately (not only after the cookie expires).
  */
 export async function getSessionUser(): Promise<SessionUser | null> {
   const payload = await verifyToken(cookies().get(COOKIE_NAME)?.value);
   const id = Number(payload?.sub);
   if (!payload || !Number.isInteger(id)) return null;
-  const u = await prisma.user.findUnique({ where: { id }, include: { subStore: { select: { name: true } } } });
+  const u = await prisma.user.findUnique({ where: { id } });
   if (!u || !u.isActive || !isRole(u.role)) return null;
   // A password reset / change signs the user out of every older login
   if (u.passwordChangedAt && (Number(payload.iat) || 0) < Math.floor(u.passwordChangedAt.getTime() / 1000)) return null;
@@ -25,8 +25,6 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     name: u.name,
     username: u.username,
     role: u.role,
-    subStoreId: u.subStoreId,
-    subStoreName: u.subStore?.name ?? null,
   };
 }
 
@@ -43,11 +41,4 @@ export async function requireUser(...roles: Role[]): Promise<SessionUser> {
     if (sub.blocked) throw new HttpError(402, "Your subscription has expired. Contact your vendor to renew.");
   }
   return user;
-}
-
-export const isScoped = (u: SessionUser) => u.role === "SUB_STORE_STAFF";
-
-/** Prisma `where` fragment: sub-store staff only ever see their own branch's records. */
-export function scopeFilter(u: SessionUser): { subStoreId?: number } {
-  return isScoped(u) ? { subStoreId: u.subStoreId ?? -1 } : {};
 }

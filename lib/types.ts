@@ -42,8 +42,6 @@ export interface Customer {
   address: string | null;
   notes: string | null;
   createdAt: string;
-  subStoreId?: number | null;
-  subStore?: { name: string } | null;
 }
 
 export interface BillItem {
@@ -92,8 +90,6 @@ export interface Bill {
   statusUpdatedAt: string;
   /** Walk-in / items ready now: no automatic WhatsApp messages */
   isWalkin?: boolean;
-  subStoreId?: number | null;
-  subStore?: ({ name: string } & Partial<SubStoreBranding>) | null;
   deliveryRequests?: DeliveryRequest[];
   /** BILL (default) or QUOTATION (an estimate: no payments, no stock) */
   type?: string;
@@ -169,8 +165,6 @@ export interface Prescription {
   customer?: { id: number; name: string; mobile: string; dob: string | null; gender: string | null } | null;
   linkedBillId?: number | null;
   linkedBill?: { id: number; billNo: string; date: string; total: number } | null;
-  subStoreId?: number | null;
-  subStore?: { name: string } | null;
 }
 
 export interface Expense {
@@ -210,30 +204,12 @@ export interface ShopInfo {
   deliveryNote: string | null;
 }
 
-/** What a branch overrides on its own bills, receipts and tracking pages. */
-export interface SubStoreBranding {
-  name: string;
-  tagline: string | null;
-  phone: string | null;
-  address: string | null;
-  email: string | null;
-  gstNumber: string | null;
-  logoBase64: string | null;
-}
-
-export interface SubStore extends SubStoreBranding {
-  id: number;
-  faviconBase64: string | null;
-}
-
 export interface UserRow {
   id: number;
   name: string;
   username: string;
   email: string | null;
   role: import("@/lib/roles").Role;
-  subStoreId: number | null;
-  subStore: { name: string } | null;
   isActive: boolean;
   createdAt: string;
 }

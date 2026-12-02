@@ -3,7 +3,6 @@ import { formatDate, formatMoney as money, formatTime } from "@/lib/format";
 import { trackingUrl } from "@/lib/trackingUrl";
 import { PAYMENT_STATUS_LABELS, paidLabel, type PaymentStatus } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
-import { resolveBranding } from "@/lib/branding";
 import { imageFormat, upiConfigured, upiLink, upiQrAmount, upiShown, upiSlots } from "@/lib/upi";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
 import { quotationExpiry } from "@/lib/quotationDates";
@@ -24,7 +23,6 @@ export type PdfBill = Pick<
   | "paymentStatus"
   | "dueDate"
   | "payments"
-  | "subStore"
   | "type"
   | "quotationValidDays"
 > & {
@@ -86,8 +84,7 @@ export async function buildBillPdf(bill: PdfBill, mainShop: ShopInfo) {
 async function drawBill(bill: PdfBill, mainShop: ShopInfo, L: Level) {
   const H = L.hdr; // vertical-space factor for header / footer / gaps (1 = normal)
   let overflow = false; // something would have needed a second page
-  // A bill from a branch carries that branch's own logo, name, address, phone and GST
-  const shop = resolveBranding(mainShop, bill.subStore);
+  const shop = mainShop;
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
   const font = await import("@/lib/pdfFont"); // loaded only when a PDF is made

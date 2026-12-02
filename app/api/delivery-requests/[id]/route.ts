@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
-import { requireUser, scopeFilter } from "@/lib/session";
+import { requireUser } from "@/lib/session";
 import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyStatusChange } from "@/lib/whatsappNotify";
 
@@ -11,7 +11,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const { status } = await readJson(req);
   if (status !== "CONFIRMED" && status !== "CANCELLED") throw new HttpError(400, "Invalid status");
 
-  const request = await prisma.deliveryRequest.findFirst({ where: { id, bill: { ...scopeFilter(user) } } });
+  const request = await prisma.deliveryRequest.findFirst({ where: { id, bill: {} } });
   if (!request) throw new HttpError(404, "Delivery request not found");
   if (request.status !== "PENDING") throw new HttpError(409, "This request has already been handled");
 
