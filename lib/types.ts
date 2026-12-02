@@ -53,6 +53,7 @@ export interface Customer {
   address: string | null;
   notes: string | null;
   createdAt: string;
+  sameNumber?: number; // how many OTHER customers share this mobile number (family / friends)
 }
 
 export interface BillItem {
@@ -83,6 +84,7 @@ export interface Bill {
   customerName: string | null;
   customerMobile: string | null;
   customerDeleted?: boolean; // the linked customer was deleted: customerName reads "Deleted Customer"
+  sameNumber?: boolean; // other customers share this bill's mobile number (bill list only)
   total: number;
   primaryPaymentMode: string | null;
   amountPaid: number;

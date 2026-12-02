@@ -7,6 +7,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { formatDate } from "@/lib/format";
 import type { Customer } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
+import SameNumberTag from "@/components/SameNumberTag";
 import ExportCsvButton from "@/components/ExportCsvButton";
 import { restoreIds, withoutIds } from "@/lib/optimistic";
 import { CUSTOMER_COLUMNS, customerRows, downloadCsv } from "@/lib/csvExport";
@@ -100,7 +101,7 @@ export default function CustomersPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{c.name}</p>
-                    <a href={`tel:${c.mobile}`} className="text-sm text-indigo-600">{c.mobile}</a>{c.gender && <span className="ml-2 text-xs text-gray-500">{c.gender}</span>}
+                    <a href={`tel:${c.mobile}`} className="text-sm text-indigo-600">{c.mobile}</a>{!!c.sameNumber && <SameNumberTag others={c.sameNumber} />}{c.gender && <span className="ml-2 text-xs text-gray-500">{c.gender}</span>}
                     <p className="mt-0.5 text-xs text-gray-500">Added {formatDate(c.createdAt)}</p>
                   </div>
                   <Link href={`/customers/${c.id}`} className="btn-secondary shrink-0">
@@ -133,7 +134,7 @@ export default function CustomersPage() {
                 {customers.map((c) => (
                   <tr key={c.id} className="hover:bg-gray-50">
                     <td className="td font-medium text-gray-900">{c.name}</td>
-                    <td className="td">{c.mobile}</td>
+                    <td className="td">{c.mobile}{!!c.sameNumber && <SameNumberTag others={c.sameNumber} />}</td>
                     <td className="td">{c.gender || <span className="text-gray-400">—</span>}</td>
                     <td className="td">{formatDate(c.createdAt)}</td>
                     <td className="td text-right">

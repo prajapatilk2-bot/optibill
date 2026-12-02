@@ -368,6 +368,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
     if (!cust.linked && cust.name.trim() && cust.mobile.trim() && !/^\+?\d{7,15}$/.test(cust.mobile.replace(/[\s\-()]/g, ""))) {
       return "Enter a valid mobile number (or leave it empty)";
     }
+    if (cust.different && !cust.name.trim()) return "Enter the other person's name (or choose “Same person”)";
     if (rxFilled && !hasName) return "Enter the customer's name to save the prescription";
     return null;
   }

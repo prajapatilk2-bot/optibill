@@ -55,7 +55,11 @@ export const GET = handle(async (req: NextRequest) => {
   });
   // ?include=items adds each bill's lines (used by the CSV exports); cost prices stay Super Admin only
   const showCost = isSuperAdmin(user.role);
-  return okCached({ bills: rows.map((r) => stripCost(maskDeletedCustomer(r) as typeof r & { items?: { costPrice?: number }[] }, showCost)), total, page, totalPages, counts: { all: quotes + real, bills: real, quotations: quotes } });
+  // bills whose number is shared by several customers (family / friends) get a "Same number" flag
+  const mobiles = [...new Set(rows.map((r) => r.customerMobile).filter((m): m is string => !!m))];
+  const sharedRows = mobiles.length > 0 ? await prisma.customer.groupBy({ by: ["mobile"], where: { deletedAt: null, mobile: { in: mobiles } }, _count: { _all: true } }) : [];
+  const sharedNumbers = new Set(sharedRows.filter((s) => s._count._all > 1).map((s) => s.mobile));
+  return okCached({ bills: rows.map((r) => ({ ...stripCost(maskDeletedCustomer(r) as typeof r & { items?: { costPrice?: number }[] }, showCost), sameNumber: !!r.customerMobile && sharedNumbers.has(r.customerMobile) })), total, page, totalPages, counts: { all: quotes + real, bills: real, quotations: quotes } });
 });
 
 export const POST = handle(async (req: Request) => {

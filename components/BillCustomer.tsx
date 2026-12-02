@@ -10,6 +10,10 @@ export interface BillCustomerState {
   gender: string;
   /** A saved customer this bill is linked to (found by mobile number, or picked from the name suggestions) */
   linked: Customer | null;
+  /** The other saved customers on this number (family / friends who share one phone), for switching quickly */
+  others?: Customer[];
+  /** "Different person?": the auto-filled customer this bill is NOT for. The number stays; the typed name becomes (or finds) another customer on it. */
+  different?: Customer | null;
 }
 
 export const EMPTY_BILL_CUSTOMER: BillCustomerState = { mobile: "", name: "", gender: "", linked: null };
@@ -21,6 +25,9 @@ const last10 = (s: string) => digitsOf(s).slice(-10);
  * One compact row: Mobile | Name | Gender.
  * Typing a 10-digit mobile number looks the customer up immediately; a match fills in the saved name and gender
  * and links the bill to that customer. Typing a name offers suggestions. Otherwise name + mobile become a new customer on save.
+ * One number can belong to several people (family, friends): "Different person?" clears the name, keeps the number, and the bill is
+ * saved under the name typed (a new customer on that number, or the existing one with that exact name). Others on the number are
+ * offered as quick choices.
  */
 export default function BillCustomer({ value, onChange }: { value: BillCustomerState; onChange: (v: BillCustomerState) => void }) {
   const [suggestions, setSuggestions] = useState<Customer[]>([]);
@@ -31,23 +38,31 @@ export default function BillCustomer({ value, onChange }: { value: BillCustomerS
   latest.current = { value, onChange };
   const box = useRef<HTMLDivElement>(null);
 
-  const link = (c: Customer) => onChange({ mobile: c.mobile, name: c.name, gender: c.gender ?? "", linked: c });
+  const link = (c: Customer, others?: Customer[]) => onChange({ mobile: c.mobile, name: c.name, gender: c.gender ?? "", linked: c, others, different: null });
 
-  // ---- mobile lookup (debounced). Runs once 10 digits are typed.
+  // ---- mobile lookup (debounced). Runs once 10 digits are typed: fills in the first customer on that number (the one saved first)
+  // unless "Different person?" was chosen, and remembers the other customers on the number.
   const mobileKey = last10(value.mobile);
+  const linkedId = value.linked?.id ?? null;
+  const isDifferent = !!value.different;
   useEffect(() => {
-    if (value.linked || digitsOf(value.mobile).length < 10) {
+    if (digitsOf(value.mobile).length < 10) {
       setLooking(false);
       return;
     }
     let cancelled = false;
-    setLooking(true);
+    setLooking(linkedId == null && !isDifferent);
     const t = setTimeout(async () => {
       try {
-        const found = await api<Customer[]>(`/api/customers${qs({ search: mobileKey, limit: "5" })}`);
-        const match = found.find((c) => last10(c.mobile) === mobileKey);
+        const found = await api<Customer[]>(`/api/customers${qs({ search: mobileKey, limit: "20" })}`);
+        const matches = found.filter((c) => last10(c.mobile) === mobileKey).sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+        const cur = latest.current.value;
         // ignore the answer if the user has typed something else in the meantime
-        if (!cancelled && match && last10(latest.current.value.mobile) === mobileKey && !latest.current.value.linked) link(match);
+        if (cancelled || last10(cur.mobile) !== mobileKey) return;
+        const base = cur.linked ?? (cur.different ? null : matches[0] ?? null);
+        const others = matches.filter((c) => c.id !== base?.id);
+        if (base && !cur.linked) link(base, others);
+        else if ((cur.others ?? []).map((c) => c.id).join() !== others.map((c) => c.id).join()) latest.current.onChange({ ...cur, others });
       } catch {
         /* lookup is a convenience; saving still works */
       } finally {
@@ -59,7 +74,7 @@ export default function BillCustomer({ value, onChange }: { value: BillCustomerS
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mobileKey, value.linked]);
+  }, [mobileKey, linkedId, isDifferent]);
 
   // ---- name suggestions (2+ letters, only while no customer is linked)
   const nameQuery = value.name.trim();
@@ -90,7 +105,15 @@ export default function BillCustomer({ value, onChange }: { value: BillCustomerS
   }, []);
 
   const linked = value.linked;
-  const newCustomer = !linked && value.name.trim() && digitsOf(value.mobile).length >= 7;
+  const different = value.different ?? null;
+  const norm = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
+  // a name typed in "Different person?" mode that already exists on this number: the bill will be linked to that customer
+  const sameNameOnNumber = different && value.name.trim() ? (value.others ?? []).find((c) => norm(c.name) === norm(value.name)) : undefined;
+  const newCustomer = !linked && value.name.trim() && digitsOf(value.mobile).length >= 7 && !sameNameOnNumber;
+  // the other customers on this number, as quick choices (switch to them, or pick one instead of typing a name)
+  const quick = (linked ? value.others ?? [] : value.others ?? []).filter((c) => c.id !== linked?.id);
+  const everyone = linked ? [linked, ...quick] : quick;
+  const chips = everyone.filter((c) => c.id !== linked?.id && c.id !== different?.id);
 
   return (
     <div>
@@ -108,7 +131,7 @@ export default function BillCustomer({ value, onChange }: { value: BillCustomerS
             onChange={(e) => {
               const mobile = e.target.value;
               // typing a different number detaches the linked customer (name + gender stay as typed)
-              if (linked && last10(mobile) !== last10(linked.mobile)) onChange({ ...value, mobile, linked: null });
+              if (last10(mobile) !== last10(value.mobile)) onChange({ ...value, mobile, linked: null, others: [], different: null });
               else onChange({ ...value, mobile });
             }}
           />
@@ -120,7 +143,7 @@ export default function BillCustomer({ value, onChange }: { value: BillCustomerS
             id="bc-name"
             className="input-sm disabled:bg-gray-100 disabled:text-gray-700"
             autoComplete="off"
-            placeholder="Customer name"
+            placeholder={different ? "Enter their name" : "Customer name"}
             value={value.name}
             disabled={!!linked}
             onChange={(e) => {
@@ -129,6 +152,15 @@ export default function BillCustomer({ value, onChange }: { value: BillCustomerS
             }}
             onFocus={() => setOpen(true)}
           />
+          {linked && (
+            <button
+              type="button"
+              className="mt-1 text-xs font-semibold text-indigo-700 underline"
+              onClick={() => onChange({ ...value, name: "", gender: "", linked: null, different: linked, others: [linked, ...quick] })}
+            >
+              Different person?
+            </button>
+          )}
           {open && !linked && suggestions.length > 0 && (
             <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
               {suggestions.map((c) => (
@@ -179,11 +211,28 @@ export default function BillCustomer({ value, onChange }: { value: BillCustomerS
             {linked.gender ? <span className="text-green-700"> · {linked.gender}</span> : null}
             <span className="text-green-700"> — this bill will be linked to them.</span>
           </span>
-          <button type="button" className="text-xs font-semibold text-green-800 underline" onClick={() => onChange({ ...EMPTY_BILL_CUSTOMER, mobile: value.mobile })}>
-            Not them? Change
+
+        </div>
+      )}
+      {chips.length > 0 && (
+        <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-600" aria-label="Customers on this number">
+          <span>Also on this number:</span>
+          {chips.map((c) => (
+              <button key={c.id} type="button" className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 hover:bg-amber-100" onClick={() => link(c, everyone.filter((x) => x.id !== c.id))}>
+                {c.name}
+              </button>
+          ))}
+        </p>
+      )}
+      {different && (
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs text-indigo-900">
+          <span>Bill will be linked to this number under a new name.</span>
+          <button type="button" className="font-semibold underline" onClick={() => link(different, (value.others ?? []).filter((c) => c.id !== different.id))}>
+            ↩ Same person as {different.name}
           </button>
         </div>
       )}
+      {sameNameOnNumber && <p className="mt-1.5 text-xs text-green-700">✓ {sameNameOnNumber.name} is already on this number — the bill will be linked to them.</p>}
       {!linked && looking && <p className="mt-1.5 text-xs text-gray-500">Checking saved customers…</p>}
       {newCustomer && !looking && <p className="mt-1.5 text-xs text-green-700">✓ New customer — will be saved with this bill.</p>}
     </div>

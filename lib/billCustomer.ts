@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { HttpError, str } from "@/lib/http";
-import { normalizeMobile, validMobile } from "@/lib/customers";
+import { findByNameAndMobile, normalizeMobile, validMobile } from "@/lib/customers";
 import { parseGender } from "@/lib/billInput";
 import type { SessionUser } from "@/lib/session";
 
@@ -35,11 +35,13 @@ export async function resolveBillCustomer(tx: Prisma.TransactionClient, input: B
   let customer: LinkedCustomer | null = input.linkedCustomer;
   let customerCreated = false;
   if (input.autoSave) {
-    const existing = await tx.customer.findUnique({ where: { mobile: input.typedMobile! } });
+    // The same name on the same number is the same customer; a different name on a shared number is a new customer (the number
+    // may belong to a whole family). The customer already on that number is never changed.
+    const existing = await findByNameAndMobile(tx, input.typedName!, input.typedMobile!);
     if (existing) {
       customer = existing;
     } else {
-      customer = await tx.customer.create({ data: { name: input.typedName!, mobile: input.typedMobile!, gender: input.gender } });
+      customer = await tx.customer.create({ data: { name: input.typedName!.trim().replace(/\s+/g, " "), mobile: input.typedMobile!, gender: input.gender } });
       customerCreated = true;
     }
   }

@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
-import { parseCustomerBody } from "@/lib/customers";
+import { findByNameAndMobile, parseCustomerBody } from "@/lib/customers";
 import { requireUser } from "@/lib/session";
 import { hideDeletedLink } from "@/lib/softDelete";
 
@@ -26,11 +26,14 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
   // Last visit = their latest bill; the next annual reminder is due `days` after it
   const last = customer.bills.find((b) => b.type === "BILL")?.date ?? null; // bills are newest first
   const settings = await settingsQuery;
+  // the other customers on the same number (family / friends who share one phone)
+  const sameNumber = await prisma.customer.findMany({ where: { mobile: customer.mobile, deletedAt: null, NOT: { id } }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const days = settings?.annualReminderDays ?? 365;
   return ok({
     ...customer,
     prescriptions: customer.prescriptions.map(hideDeletedLink),
     lastVisit: last,
+    sameNumber,
     reminder: { enabled: settings?.annualReminderEnabled ?? true, days, nextDate: last ? new Date(last.getTime() + days * 86_400_000) : null },
   });
 });
@@ -42,8 +45,8 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const data = parseCustomerBody(await readJson(req));
   const existing = await prisma.customer.findFirst({ where: { id, deletedAt: null } });
   if (!existing) throw new HttpError(404, "Customer not found");
-  const dup = await prisma.customer.findFirst({ where: { mobile: data.mobile, NOT: { id } } });
-  if (dup) throw new HttpError(409, `Mobile already registered to ${dup.name}`);
+  const dup = await findByNameAndMobile(prisma, data.name, data.mobile, id);
+  if (dup) throw new HttpError(409, `${dup.name} is already registered on this number. Use a different name for another person on the same number.`);
   const customer = await prisma.customer.update({ where: { id }, data });
   return ok(customer);
 });

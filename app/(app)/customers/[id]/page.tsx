@@ -20,6 +20,7 @@ type Detail = Customer & {
   prescriptions: Prescription[];
   lastReminderSentAt?: string | null;
   lastVisit?: string | null;
+  sameNumber?: { id: number; name: string }[]; // the other customers on this mobile number
   reminder?: { enabled: boolean; days: number; nextDate: string | null };
 };
 
@@ -115,6 +116,18 @@ export default function CustomerDetailPage() {
 
       <div className="card mb-4 grid gap-3 p-4 text-sm sm:grid-cols-2">
         <Info label="Mobile" value={<a href={`tel:${customer.mobile}`} className="text-indigo-600">{customer.mobile}</a>} />
+        {!!customer.sameNumber?.length && (
+          <Info
+            label="Also on this number"
+            value={
+              <span className="flex flex-wrap gap-x-2 gap-y-1">
+                {customer.sameNumber.map((o) => (
+                  <Link key={o.id} href={`/customers/${o.id}`} className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 hover:bg-amber-100">{o.name}</Link>
+                ))}
+              </span>
+            }
+          />
+        )}
         <Info label="Customer since" value={formatDate(customer.createdAt)} />
         <Info label="Date of birth" value={customer.dob ? formatDate(customer.dob) : "—"} />
         <Info label="Gender" value={customer.gender || "—"} />

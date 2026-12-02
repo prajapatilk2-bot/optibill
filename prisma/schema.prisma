@@ -181,7 +181,7 @@ model StockAdjustment {
 model Customer {
   id                 Int            @id @default(autoincrement())
   name               String
-  mobile             String         @unique
+  mobile             String // several customers may share one number (family, friends): name + mobile is what is unique
   dob                String? // YYYY-MM-DD
   gender             String? // Male | Female | Other
   address            String?
@@ -193,6 +193,8 @@ model Customer {
   createdAt          DateTime       @default(now())
   bills              Bill[]
   prescriptions      Prescription[]
+
+  @@unique([mobile, name])
 }
 
 model Bill {

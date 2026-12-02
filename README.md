@@ -67,6 +67,14 @@ npm run dev              # http://localhost:3000
   item (% or ₹), a bill-level discount (type % or ₹ — the other follows), advance received (the first payment; *Full* =
   paid in full) and an optional prescription saved with the bill. Order of maths: item discounts → subtotal → bill
   discount → grand total. *Subtotal* is shown before discounts so the lines add up top-to-bottom.
+  **Searchable dropdowns:** every Category / Subcategory / Variant picker (bill, stock, purchase, Settings → Categories) is a
+  type-to-filter combobox (`components/SearchSelect.tsx`: contains match, case-insensitive, ↑ ↓ Enter / Esc, list opens under the
+  input so it works on phones); the cascade (sub filtered by category, variant by sub) is unchanged.
+  **Shared mobile numbers:** several customers may share one number (family, friends). A customer is identified by name + mobile
+  (`@@unique([mobile, name])`, names compared ignoring case / extra spaces). Typing a number on the bill fills the first customer
+  saved on it; *Different person?* clears the name (number stays) and the bill is saved under the typed name: a new customer on
+  that number, or the existing one with that exact name. The original customer is never changed. Other people on the number are
+  shown as quick choices, searching a number lists all of them, and lists / bill history carry a "Same number" tag.
   **Offer / free items:** under any item, *＋ Add offer / free item* adds a linked line (description, qty, price 0 by default and
   editable, tagged "Offer"). It is stored as a bill item with `parentItemId` pointing at the main item, prints under it as
   "→ Free: Lens Cleaner 30 ML" (price ₹0.00, total "Complimentary"; a priced offer prints "→ Offer: …") on the PDF, bill page,

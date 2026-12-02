@@ -1,5 +1,6 @@
 "use client";
 
+import SameNumberTag from "@/components/SameNumberTag";
 import Link from "next/link";
 import { formatDate, formatMoney, formatTime } from "@/lib/format";
 import type { Bill } from "@/lib/types";
@@ -38,7 +39,7 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold text-indigo-700">{b.billNo} {isQuotation(b) && <QuotationTag />}{b.isWalkin && <WalkinTag />}</p>
-                  <p className="truncate text-sm text-gray-700">{b.customerName || "Walk-in"}</p>
+                  <p className="truncate text-sm text-gray-700">{b.customerName || "Walk-in"}{b.sameNumber && <SameNumberTag />}</p>
                   <p className="text-xs text-gray-500">
                     {formatDate(b.date)} · {formatTime(b.date)}
                     
@@ -85,6 +86,7 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
                 <td className="td">
                   {b.customerName || <span className="text-gray-400">Walk-in</span>}
                   {b.customerMobile && <span className="ml-1 text-xs text-gray-500">{b.customerMobile}</span>}
+                  {b.sameNumber && <SameNumberTag />}
                 </td>
                 <td className="td">
                   <AmountCell bill={b} />

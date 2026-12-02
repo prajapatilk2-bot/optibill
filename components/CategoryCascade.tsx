@@ -1,6 +1,7 @@
 "use client";
 
 import type { Category } from "@/lib/types";
+import SearchSelect from "@/components/SearchSelect";
 
 export interface CascadeValue {
   categoryId: string; // "" = nothing chosen
@@ -18,7 +19,7 @@ export function cascadeText(categories: Category[], v: CascadeValue): string {
 }
 
 /**
- * Three dropdowns, one after the other: Category, then its Subcategory, then that Subcategory's Variant. Only the first is
+ * Three searchable dropdowns (type to filter), one after the other: Category, then its Subcategory, then that Subcategory's Variant. Only the first is
  * required to go on: a level is offered once the one above is chosen (and only when it has choices), and changing a level
  * clears the ones below it. Used by the bill form and the stock form.
  */
@@ -49,51 +50,46 @@ export default function CategoryCascade({
   const variants = sub?.variants ?? [];
   const id = (s: string) => (idPrefix ? `${idPrefix}-${s}` : undefined);
 
+  const opts = (list: { id: number; name: string }[]) => list.map((x) => ({ value: String(x.id), label: x.name }));
   return (
     <div className="space-y-1">
-      <select
+      <SearchSelect
         id={id("cat")}
         autoFocus={autoFocus}
         disabled={disabled}
         className={className}
-        aria-label={`${labelPrefix}Category`}
+        ariaLabel={`${labelPrefix}Category`}
+        placeholder={placeholder}
+        emptyLabel="— None —"
+        options={opts(categories)}
         value={value.categoryId}
-        onChange={(e) => onChange({ categoryId: e.target.value, subCategoryId: "", variantId: "" })}
-      >
-        <option value="">{placeholder}</option>
-        {categories.map((c) => (
-          <option key={c.id} value={c.id}>{c.name}</option>
-        ))}
-      </select>
+        onChange={(v) => onChange({ categoryId: v, subCategoryId: "", variantId: "" })}
+      />
       {cat && subs.length > 0 && (
-        <select
+        <SearchSelect
           id={id("sub")}
           disabled={disabled}
           className={className}
-          aria-label={`${labelPrefix}Subcategory`}
+          ariaLabel={`${labelPrefix}Subcategory`}
+          placeholder="Subcategory (optional)…"
+          emptyLabel="— None —"
+          options={opts(subs)}
           value={value.subCategoryId}
-          onChange={(e) => onChange({ categoryId: value.categoryId, subCategoryId: e.target.value, variantId: "" })}
-        >
-          <option value="">Subcategory (optional)…</option>
-          {subs.map((s) => (
-            <option key={s.id} value={s.id}>{s.name}</option>
-          ))}
-        </select>
+          onChange={(v) => onChange({ categoryId: value.categoryId, subCategoryId: v, variantId: "" })}
+        />
       )}
       {sub && variants.length > 0 && (
-        <select
+        <SearchSelect
           id={id("variant")}
           disabled={disabled}
           className={className}
-          aria-label={`${labelPrefix}Variant`}
+          ariaLabel={`${labelPrefix}Variant`}
+          placeholder="Variant (optional)…"
+          emptyLabel="— None —"
+          options={opts(variants)}
           value={value.variantId}
-          onChange={(e) => onChange({ ...value, variantId: e.target.value })}
-        >
-          <option value="">Variant (optional)…</option>
-          {variants.map((v) => (
-            <option key={v.id} value={v.id}>{v.name}</option>
-          ))}
-        </select>
+          onChange={(v) => onChange({ ...value, variantId: v })}
+        />
       )}
     </div>
   );

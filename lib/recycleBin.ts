@@ -4,6 +4,7 @@ import { HttpError } from "@/lib/http";
 import { moveBillStock } from "@/lib/billStock";
 import { cleanName } from "@/lib/categoryDelete";
 import { DELETED_CUSTOMER } from "@/lib/billCustomerMask";
+import { findByNameAndMobile } from "@/lib/customers";
 
 // The Recycle Bin: what is behind /recycle-bin and the daily purge. Deleted things are only marked (deletedAt); here they are
 // listed, restored, or removed for good. Customers, categories and sub-categories were soft-deleted before the bin existed;
@@ -151,8 +152,8 @@ export async function restoreItem(type: BinType, rawId: string): Promise<{ type:
         const c = await tx.customer.findFirst({ where: { id, deletedAt: { not: null } } });
         if (!c) throw new HttpError(404, "Not found in the Recycle Bin");
         const mobile = cleanMobile(c.mobile);
-        const clash = await tx.customer.findFirst({ where: { mobile, deletedAt: null, NOT: { id } }, select: { name: true } });
-        if (clash) throw new HttpError(409, `The mobile number ${mobile} now belongs to ${clash.name}. Change or delete that customer first.`);
+        const clash = await findByNameAndMobile(tx, c.name, mobile, id); // the same name on the same number (other people may share the number)
+        if (clash) throw new HttpError(409, `${clash.name} is already registered on ${mobile}. Change or delete that customer first.`);
         // the prescriptions that were deleted together with the customer (same timestamp) come back with them
         await tx.prescription.updateMany({ where: { customerId: id, deletedAt: c.deletedAt }, data: { deletedAt: null } });
         await tx.customer.update({ where: { id }, data: { deletedAt: null, mobile } });

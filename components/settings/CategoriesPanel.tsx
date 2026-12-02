@@ -6,6 +6,7 @@ import type { Category, StockItem } from "@/lib/types";
 import { ConfirmDialog, EmptyState, Spinner } from "@/components/ui";
 import { categoryDeleteMessage, subCategoryDeleteMessage, variantDeleteMessage, type CategoryUsage } from "@/lib/categoryDeleteMessage";
 import { useToast } from "@/components/Toast";
+import SearchSelect from "@/components/SearchSelect";
 
 type Sub = { id: number; name: string; categoryId: number; itemCount: number; hasStock: boolean };
 
@@ -224,10 +225,7 @@ export default function CategoriesPanel() {
           <form onSubmit={addSubcategory} className="mt-3 grid gap-2 rounded-lg bg-gray-50 p-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto]" aria-label="Add subcategory">
             <div>
               <label className="label" htmlFor="sub-parent">Category *</label>
-              <select id="sub-parent" className="input-sm" value={parentId} onChange={(e) => setParentId(e.target.value)} autoFocus>
-                <option value="">Select category…</option>
-                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+              <SearchSelect id="sub-parent" ariaLabel="Parent category" options={categories.map((c) => ({ value: String(c.id), label: c.name }))} value={parentId} onChange={setParentId} placeholder="Select category…" autoFocus />
             </div>
             <div>
               <label className="label" htmlFor="sub-name">Subcategory name *</label>
