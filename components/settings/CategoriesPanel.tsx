@@ -1,38 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import type { Category, StockItem } from "@/lib/types";
 import { ConfirmDialog, EmptyState, Spinner } from "@/components/ui";
 import { categoryDeleteMessage, subCategoryDeleteMessage, variantDeleteMessage, type CategoryUsage } from "@/lib/categoryDeleteMessage";
 import { useToast } from "@/components/Toast";
-import SearchSelect from "@/components/SearchSelect";
 
-type Sub = { id: number; name: string; categoryId: number; itemCount: number; hasStock: boolean };
+type Named = { id: number; name: string };
 
 /**
- * Settings → Categories: two lists on one page, three levels in all (Category → Subcategory → Variant).
- *  1. Categories (add, rename in place, delete)
- *  2. Subcategories (add under a chosen category, edit the name, delete), each tagged with its category, with its Variants
- *     underneath (add, edit, delete), e.g. Lens → Progressive → Index 1.60.
+ * Settings → Categories: one nested tree, three levels (Category → Subcategory → Variant, e.g. Lens → Progressive → Index 1.60).
+ * Every category is a collapsible section holding only its own subcategories (with "+ Add Subcategory" inside it), and every
+ * subcategory holds only its own variants (with "+ Add Variant" inside it). Rename in place and delete work at every level.
  */
 export default function CategoriesPanel() {
   const toast = useToast();
   const [categories, setCategories] = useState<Category[] | null>(null);
-  const [subs, setSubs] = useState<Sub[]>([]);
   const [stock, setStock] = useState<StockItem[]>([]);
   const [busy, setBusy] = useState(false);
+  const seen = useRef(false);
+  const known = useRef<Set<number>>(new Set());
 
   // section 1
   const [addingCat, setAddingCat] = useState(false);
   const [newCat, setNewCat] = useState("");
   const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
   const [deletingCat, setDeletingCat] = useState<Category | null>(null);
-  // section 2
-  const [addingSub, setAddingSub] = useState(false);
-  const [parentId, setParentId] = useState("");
+  // subcategories (inside their category)
+  const [addingSubFor, setAddingSubFor] = useState<number | null>(null);
   const [newSub, setNewSub] = useState("");
-  const [deletingSub, setDeletingSub] = useState<Sub | null>(null);
+  const [deletingSub, setDeletingSub] = useState<Named | null>(null);
+  const [open, setOpen] = useState<Set<number>>(new Set()); // the expanded categories
   const [renamingSub, setRenamingSub] = useState<{ id: number; name: string } | null>(null);
   // variants (the third level, shown under their subcategory)
   const [addingVariantFor, setAddingVariantFor] = useState<number | null>(null);
@@ -43,10 +42,19 @@ export default function CategoriesPanel() {
 
   const load = useCallback(async () => {
     try {
-      const [c, s, st] = await Promise.all([api<Category[]>("/api/categories"), api<Sub[]>("/api/subcategories"), api<StockItem[]>("/api/stock").catch(() => [] as StockItem[])]);
+      const [c, st] = await Promise.all([api<Category[]>("/api/categories"), api<StockItem[]>("/api/stock").catch(() => [] as StockItem[])]);
       setCategories(c);
-      setSubs(s);
       setStock(st);
+      // the first time: everything open when the list is short, all collapsed when it is long (the user's own toggles are kept)
+      // (a category added later opens at once, so its first subcategory can be added)
+      setOpen((cur) => {
+        const first = !seen.current;
+        seen.current = true;
+        const next = new Set(cur);
+        for (const x of c) if (!known.current.has(x.id) && (!first || c.length <= 4)) next.add(x.id);
+        known.current = new Set(c.map((x) => x.id));
+        return next;
+      });
     } catch (e) {
       toast.error((e as Error).message);
       setCategories([]);
@@ -92,9 +100,10 @@ export default function CategoriesPanel() {
   const addSubcategory = (e: React.FormEvent) => {
     e.preventDefault();
     const name = newSub.trim();
-    if (!parentId) return toast.error("Choose the category it belongs to");
+    if (addingSubFor === null) return;
     if (!name) return toast.error("Enter a subcategory name");
-    run(() => api("/api/subcategories", { method: "POST", json: { categoryId: Number(parentId), name } }), `Added ${name}`, () => setNewSub("")); // the form stays open, with the same category, for the next one
+    const categoryId = addingSubFor;
+    run(() => api("/api/subcategories", { method: "POST", json: { categoryId, name } }), `Added ${name}`, () => setNewSub("")); // the form stays open, for the next one
   };
 
   const saveSubRename = (e: React.FormEvent) => {
@@ -120,11 +129,8 @@ export default function CategoriesPanel() {
   };
 
   if (categories === null) return <Spinner />;
-  const variantsOf = (s: Sub) => categories.find((c) => c.id === s.categoryId)?.subCategories?.find((x) => x.id === s.id)?.variants ?? [];
-
   const subsOf = (c: Category) => c.subCategories ?? [];
-  const nameOf = (id: number) => categories.find((c) => c.id === id)?.name ?? "—";
-  const orderedSubs = [...subs].sort((a, b) => nameOf(a.categoryId).localeCompare(nameOf(b.categoryId)) || a.name.localeCompare(b.name));
+  const toggle = (id: number) => setOpen((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   // ---- delete: ask the server what the category / subcategory is used by, then confirm with the right warning
   async function askCategory(c: Category) {
@@ -143,7 +149,7 @@ export default function CategoriesPanel() {
       toast.error((e as Error).message);
     }
   }
-  async function askSub(sub: Sub) {
+  async function askSub(sub: Named) {
     try {
       setDeleteMsg(subCategoryDeleteMessage(await api<CategoryUsage>(`/api/subcategories/${sub.id}/usage`)));
       setDeletingSub(sub);
@@ -154,32 +160,22 @@ export default function CategoriesPanel() {
 
   return (
     <div>
-      {/* ───────────── Section 1: Categories ───────────── */}
       <section aria-label="Categories" className="card p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-gray-900">Categories</h2>
-          <button type="button" className="btn-primary" onClick={() => setAddingCat((v) => !v)} aria-expanded={addingCat}>
-            + Add Category
-          </button>
-        </div>
+        <h2 className="text-lg font-semibold text-gray-900">Categories</h2>
+        <p className="mt-0.5 text-xs text-gray-500">Category → Subcategory → Variant. Open a category to see and add its subcategories; add variants under a subcategory.</p>
 
-        {addingCat && (
-          <form onSubmit={addCategory} className="mt-3 flex gap-2 rounded-lg bg-gray-50 p-3">
-            <input className="input-sm" placeholder="Category name" aria-label="New category name" value={newCat} maxLength={60} onChange={(e) => setNewCat(e.target.value)} autoFocus />
-            <button type="submit" className="btn-primary min-h-0 h-10 shrink-0 px-4 text-sm" disabled={busy}>Add</button>
-            <button type="button" className="btn-secondary min-h-0 h-10 shrink-0 px-3 text-sm" onClick={() => setAddingCat(false)}>Cancel</button>
-          </form>
-        )}
+        {categories.length === 0 && !addingCat && <EmptyState icon="🏷️" title="No categories yet" hint="Add one, e.g. Frame, Lens or Sunglasses." />}
 
-        {categories.length === 0 ? (
-          <EmptyState icon="🏷️" title="No categories yet" hint="Add one, e.g. Frame, Lens or Sunglasses." />
-        ) : (
-          <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200">
-            {categories.map((c) => {
-              const n = subsOf(c).length;
-              const editing = renaming?.id === c.id;
-              return (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <ul className="mt-3 space-y-3">
+          {categories.map((c) => {
+            const subsList = subsOf(c);
+            const n = subsList.length;
+            const isOpen = open.has(c.id);
+            const editing = renaming?.id === c.id;
+            return (
+              <li key={c.id} className="rounded-lg border border-gray-200" aria-label={`Category ${c.name}`}>
+                {/* ── category row ── */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-lg bg-gray-50 px-3 py-2">
                   {editing ? (
                     <form onSubmit={saveRename} className="flex min-w-0 flex-1 items-center gap-2">
                       <input className="input-sm" aria-label={`Rename ${c.name}`} value={renaming!.name} maxLength={60} onChange={(e) => setRenaming({ id: c.id, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === "Escape" && setRenaming(null)} />
@@ -188,128 +184,127 @@ export default function CategoriesPanel() {
                     </form>
                   ) : (
                     <>
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-gray-900">{c.name}</p>
-                        <p className="text-xs text-gray-500">{n} subcategor{n === 1 ? "y" : "ies"}</p>
-                      </div>
+                      <button type="button" className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 text-left" onClick={() => toggle(c.id)} aria-expanded={isOpen} aria-label={`${isOpen ? "Collapse" : "Expand"} ${c.name}`}>
+                        <span aria-hidden className={`text-xs text-gray-500 transition-transform ${isOpen ? "rotate-90" : ""}`}>▶</span>
+                        <span aria-hidden>📂</span>
+                        <span className="truncate font-semibold text-gray-900">{c.name}</span>
+                        <span className="shrink-0 text-xs text-gray-500">{n} subcategor{n === 1 ? "y" : "ies"}</span>
+                      </button>
                       <div className="flex shrink-0 items-center gap-1">
                         <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={() => setRenaming({ id: c.id, name: c.name })} aria-label={`Edit ${c.name}`}>✏️ Edit</button>
                         <button type="button" className="btn-secondary min-h-0 h-9 border-red-300 px-3 text-sm text-red-600 hover:bg-red-50" onClick={() => askCategory(c)} aria-label={`Delete ${c.name}`}>🗑️ Delete</button>
                       </div>
                     </>
                   )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                </div>
 
-      {/* ───────────── divider ───────────── */}
-      <div className="my-8 flex items-center gap-3 text-xs font-semibold uppercase tracking-widest text-gray-400" role="separator">
-        <span className="h-px flex-1 bg-gray-300" />
-        Subcategories
-        <span className="h-px flex-1 bg-gray-300" />
-      </div>
+                {isOpen && (
+                  <div className="px-3 pb-3 pt-2">
+                    {/* ── this category's subcategories, each with its variants ── */}
+                    {n > 0 && (
+                      <ul className="ml-2 space-y-2 border-l-2 border-gray-200 pl-3 sm:ml-4">
+                        {subsList.map((sub) => {
+                          const vs = sub.variants ?? [];
+                          const editingSub = renamingSub?.id === sub.id;
+                          return (
+                            <li key={sub.id} aria-label={`Subcategory ${sub.name}`}>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                {editingSub ? (
+                                  <form onSubmit={saveSubRename} className="flex min-w-0 flex-1 items-center gap-2">
+                                    <input className="input-sm" aria-label={`Rename ${sub.name}`} value={renamingSub!.name} maxLength={60} onChange={(e) => setRenamingSub({ id: sub.id, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === "Escape" && setRenamingSub(null)} />
+                                    <button type="submit" className="btn-primary min-h-0 h-9 px-3 text-sm" disabled={busy}>Save</button>
+                                    <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={() => setRenamingSub(null)}>Cancel</button>
+                                  </form>
+                                ) : (
+                                  <>
+                                    <span className="min-w-0 truncate font-medium text-gray-900">
+                                      <span aria-hidden className="mr-1.5 text-gray-400">├─</span>
+                                      {sub.name}
+                                    </span>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={() => setRenamingSub({ id: sub.id, name: sub.name })} aria-label={`Edit ${sub.name}`}>✏️ Edit</button>
+                                      <button type="button" className="btn-secondary min-h-0 h-9 border-red-300 px-3 text-sm text-red-600 hover:bg-red-50" onClick={() => askSub(sub)} aria-label={`Delete ${sub.name}`}>🗑️ Delete</button>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
 
-      {/* ───────────── Section 2: Subcategories ───────────── */}
-      <section aria-label="Subcategories" className="card p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-gray-900">Subcategories</h2>
-          <button type="button" className="btn-primary" onClick={() => setAddingSub((v) => !v)} aria-expanded={addingSub}>
-            + Add Subcategory
-          </button>
-        </div>
-
-        {addingSub && (
-          <form onSubmit={addSubcategory} className="mt-3 grid gap-2 rounded-lg bg-gray-50 p-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto]" aria-label="Add subcategory">
-            <div>
-              <label className="label" htmlFor="sub-parent">Category *</label>
-              <SearchSelect id="sub-parent" ariaLabel="Parent category" options={categories.map((c) => ({ value: String(c.id), label: c.name }))} value={parentId} onChange={setParentId} placeholder="Select category…" autoFocus />
-            </div>
-            <div>
-              <label className="label" htmlFor="sub-name">Subcategory name *</label>
-              <input id="sub-name" className="input-sm" placeholder="e.g. Metal Frames" value={newSub} maxLength={60} onChange={(e) => setNewSub(e.target.value)} />
-            </div>
-            <div className="flex items-end gap-2">
-              <button type="submit" className="btn-primary min-h-0 h-10 px-4 text-sm" disabled={busy || categories.length === 0}>Add</button>
-              <button type="button" className="btn-secondary min-h-0 h-10 px-3 text-sm" onClick={() => setAddingSub(false)}>Close</button>
-            </div>
-            {categories.length === 0 && <p className="text-xs text-amber-700 sm:col-span-3">Add a category first.</p>}
-          </form>
-        )}
-
-        {orderedSubs.length === 0 ? (
-          <EmptyState icon="🏷️" title="No subcategories yet" hint="Use “+ Add Subcategory” to add Metal Frames, Plastic Frames and so on." />
-        ) : (
-          <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200">
-            {orderedSubs.map((s) => {
-              const vs = variantsOf(s);
-              const editingSub = renamingSub?.id === s.id;
-              return (
-                <li key={s.id} className="px-3 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    {editingSub ? (
-                      <form onSubmit={saveSubRename} className="flex min-w-0 flex-1 items-center gap-2">
-                        <input className="input-sm" aria-label={`Rename ${s.name}`} value={renamingSub!.name} maxLength={60} onChange={(e) => setRenamingSub({ id: s.id, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === "Escape" && setRenamingSub(null)} />
-                        <button type="submit" className="btn-primary min-h-0 h-9 px-3 text-sm" disabled={busy}>Save</button>
-                        <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={() => setRenamingSub(null)}>Cancel</button>
-                      </form>
-                    ) : (
-                      <>
-                        <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          <span className="truncate font-medium text-gray-900">{s.name}</span>
-                          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600" title="Category">{nameOf(s.categoryId)}</span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={() => setRenamingSub({ id: s.id, name: s.name })} aria-label={`Edit ${s.name}`}>✏️ Edit</button>
-                          <button type="button" className="btn-secondary min-h-0 h-9 border-red-300 px-3 text-sm text-red-600 hover:bg-red-50" onClick={() => askSub(s)} aria-label={`Delete ${s.name}`}>🗑️ Delete</button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Variants of this subcategory (third level) */}
-                  <div className="ml-3 mt-2 border-l-2 border-indigo-100 pl-3" aria-label={`Variants of ${s.name}`}>
-                    {vs.length > 0 && (
-                      <ul className="space-y-1">
-                        {vs.map((v) => (
-                          <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-gray-50 px-2 py-1">
-                            {renamingVariant?.id === v.id ? (
-                              <form onSubmit={saveVariantRename} className="flex min-w-0 flex-1 items-center gap-2">
-                                <input className="input-sm" aria-label={`Rename ${v.name}`} value={renamingVariant.name} maxLength={60} onChange={(e) => setRenamingVariant({ id: v.id, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === "Escape" && setRenamingVariant(null)} />
-                                <button type="submit" className="btn-primary min-h-0 h-8 px-3 text-sm" disabled={busy}>Save</button>
-                                <button type="button" className="btn-secondary min-h-0 h-8 px-3 text-sm" onClick={() => setRenamingVariant(null)}>Cancel</button>
-                              </form>
-                            ) : (
-                              <>
-                                <span className="min-w-0 truncate text-sm text-gray-800">{v.name}</span>
-                                <span className="flex shrink-0 items-center gap-1">
-                                  <button type="button" className="btn-secondary min-h-0 h-8 px-2.5 text-xs" onClick={() => setRenamingVariant({ id: v.id, name: v.name })} aria-label={`Edit variant ${v.name}`}>✏️ Edit</button>
-                                  <button type="button" className="btn-secondary min-h-0 h-8 border-red-300 px-2.5 text-xs text-red-600 hover:bg-red-50" onClick={() => askVariant(v)} aria-label={`Delete variant ${v.name}`}>🗑️ Delete</button>
-                                </span>
-                              </>
-                            )}
-                          </li>
-                        ))}
+                              {/* ── this subcategory's variants ── */}
+                              <div className="ml-3 mt-1.5 border-l-2 border-indigo-100 pl-3" aria-label={`Variants of ${sub.name}`}>
+                                {vs.length > 0 && (
+                                  <ul className="space-y-1">
+                                    {vs.map((v) => (
+                                      <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-gray-50 px-2 py-1">
+                                        {renamingVariant?.id === v.id ? (
+                                          <form onSubmit={saveVariantRename} className="flex min-w-0 flex-1 items-center gap-2">
+                                            <input className="input-sm" aria-label={`Rename ${v.name}`} value={renamingVariant.name} maxLength={60} onChange={(e) => setRenamingVariant({ id: v.id, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === "Escape" && setRenamingVariant(null)} />
+                                            <button type="submit" className="btn-primary min-h-0 h-8 px-3 text-sm" disabled={busy}>Save</button>
+                                            <button type="button" className="btn-secondary min-h-0 h-8 px-3 text-sm" onClick={() => setRenamingVariant(null)}>Cancel</button>
+                                          </form>
+                                        ) : (
+                                          <>
+                                            <span className="min-w-0 truncate text-sm text-gray-800">
+                                              <span aria-hidden className="mr-1.5 text-gray-400">└─</span>
+                                              {v.name}
+                                            </span>
+                                            <span className="flex shrink-0 items-center gap-1">
+                                              <button type="button" className="btn-secondary min-h-0 h-8 px-2.5 text-xs" onClick={() => setRenamingVariant({ id: v.id, name: v.name })} aria-label={`Edit variant ${v.name}`}>✏️ Edit</button>
+                                              <button type="button" className="btn-secondary min-h-0 h-8 border-red-300 px-2.5 text-xs text-red-600 hover:bg-red-50" onClick={() => askVariant(v)} aria-label={`Delete variant ${v.name}`}>🗑️ Delete</button>
+                                            </span>
+                                          </>
+                                        )}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                                {addingVariantFor === sub.id ? (
+                                  <form onSubmit={addVariant} className="mt-2 flex gap-2" aria-label={`Add variant to ${sub.name}`}>
+                                    <input className="input-sm" placeholder="e.g. Index 1.60" aria-label={`New variant name for ${sub.name}`} value={newVariant} maxLength={60} onChange={(e) => setNewVariant(e.target.value)} autoFocus />
+                                    <button type="submit" className="btn-primary min-h-0 h-9 shrink-0 px-3 text-sm" disabled={busy}>Add</button>
+                                    <button type="button" className="btn-secondary min-h-0 h-9 shrink-0 px-3 text-sm" onClick={() => { setAddingVariantFor(null); setNewVariant(""); }}>Close</button>
+                                  </form>
+                                ) : (
+                                  <button type="button" className="mt-1 min-h-[32px] text-sm font-medium text-indigo-600 hover:underline" onClick={() => { setAddingVariantFor(sub.id); setNewVariant(""); }}>
+                                    + Add Variant{vs.length === 0 ? " (e.g. Index 1.60)" : ""}
+                                  </button>
+                                )}
+                              </div>
+                            </li>
+                          );
+                        })}
                       </ul>
                     )}
-                    {addingVariantFor === s.id ? (
-                      <form onSubmit={addVariant} className="mt-2 flex gap-2" aria-label={`Add variant to ${s.name}`}>
-                        <input className="input-sm" placeholder="e.g. Index 1.60" aria-label={`New variant name for ${s.name}`} value={newVariant} maxLength={60} onChange={(e) => setNewVariant(e.target.value)} autoFocus />
+
+                    {/* ── add a subcategory to THIS category ── */}
+                    {addingSubFor === c.id ? (
+                      <form onSubmit={addSubcategory} className="ml-2 mt-2 flex gap-2 sm:ml-4" aria-label={`Add subcategory to ${c.name}`}>
+                        <input className="input-sm" placeholder="e.g. Metal Frames" aria-label={`New subcategory name for ${c.name}`} value={newSub} maxLength={60} onChange={(e) => setNewSub(e.target.value)} autoFocus />
                         <button type="submit" className="btn-primary min-h-0 h-9 shrink-0 px-3 text-sm" disabled={busy}>Add</button>
-                        <button type="button" className="btn-secondary min-h-0 h-9 shrink-0 px-3 text-sm" onClick={() => { setAddingVariantFor(null); setNewVariant(""); }}>Close</button>
+                        <button type="button" className="btn-secondary min-h-0 h-9 shrink-0 px-3 text-sm" onClick={() => { setAddingSubFor(null); setNewSub(""); }}>Close</button>
                       </form>
                     ) : (
-                      <button type="button" className="mt-1.5 text-sm font-medium text-indigo-600 hover:underline" onClick={() => { setAddingVariantFor(s.id); setNewVariant(""); }}>
-                        + Add Variant{vs.length === 0 ? " (e.g. Index 1.60)" : ""}
+                      <button type="button" className="ml-2 mt-2 min-h-[36px] text-sm font-semibold text-indigo-600 hover:underline sm:ml-4" onClick={() => { setAddingSubFor(c.id); setNewSub(""); }} aria-label={`Add subcategory to ${c.name}`}>
+                        + Add Subcategory
                       </button>
                     )}
                   </div>
-                </li>
-              );
-            })}
-          </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* ── add a category ── */}
+        {addingCat ? (
+          <form onSubmit={addCategory} className="mt-3 flex gap-2 rounded-lg bg-gray-50 p-3">
+            <input className="input-sm" placeholder="Category name" aria-label="New category name" value={newCat} maxLength={60} onChange={(e) => setNewCat(e.target.value)} autoFocus />
+            <button type="submit" className="btn-primary min-h-0 h-10 shrink-0 px-4 text-sm" disabled={busy}>Add</button>
+            <button type="button" className="btn-secondary min-h-0 h-10 shrink-0 px-3 text-sm" onClick={() => setAddingCat(false)}>Cancel</button>
+          </form>
+        ) : (
+          <button type="button" className="btn-primary mt-3" onClick={() => setAddingCat(true)} aria-expanded={addingCat}>
+            + Add Category
+          </button>
         )}
       </section>
 
