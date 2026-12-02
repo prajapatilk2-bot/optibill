@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { formatMoney, todayStr } from "@/lib/format";
+import { checkValue } from "@/lib/rx";
 import { PAYMENT_MODES, type Bill, type Category, type Customer, type PaymentMode, type Prescription, type StockItem } from "@/lib/types";
 import { readPayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
@@ -74,7 +75,8 @@ let payKey = 1;
 const newPay = (patch: Partial<PayRow> = {}): PayRow => ({ key: payKey++, mode: "Cash", amount: "", note: "", ...patch });
 
 // ---------------------------------------------------------------- prescription
-const RX_BLANK = { odSph: "", odCyl: "", odAxis: "", osSph: "", osCyl: "", osAxis: "", add: "", pd: "", remarks: "" };
+// R-ADD / L-ADD are the right / left eye ADD (prescription columns odAdd / osAdd); the older single ADD is only read for old prescriptions
+const RX_BLANK = { odSph: "", odCyl: "", odAxis: "", osSph: "", osCyl: "", osAxis: "", odAdd: "", osAdd: "", pd: "", remarks: "" };
 type RxForm = typeof RX_BLANK;
 
 const selectAll = (e: React.FocusEvent<HTMLInputElement>) => e.target.select();
@@ -109,7 +111,7 @@ function paysFromBill(bill: Bill): PayRow[] {
   return list.map((p) => newPay({ mode: p.mode, amount: String(p.amount), note: p.note ?? "", paidAt: p.paidAt, source: p.source, ref: p.ref, claimedAt: p.claimedAt }));
 }
 
-const RX_FIELDS = ["odSph", "odCyl", "odAxis", "osSph", "osCyl", "osAxis", "add", "pd", "remarks"] as const;
+const RX_FIELDS = ["odSph", "odCyl", "odAxis", "osSph", "osCyl", "osAxis", "odAdd", "osAdd", "pd", "remarks"] as const;
 
 /**
  * The bill form, shared by "New Bill" (/billing/new) and "Edit Bill" (/billing/[id]/edit).
@@ -168,6 +170,9 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
     if (!savedRx) return RX_BLANK;
     const f = { ...RX_BLANK };
     for (const k of RX_FIELDS) f[k] = savedRx[k] ?? "";
+    // a prescription saved before R-ADD / L-ADD existed has one ADD, which then shows in both fields
+    if (!savedRx.odAdd) f.odAdd = savedRx.add ?? "";
+    if (!savedRx.osAdd) f.osAdd = savedRx.add ?? "";
     return f;
   });
   const [saving, setSaving] = useState(false);
@@ -845,15 +850,33 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 </div>
               ))}
             </div>
+            {/* R-ADD and L-ADD side by side (the ADD of each eye), then the PD */}
             <div className="grid grid-cols-2 gap-1.5 sm:max-w-sm">
-              <div>
-                <label className={LABEL} htmlFor="rx-add">ADD</label>
-                <input id="rx-add" className="input-sm" value={rx.add} maxLength={30} placeholder="+0.00" onChange={(e) => setRx((x) => ({ ...x, add: e.target.value }))} />
-              </div>
-              <div>
-                <label className={LABEL} htmlFor="rx-pd">PD</label>
-                <input id="rx-pd" className="input-sm" value={rx.pd} maxLength={30} placeholder="mm" onChange={(e) => setRx((x) => ({ ...x, pd: e.target.value }))} />
-              </div>
+              {(["odAdd", "osAdd"] as const).map((key) => (
+                <div key={key}>
+                  <label className={LABEL} htmlFor={`rx-${key}`}>{key === "odAdd" ? "R-ADD" : "L-ADD"} <span className="font-normal text-gray-400">(optional)</span></label>
+                  <input
+                    id={`rx-${key}`}
+                    className="input-sm text-center"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    aria-label={key === "odAdd" ? "R-ADD (right eye)" : "L-ADD (left eye)"}
+                    value={rx[key]}
+                    maxLength={30}
+                    placeholder="+0.00"
+                    onChange={(e) => setRx((x) => ({ ...x, [key]: e.target.value }))}
+                    onBlur={() => {
+                      // tidy a valid value (1.5 -> +1.50); anything else is left exactly as typed
+                      const r = checkValue("add", rx[key]);
+                      if (!("error" in r) && r.value !== rx[key]) setRx((x) => ({ ...x, [key]: r.value }));
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+            <div className="sm:max-w-[11rem]">
+              <label className={LABEL} htmlFor="rx-pd">PD</label>
+              <input id="rx-pd" className="input-sm" value={rx.pd} maxLength={30} placeholder="mm" onChange={(e) => setRx((x) => ({ ...x, pd: e.target.value }))} />
             </div>
             <div>
               <label className={LABEL} htmlFor="rx-remarks">Remarks</label>

@@ -234,8 +234,10 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
           </table>
           <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
             <div>
-              <dt className="text-xs font-medium uppercase text-gray-500">ADD</dt>
-              <dd className="font-medium text-gray-900">{bill.prescriptions[0].add || "—"}</dd>
+              <dt className="text-xs font-medium uppercase text-gray-500">ADD (R / L)</dt>
+              <dd className="font-medium text-gray-900">
+                {(bill.prescriptions[0].odAdd ?? bill.prescriptions[0].add) || "—"} / {(bill.prescriptions[0].osAdd ?? bill.prescriptions[0].add) || "—"}
+              </dd>
             </div>
             <div>
               <dt className="text-xs font-medium uppercase text-gray-500">PD</dt>

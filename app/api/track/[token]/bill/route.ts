@@ -57,6 +57,8 @@ export const GET = handle(async (_req: Request, { params }: { params: { token: s
         osCyl: p.osCyl,
         osAxis: p.osAxis,
         add: p.add,
+        odAdd: p.odAdd,
+        osAdd: p.osAdd,
         pd: p.pd,
         remarks: p.remarks,
       })),

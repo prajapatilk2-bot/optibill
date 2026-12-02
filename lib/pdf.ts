@@ -494,7 +494,10 @@ async function drawBill(bill: PdfBill, mainShop: ShopInfo, L: Level) {
     doc.setFont(F, "normal");
     doc.setFontSize(9);
     doc.setTextColor(30, 30, 30);
-    doc.text(`ADD: ${dash(rx.add)}      PD: ${dash(rx.pd)}`, margin, y);
+    // ADD of each eye: "ADD R: +1.50  L: +1.75" (an older prescription with one ADD shows it for both eyes)
+    const addR = rx.odAdd ?? rx.add, addL = rx.osAdd ?? rx.add;
+    const addText = addR || addL ? `ADD R: ${dash(addR)}  L: ${dash(addL)}` : "ADD: —";
+    doc.text(`${addText}      PD: ${dash(rx.pd)}`, margin, y);
     if (rx.remarks) {
       y += 5;
       const lines: string[] = doc.splitTextToSize(`Remarks: ${rx.remarks}`, 120);

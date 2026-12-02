@@ -89,8 +89,8 @@ export function parseDiscount(body: Record<string, unknown>, subtotal: number) {
   return { discountAmount: amount, discountPercent: percentFromAmount(subtotal, amount) };
 }
 
-const RX_FIELDS = ["odSph", "odCyl", "odAxis", "osSph", "osCyl", "osAxis", "add", "pd", "remarks"] as const;
-export type BillPrescription = Record<(typeof RX_FIELDS)[number], string | null> & { odAdd: string | null; osAdd: string | null; pdFar: string | null };
+const RX_FIELDS = ["odSph", "odCyl", "odAxis", "osSph", "osCyl", "osAxis", "odAdd", "osAdd", "pd", "remarks"] as const;
+export type BillPrescription = Record<(typeof RX_FIELDS)[number], string | null> & { add: string | null; pdFar: string | null };
 
 /** Optional prescription typed on the bill form. Returns null when every field is empty. */
 export function parseBillPrescription(raw: unknown): BillPrescription | null {
@@ -104,9 +104,16 @@ export function parseBillPrescription(raw: unknown): BillPrescription | null {
     data[f] = v;
     if (v) any = true;
   }
-  // the single ADD / PD typed here are also stored in the newer per-eye / far-PD fields
-  data.odAdd = data.add;
-  data.osAdd = data.add;
+  // Older callers send one ADD for both eyes: it fills whichever eye wasn't given its own
+  const legacyAdd = str(r.add);
+  if (legacyAdd && legacyAdd.length > 30) throw new HttpError(400, "A prescription value is too long");
+  if (legacyAdd) {
+    if (r.odAdd === undefined) data.odAdd = legacyAdd;
+    if (r.osAdd === undefined) data.osAdd = legacyAdd;
+    any = true;
+  }
+  // the older single ADD column keeps the right eye's value (the left eye's when only that is filled); PD is also the far PD
+  data.add = data.odAdd ?? data.osAdd;
   data.pdFar = data.pd;
   return any ? data : null;
 }
