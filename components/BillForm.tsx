@@ -14,10 +14,10 @@ import { amountFromPercent, percentFromAmount } from "@/lib/discount";
 import { categoryOptionLabel, stockFor, stockState, subCategoryOptionLabel } from "@/lib/stock";
 import { gstBreakdown, halfRate } from "@/lib/gst";
 import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/components/BillCustomer";
-import CategorySelect from "@/components/CategorySelect";
 import CollectPayment from "@/components/CollectPayment";
 import UpiQrModal from "@/components/UpiQrModal";
 import ProductPicker, { resetProductCache } from "@/components/ProductPicker";
+import CategoryCascade, { cascadeText, type CascadeValue } from "@/components/CategoryCascade";
 import { upiQrOptions } from "@/lib/upi";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
@@ -30,6 +30,8 @@ interface Row {
   key: number;
   categoryId: string;
   subCategoryId: string; // optional, internal only
+  variantId: string; // optional third level, internal only
+  autoDesc: string; // the description this row filled in from the category / subcategory / variant ("" = none); typing over it stops the auto-fill
   stockItemId: string; // the stock product picked for this line ("" = typed by hand)
   description: string; // what the customer sees on their bill
   price: string;
@@ -41,7 +43,7 @@ interface Row {
 }
 
 let rowKey = 1;
-const newRow = (gstRate = ""): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", stockItemId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent", gstRate });
+const newRow = (gstRate = ""): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", variantId: "", autoDesc: "", stockItemId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent", gstRate });
 
 const grossOf = (r: Row) => round2((Number(r.price) || 0) * (Number(r.quantity) || 0));
 const discOf = (r: Row) => {
@@ -92,6 +94,8 @@ function rowsFromBill(bill: Bill, gstOn: boolean): Row[] {
       key: rowKey++,
       categoryId: it.categoryId != null ? String(it.categoryId) : "",
       subCategoryId: it.subCategoryId != null ? String(it.subCategoryId) : "",
+      variantId: it.variantId != null ? String(it.variantId) : "",
+      autoDesc: "",
       stockItemId: it.stockItemId != null ? String(it.stockItemId) : "",
       description: it.description,
       price: String(it.price),
@@ -246,11 +250,15 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const updatePay = (key: number, patch: Partial<PayRow>) => setPays((ps) => ps.map((p) => (p.key === key ? { ...p, ...patch } : p)));
   const othersPaid = (key: number) => pays.filter((p) => p.key !== key).reduce((s, p) => s + (Number(p.amount) > 0 ? Number(p.amount) : 0), 0);
 
-  // ---- stock: how many of each tracked stock line this bill would use (sub-category line first, else the category's)
+  // ---- stock: how many of each tracked stock line this bill would use: the product picked on the row, else the most specific line
+  // (variant, then sub-category, then category)
+  const lineOfRow = (r: Row) =>
+    (r.stockItemId ? stock.find((s) => String(s.id) === r.stockItemId) : undefined) ??
+    stockFor(stock, r.categoryId ? Number(r.categoryId) : null, r.subCategoryId ? Number(r.subCategoryId) : null, r.variantId ? Number(r.variantId) : null);
   const wanted = useMemo(() => {
     const m = new Map<number, number>();
     for (const r of rows) {
-      const line = stockFor(stock, r.categoryId ? Number(r.categoryId) : null, r.subCategoryId ? Number(r.subCategoryId) : null);
+      const line = lineOfRow(r);
       if (line) m.set(line.id, (m.get(line.id) ?? 0) + (Number(r.quantity) || 0));
     }
     return m;
@@ -260,11 +268,19 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const alreadyUsed = useMemo(() => {
     const m = new Map<number, number>();
     for (const it of bill?.items ?? []) {
-      const line = stockFor(stock, it.categoryId, it.subCategoryId);
+      const line = (it.stockItemId != null ? stock.find((s) => s.id === it.stockItemId) : undefined) ?? stockFor(stock, it.categoryId, it.subCategoryId, it.variantId);
       if (line) m.set(line.id, (m.get(line.id) ?? 0) + it.quantity);
     }
     return m;
   }, [bill, stock]);
+
+  /** The category / subcategory / variant of a row changed: the picked product no longer fits, and the description follows the choice
+   *  (as "Lens Progressive Index 1.60") while it is empty or still what the row filled in itself; anything the user typed is kept. */
+  function onCascade(r: Row, v: CascadeValue) {
+    const text = cascadeText(categories, v);
+    const follow = !r.stockItemId && (!r.description.trim() || r.description === r.autoDesc);
+    update(r.key, { ...v, stockItemId: "", autoDesc: text, ...(follow ? { description: text } : {}) });
+  }
 
   const update = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const remove = (key: number) => setRows((rs) => (rs.length === 1 ? [newRow(defaultGst)] : rs.filter((r) => r.key !== key)));
@@ -344,6 +360,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
             .map((r) => ({
               categoryId: r.categoryId ? Number(r.categoryId) : null,
               subCategoryId: r.subCategoryId ? Number(r.subCategoryId) : null,
+              variantId: r.variantId ? Number(r.variantId) : null,
               stockItemId: r.stockItemId ? Number(r.stockItemId) : null,
               description: r.description,
               price: Number(r.price),
@@ -426,7 +443,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
           {rows.map((r, i) => {
             const cat = categories.find((c) => String(c.id) === r.categoryId);
             const subs = cat?.subCategories ?? [];
-            const line = stockFor(stock, cat?.id, r.subCategoryId ? Number(r.subCategoryId) : null);
+            const line = lineOfRow(r);
             const state = stockState(line);
             const need = line ? Math.max(0, (wanted.get(line.id) ?? 0) - (alreadyUsed.get(line.id) ?? 0)) : 0;
             const g = grossOf(r);
@@ -445,7 +462,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 {/* Category, then (only if it has any) an optional SubCategory underneath */}
                 <div role="cell" className="order-1 col-span-3 space-y-1 xl:order-none xl:col-span-1">
                   <span className={MOBILE_ONLY}>Item {i + 1} · Category</span>
-                  <CategorySelect categories={categories} stock={stock} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId }} onChange={(v) => update(r.key, { ...v, stockItemId: "" })} />
+                  <CategoryCascade categories={categories} labelPrefix={`Item ${i + 1} `} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId, variantId: r.variantId }} onChange={(v) => onCascade(r, v)} />
                 </div>
 
                 {/* Product: the stock products of this category (optional). Picking one fills the description and price, which stay editable. */}
@@ -454,9 +471,24 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                   <ProductPicker
                     categoryId={r.categoryId}
                     subCategoryId={r.subCategoryId}
+                    variantId={r.variantId}
                     value={r.stockItemId}
                     ariaLabel={`Item ${i + 1} product`}
-                    onPick={(p) => update(r.key, p ? { stockItemId: String(p.id), description: p.description || p.name, ...(p.sellingPrice != null ? { price: String(p.sellingPrice) } : {}) } : { stockItemId: "" })}
+                    onPick={(p) =>
+                      update(
+                        r.key,
+                        p
+                          ? {
+                              stockItemId: String(p.id),
+                              description: p.description || p.name,
+                              autoDesc: "",
+                              // a product from a deeper level than the row's choice files the row under that level too
+                              ...(p.categoryId != null && String(p.categoryId) === r.categoryId ? { subCategoryId: p.subCategoryId != null ? String(p.subCategoryId) : r.subCategoryId, variantId: p.variantId != null ? String(p.variantId) : r.variantId } : {}),
+                              ...(p.sellingPrice != null ? { price: String(p.sellingPrice) } : {}),
+                            }
+                          : { stockItemId: "" }
+                      )
+                    }
                   />
                 </div>
 

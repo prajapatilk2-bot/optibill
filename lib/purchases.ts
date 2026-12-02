@@ -129,7 +129,7 @@ export async function movePurchaseStock(
     const line =
       it.categoryId == null || !COUNT_UNITS.includes(it.unit ?? "pcs") || whole <= 0
         ? undefined
-        : (it.subCategoryId != null ? lines.find((l) => l.subCategoryId === it.subCategoryId) : undefined) ??
+        : (it.subCategoryId != null ? lines.find((l) => l.subCategoryId === it.subCategoryId && l.variantId == null) : undefined) ??
           lines.find((l) => l.categoryId === it.categoryId && l.subCategoryId === null);
     if (!line) {
       skipped++;

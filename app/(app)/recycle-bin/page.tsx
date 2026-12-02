@@ -31,6 +31,7 @@ const GROUPS: { key: BinType; icon: string; one: string; many: string }[] = [
   { key: "purchase", icon: "🛒", one: "Purchase", many: "Purchases" },
   { key: "category", icon: "🏷️", one: "Category", many: "Categories" },
   { key: "subcategory", icon: "🏷️", one: "Sub-category", many: "Sub-categories" },
+  { key: "variant", icon: "🏷️", one: "Variant", many: "Variants" },
 ];
 
 const TYPE_FILTERS: { key: string; label: string; types: BinType[] }[] = [
@@ -41,7 +42,7 @@ const TYPE_FILTERS: { key: string; label: string; types: BinType[] }[] = [
   { key: "stock", label: "Stock", types: ["stock"] },
   { key: "supplier", label: "Suppliers", types: ["supplier"] },
   { key: "purchase", label: "Purchases", types: ["purchase"] },
-  { key: "category", label: "Categories", types: ["category", "subcategory"] },
+  { key: "category", label: "Categories", types: ["category", "subcategory", "variant"] },
 ];
 
 const DATE_FILTERS = [

@@ -2,6 +2,8 @@
 export interface CategoryUsage {
   name: string;
   subCategories: string[];
+  /** variants that go with a sub-category */
+  variants?: string[];
   stockLines: number;
   billItems: number;
   purchaseItems: number;
@@ -18,5 +20,12 @@ export function categoryDeleteMessage(u: CategoryUsage): string {
 }
 
 export function subCategoryDeleteMessage(u: CategoryUsage): string {
-  return u.hasRecords ? `This subcategory has existing records. ${RECORDS}` : `Delete subcategory '${u.name}'? It will no longer appear in forms.`;
+  const n = u.variants?.length ?? 0;
+  const vars = n > 0 ? `Deleting '${u.name}' also removes its ${n} variant${n === 1 ? "" : "s"} (${u.variants!.join(", ")}). ` : "";
+  if (u.hasRecords) return `${vars}This subcategory has existing records. ${RECORDS}`;
+  return n > 0 ? `${vars}It will no longer appear in forms.` : `Delete subcategory '${u.name}'? It will no longer appear in forms.`;
+}
+
+export function variantDeleteMessage(u: CategoryUsage): string {
+  return u.hasRecords ? `This variant has existing records. ${RECORDS}` : `Delete variant '${u.name}'? It will no longer appear in forms.`;
 }

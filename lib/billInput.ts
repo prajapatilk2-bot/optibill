@@ -1,16 +1,17 @@
-import type { Category, SubCategory } from "@prisma/client";
+import type { Category, SubCategory, Variant } from "@prisma/client";
 import { HttpError, round2, str } from "@/lib/http";
 import { cleanName } from "@/lib/categoryDelete";
 import { amountFromPercent, lineDiscountAmount, percentFromAmount } from "@/lib/discount";
 import type { GstSlab } from "@/lib/gst";
 
 /** Validate the bill lines. Category / sub-category names are snapshotted onto each line (internal reference only). */
-export function parseItems(raw: unknown, categories: Category[], subCategories: SubCategory[], gst: { enabled: boolean; slabs: GstSlab[] }) {
+export function parseItems(raw: unknown, categories: Category[], subCategories: SubCategory[], gst: { enabled: boolean; slabs: GstSlab[] }, variants: Variant[] = []) {
   const rawItems = Array.isArray(raw) ? raw : [];
   if (rawItems.length === 0) throw new HttpError(400, "Add at least one item");
   if (rawItems.length > 100) throw new HttpError(400, "Too many items");
   const catName = new Map(categories.map((c) => [c.id, cleanName(c.name)])); // a deleted category keeps its real name on old bills
   const subById = new Map(subCategories.map((sc) => [sc.id, sc]));
+  const variantById = new Map(variants.map((v) => [v.id, v]));
 
   return rawItems.map((item, i) => {
     const r = (item ?? {}) as Record<string, unknown>;
@@ -21,6 +22,8 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
     const categoryName = categoryId != null ? catName.get(categoryId) ?? null : null;
     const subRaw = r.subCategoryId == null || r.subCategoryId === "" ? null : Number(r.subCategoryId);
     const sub = subRaw != null ? subById.get(subRaw) : undefined;
+    const variantRaw = r.variantId == null || r.variantId === "" ? null : Number(r.variantId);
+    const variant = variantRaw != null ? variantById.get(variantRaw) : undefined;
     const row = i + 1;
     const stockRaw = r.stockItemId == null || r.stockItemId === "" ? null : Number(r.stockItemId);
     const stockItemId = stockRaw != null && Number.isInteger(stockRaw) && stockRaw > 0 ? stockRaw : null; // checked against the database when the bill is saved
@@ -30,6 +33,10 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
     if (!description) throw new HttpError(400, `Item ${row}: enter a description`);
     if (subRaw != null && (!sub || !categoryName || sub.categoryId !== categoryId)) {
       throw new HttpError(400, `Item ${row}: that sub-category does not belong to the chosen category`);
+    }
+    // the third level: a variant must belong to the chosen sub-category (a variant can't be given without one)
+    if (variantRaw != null && (!variant || !sub || variant.subCategoryId !== sub.id)) {
+      throw new HttpError(400, `Item ${row}: that variant does not belong to the chosen sub-category`);
     }
 
     // Optional discount on this line: the value typed + whether it was a % or a ₹ amount
@@ -56,6 +63,8 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
       categoryName,
       subCategoryId: sub ? sub.id : null,
       subCategoryName: sub ? cleanName(sub.name) : null,
+      variantId: variant ? variant.id : null,
+      variantName: variant ? cleanName(variant.name) : null,
       stockItemId,
       description,
       price: round2(price),

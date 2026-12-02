@@ -4,7 +4,7 @@ import ExportCsvButton from "@/components/ExportCsvButton";
 import { STOCK_COLUMNS, downloadCsv, stockRows } from "@/lib/csvExport";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import CategorySelect from "@/components/CategorySelect";
+import CategoryCascade, { EMPTY_CASCADE, type CascadeValue } from "@/components/CategoryCascade";
 import { api } from "@/lib/api";
 import { STOCK_REASONS, stockState } from "@/lib/stock";
 import { formatDateTime } from "@/lib/format";
@@ -233,7 +233,7 @@ function Row({
   onRemove: (s: StockItem) => void;
 }) {
   const a = useStockActions(item, onChange);
-  const sub = item.subCategory?.name;
+  const sub = [item.subCategory?.name, item.variant?.name].filter(Boolean).join(" › ");
 
   if (variant === "card")
     return (
@@ -445,8 +445,7 @@ export default function StockManager() {
 }
 
 function AddStockModal({ categories, existing, onClose, onSaved }: { categories: Category[]; existing: StockItem[]; onClose: () => void; onSaved: () => void }) {
-  const [categoryId, setCategoryId] = useState("");
-  const [subCategoryId, setSubCategoryId] = useState("");
+  const [pick, setPick] = useState<CascadeValue>(EMPTY_CASCADE); // category -> subcategory -> variant
   const [productName, setProductName] = useState("");
   const [count, setCount] = useState("0");
   const [alert, setAlert] = useState("5");
@@ -455,21 +454,22 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const cat = categories.find((c) => String(c.id) === categoryId);
-  const sub = (cat?.subCategories ?? []).find((s) => String(s.id) === subCategoryId);
-  const duplicate = !!cat && existing.some((s) => s.categoryId === cat.id && (s.subCategoryId ?? null) === (sub ? sub.id : null));
+  const cat = categories.find((c) => String(c.id) === pick.categoryId);
+  const sub = (cat?.subCategories ?? []).find((s) => String(s.id) === pick.subCategoryId);
+  const variant = (sub?.variants ?? []).find((v) => String(v.id) === pick.variantId);
+  const duplicate = !!cat && existing.some((s) => s.categoryId === cat.id && (s.subCategoryId ?? null) === (sub ? sub.id : null) && (s.variantId ?? null) === (variant ? variant.id : null));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!cat) return setError("Choose a category");
     if (!productName.trim()) return setError("Enter a product name");
-    if (duplicate) return setError(sub ? "Stock is already tracked for this subcategory" : "Stock is already tracked for this category");
+    if (duplicate) return setError(variant ? "Stock is already tracked for this variant" : sub ? "Stock is already tracked for this subcategory" : "Stock is already tracked for this category");
     setBusy(true);
     setError("");
     try {
       await api("/api/stock", {
         method: "POST",
-        json: { categoryId: cat.id, subCategoryId: sub?.id ?? null, productName, currentStock: count || 0, lowStockAlert: alert || 0, costPrice: cost || 0, sellingPrice: selling },
+        json: { categoryId: cat.id, subCategoryId: sub?.id ?? null, variantId: variant?.id ?? null, productName, currentStock: count || 0, lowStockAlert: alert || 0, costPrice: cost || 0, sellingPrice: selling },
       });
       onSaved();
     } catch (err) {
@@ -482,21 +482,9 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
     <Modal title="Add Stock" onClose={onClose}>
       <form onSubmit={save} className="space-y-3">
         <div>
-          <label className="label" htmlFor="st-cat">Category *</label>
-          <CategorySelect
-            id="st-cat"
-            className="input"
-            categories={categories}
-            stock={existing}
-            placeholder="Choose…"
-            value={{ categoryId, subCategoryId }}
-            onChange={(v) => {
-              setCategoryId(v.categoryId);
-              setSubCategoryId(v.subCategoryId);
-            }}
-            autoFocus
-          />
-          <p className="mt-1 text-xs text-gray-500">Pick a subcategory, or a category that has none. The count shows what is already tracked. A bill that picks a subcategory without its own line uses its category&apos;s line.</p>
+          <label className="label" htmlFor="st-cat">Category / Subcategory / Variant *</label>
+          <CategoryCascade idPrefix="st" className="input" categories={categories} placeholder="Choose…" value={pick} onChange={setPick} autoFocus />
+          <p className="mt-1 text-xs text-gray-500">Choose a category, then (optionally) its subcategory and variant. One stock line per category, subcategory or variant. A bill that picks a variant or subcategory without its own line uses the line above it.</p>
         </div>
         <div>
           <label className="label" htmlFor="st-name">Product Name *</label>
@@ -523,7 +511,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
           <input id="st-sell" className="input" type="number" inputMode="decimal" min="0" step="any" placeholder="—" value={selling} onChange={(e) => setSelling(e.target.value)} />
           <p className="mt-1 text-xs text-gray-500">Filled in as the price when this product is picked on a bill (it can still be changed there).</p>
         </div>
-        {duplicate && <p className="text-sm text-amber-700">{sub ? "This subcategory" : "This category"} already has a stock line.</p>}
+        {duplicate && <p className="text-sm text-amber-700">{variant ? "This variant" : sub ? "This subcategory" : "This category"} already has a stock line.</p>}
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
@@ -569,14 +557,14 @@ function AdjustStockModal({ item, categories, onClose, onSaved }: { item: StockI
   }
 
   return (
-    <Modal title={`Adjust Stock — ${item.category?.name}${item.subCategory ? ` › ${item.subCategory.name}` : ""}`} onClose={onClose}>
+    <Modal title={`Adjust Stock — ${[item.category?.name, item.subCategory?.name, item.variant?.name].filter(Boolean).join(" › ")}`} onClose={onClose}>
       <form onSubmit={save} className="space-y-3">
         <p className="text-sm text-gray-600">
           Current stock: <b className="text-gray-900">{item.currentStock}</b>
         </p>
         <div>
           <label className="label" htmlFor="adj-cat">Category</label>
-          <CategorySelect id="adj-cat" className="input" categories={categories} disabled value={{ categoryId: String(item.categoryId), subCategoryId: item.subCategoryId ? String(item.subCategoryId) : "" }} onChange={() => {}} ariaLabel="Category (fixed)" />
+          <CategoryCascade idPrefix="adj" className="input" categories={categories} disabled value={{ categoryId: String(item.categoryId), subCategoryId: item.subCategoryId ? String(item.subCategoryId) : "", variantId: item.variantId ? String(item.variantId) : "" }} onChange={() => {}} />
           <p className="mt-1 text-xs text-gray-500">A stock line stays with its category. To track a different one, stop tracking this line and add a new one.</p>
         </div>
         <div>

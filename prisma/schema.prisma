@@ -113,9 +113,25 @@ model SubCategory {
   items         BillItem[]
   purchaseItems PurchaseItem[]
   stockItems    StockItem[]
+  variants      Variant[]
 
   @@unique([categoryId, name])
   @@index([categoryId])
+}
+
+// The third level: Category -> Subcategory -> Variant (e.g. Lens -> Progressive -> Index 1.60). Optional everywhere it is chosen.
+model Variant {
+  id            Int         @id @default(autoincrement())
+  name          String
+  subCategoryId Int
+  subCategory   SubCategory @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
+  deletedAt     DateTime? // soft delete, like Category / SubCategory: renamed "<name>#deleted-<id>" so the name can be used again
+  items         BillItem[]
+  stockItems    StockItem[]
+
+  @@unique([subCategoryId, name])
+  @@index([subCategoryId])
 }
 
 // A tracked stock line: one per category, or one per sub-category (optional). Bills deduct from the most specific line.
@@ -125,6 +141,8 @@ model StockItem {
   category      Category          @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   subCategoryId Int?
   subCategory   SubCategory?      @relation(fields: [subCategoryId], references: [id], onDelete: Cascade)
+  variantId     Int? // optional third level (only with a sub-category)
+  variant       Variant?          @relation(fields: [variantId], references: [id], onDelete: Cascade)
   productName   String
   currentStock  Int               @default(0)
   lowStockAlert Int               @default(5) // warn when currentStock <= this
@@ -138,6 +156,7 @@ model StockItem {
 
   @@index([categoryId])
   @@index([subCategoryId])
+  @@index([variantId])
 }
 
 // Log of manual stock corrections (sales deduct stock automatically and are not logged here).
@@ -261,6 +280,9 @@ model BillItem {
   subCategoryId    Int?
   subCategory      SubCategory? @relation(fields: [subCategoryId], references: [id], onDelete: SetNull)
   subCategoryName  String? // snapshot, like categoryName
+  variantId        Int?
+  variant          Variant?     @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  variantName      String? // snapshot, like categoryName
   description      String
   price            Float
   quantity         Int

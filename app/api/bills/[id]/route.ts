@@ -76,9 +76,9 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
     if (!Number.isInteger(validDays) || validDays < 1 || validDays > MAX_VALID_DAYS) throw new HttpError(400, `Valid for must be a whole number of days, 1 to ${MAX_VALID_DAYS}`);
   }
 
-  const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
+  const [categories, subCategories, variants] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany(), prisma.variant.findMany()]);
   const shopSettings = await getShop();
-  const items = await validStockIds(parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs }), prisma);
+  const items = await validStockIds(parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs }, variants), prisma);
   const costs = await costsFor(items, existing.items);
   items.forEach((it, i) => Object.assign(it, { costPrice: costs[i] }));
   const subtotal = round2(items.reduce((s, it) => s + it.total, 0));

@@ -1,10 +1,17 @@
 export const PAYMENT_MODES = ["Cash", "UPI", "Card", "Other"] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
+export interface Variant {
+  id: number;
+  name: string;
+  subCategoryId: number;
+}
+
 export interface SubCategory {
   id: number;
   name: string;
   categoryId: number;
+  variants?: Variant[];
 }
 
 export interface Category {
@@ -19,6 +26,7 @@ export interface StockItem {
   id: number;
   categoryId: number;
   subCategoryId: number | null;
+  variantId?: number | null;
   productName: string;
   currentStock: number;
   lowStockAlert: number;
@@ -26,6 +34,7 @@ export interface StockItem {
   sellingPrice?: number | null; // filled in on a bill line when the product is picked
   category?: { name: string };
   subCategory?: { name: string } | null;
+  variant?: { name: string } | null;
   createdAt?: string;
   adjustments?: { createdAt: string }[]; // newest manual stock correction
 }
@@ -50,6 +59,8 @@ export interface BillItem {
   categoryName: string | null;
   subCategoryId: number | null;
   subCategoryName: string | null;
+  variantId?: number | null;
+  variantName?: string | null;
   description: string;
   price: number;
   quantity: number;

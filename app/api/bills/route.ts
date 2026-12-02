@@ -70,9 +70,9 @@ export const POST = handle(async (req: Request) => {
   }
 
   // ---- items, discount, total
-  const [categories, subCategories] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany()]);
+  const [categories, subCategories, variants] = await Promise.all([prisma.category.findMany(), prisma.subCategory.findMany(), prisma.variant.findMany()]);
   const shopSettings = await getShop();
-  const items = await validStockIds(parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs }), prisma); // a picked product that no longer exists is dropped
+  const items = await validStockIds(parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs }, variants), prisma); // a picked product that no longer exists is dropped
   const costs = await costsFor(items); // what each item cost (from its stock line), for profit reports
   items.forEach((it, i) => Object.assign(it, { costPrice: costs[i] }));
   const subtotal = round2(items.reduce((s, it) => s + it.total, 0));

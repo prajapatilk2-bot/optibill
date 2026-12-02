@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 
-type Line = { categoryId: number | null; subCategoryId: number | null; quantity: number; stockItemId?: number | null };
+type Line = { categoryId: number | null; subCategoryId: number | null; variantId?: number | null; quantity: number; stockItemId?: number | null };
 
 /** A stock line whose count changed: what it was and what it is now (used for low-stock alerts). */
 export interface StockChange {
@@ -11,18 +11,21 @@ export interface StockChange {
 
 /**
  * The stock line a bill item takes from. The product picked on the bill (stockItemId) wins. Otherwise (a line typed by hand,
- * or an old bill) it is the sub-category's own line, else the category's line, as long as that is a single line: with
- * several candidates it is unclear which one is meant, so nothing is taken.
+ * or an old bill) it is the most specific line: the variant's own line, else the sub-category's own line (no variant), else the
+ * category's line, as long as that is a single line: with several candidates it is unclear which one is meant, so nothing is taken.
  */
-export function lineFor<T extends { id: number; categoryId: number; subCategoryId: number | null }>(it: Line, lines: T[]): T | undefined {
+export function lineFor<T extends { id: number; categoryId: number; subCategoryId: number | null; variantId?: number | null }>(it: Line, lines: T[]): T | undefined {
   if (it.stockItemId != null) {
     const picked = lines.find((l) => l.id === it.stockItemId);
     if (picked) return picked;
   }
   if (it.categoryId == null) return undefined;
-  const subLines = it.subCategoryId != null ? lines.filter((l) => l.subCategoryId === it.subCategoryId) : [];
-  const own = subLines.length > 0 ? subLines : lines.filter((l) => l.categoryId === it.categoryId && l.subCategoryId === null);
-  return own.length === 1 ? own[0] : undefined;
+  const one = (c: T[]) => (c.length === 1 ? c[0] : undefined);
+  const variantLines = it.variantId != null ? lines.filter((l) => l.variantId === it.variantId) : [];
+  if (variantLines.length > 0) return one(variantLines);
+  const subLines = it.subCategoryId != null ? lines.filter((l) => l.subCategoryId === it.subCategoryId && (l.variantId ?? null) === null) : [];
+  if (subLines.length > 0) return one(subLines);
+  return one(lines.filter((l) => l.categoryId === it.categoryId && l.subCategoryId === null));
 }
 
 /** Product references that no longer exist (the stock line was removed) are dropped, so a bill never points at a missing line. */

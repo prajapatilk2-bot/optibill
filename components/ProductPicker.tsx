@@ -10,15 +10,19 @@ export interface ProductOption {
   sellingPrice: number | null;
   quantity: number;
   unit: string | null;
+  /** where the product lives (it may be under a deeper level than the one chosen on the bill row) */
+  categoryId?: number;
+  subCategoryId?: number | null;
+  variantId?: number | null;
 }
 
 // One fetch per category / sub-category for the whole page (every bill row shares it)
 const cache = new Map<string, Promise<ProductOption[]>>();
-function loadProducts(categoryId: string, subCategoryId: string): Promise<ProductOption[]> {
-  const key = `${categoryId}:${subCategoryId}`;
+function loadProducts(categoryId: string, subCategoryId: string, variantId: string): Promise<ProductOption[]> {
+  const key = `${categoryId}:${subCategoryId}:${variantId}`;
   let p = cache.get(key);
   if (!p) {
-    p = api<ProductOption[]>(`/api/stock/by-category${qs({ categoryId, subcategoryId: subCategoryId })}`).catch((e) => {
+    p = api<ProductOption[]>(`/api/stock/by-category${qs({ categoryId, subcategoryId: subCategoryId, variantId })}`).catch((e) => {
       cache.delete(key); // try again next time
       throw e;
     });
@@ -36,12 +40,14 @@ export const resetProductCache = () => cache.clear();
 export default function ProductPicker({
   categoryId,
   subCategoryId,
+  variantId = "",
   value,
   onPick,
   ariaLabel = "Product",
 }: {
   categoryId: string;
   subCategoryId: string;
+  variantId?: string;
   value: string; // the picked stock line id ("" = none)
   onPick: (p: ProductOption | null) => void;
   ariaLabel?: string;
@@ -60,13 +66,13 @@ export default function ProductPicker({
     }
     let cancelled = false;
     setOptions(null);
-    loadProducts(categoryId, subCategoryId)
+    loadProducts(categoryId, subCategoryId, variantId)
       .then((o) => !cancelled && setOptions(o))
       .catch(() => !cancelled && setOptions([]));
     return () => {
       cancelled = true;
     };
-  }, [categoryId, subCategoryId]);
+  }, [categoryId, subCategoryId, variantId]);
 
   useEffect(() => {
     if (!open) return;
