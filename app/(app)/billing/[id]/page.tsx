@@ -726,7 +726,7 @@ function BillView() {
             <p className="mt-3 text-sm text-gray-500">No payment received yet.</p>
           )}
 
-          {/* "Scan to Pay": the shop's QR image(s) / UPI ID(s), when "Show UPI on bills" is on */}
+          {/* "Scan to Pay": the QR(s) drawn from the shop's UPI ID(s), when "Show UPI on bills" is on */}
           <div className="mt-4">
             <CollectPayment shop={shop} amountDue={bill.amountDue} billNo={bill.billNo} />
           </div>

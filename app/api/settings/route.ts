@@ -26,16 +26,11 @@ const num = (v: unknown, label: string) => {
   return round2(n);
 };
 
-/** A QR image the shop uploaded: JPG or PNG, up to 300 KB (null = remove it). */
-function parseUpiQr(v: unknown, label: string) {
-  if (typeof v === "string" && v !== "" && !/^data:image\/(png|jpeg);base64,/.test(v)) throw new HttpError(400, `${label} must be a JPG or PNG image`);
-  return parseImageDataUrl(v, label, MAX_UPI_QR_CHARS);
-}
-
 // Keys a Manager may change besides the Tax / GST ones: the low-stock WhatsApp alert switch (Managers run WhatsApp too)
-// The UPI QR codes are the shop owner's money: only a Super Admin changes them (and must confirm their password).
-const QR_KEYS = ["upiQr1Base64", "upiQr2Base64", "upiQrPrimary", "upiQr1Label", "upiQr2Label"];
-const QR_PASSWORD_KEYS = ["upiQr1Base64", "upiQr2Base64", "upiQrPrimary"]; // changing which QR customers pay to needs the password
+// WHERE CUSTOMERS PAY is the shop owner's money: only a Super Admin changes it, and must confirm their password. Every QR is drawn from the UPI IDs
+// (no QR image is stored), so the UPI IDs and which one is primary are what that protects.
+const QR_KEYS = ["upiId", "upiId2", "upiQrPrimary"];
+const QR_PASSWORD_KEYS = ["upiId", "upiId2", "upiQrPrimary"];
 
 const GST_KEYS = ["gstEnabled", "gstSlabs", "defaultGstRate", "lowStockAlerts", "annualReminderEnabled", "annualReminderDays"];
 
@@ -61,7 +56,7 @@ function parseSlabs(raw: unknown): GstSlab[] {
 export const PUT = handle(async (req: Request) => {
   const user = await requireSettingsAccess(); // Change Settings (everything) or the Manager role (the limited part)
   const body = await readBody(req, settingsSchema);
-  if (!isSuperAdmin(user.role) && QR_KEYS.some((k) => k in body)) throw new HttpError(403, "Only the shop owner can change UPI QR codes.");
+  if (!isSuperAdmin(user.role) && QR_KEYS.some((k) => k in body)) throw new HttpError(403, "Only the shop owner can change the UPI details.");
   if (settingsAccess(user) !== "full" && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
     throw new HttpError(403, "Managers can only change the Tax / GST, low-stock alert and reminder settings");
   }
@@ -111,14 +106,10 @@ export const PUT = handle(async (req: Request) => {
     data.upiId2 = id;
   }
   if ("upiName2" in body) data.upiName2 = optionalText(body.upiName2, 60, "Second UPI name");
-  if ("upiQr1Base64" in body) data.upiQr1Base64 = parseUpiQr(body.upiQr1Base64, "QR image 1");
-  if ("upiQr2Base64" in body) data.upiQr2Base64 = parseUpiQr(body.upiQr2Base64, "QR image 2");
   if ("upiQrPrimary" in body) {
-    if (body.upiQrPrimary !== 1 && body.upiQrPrimary !== 2) throw new HttpError(400, "The primary QR must be 1 or 2");
+    if (body.upiQrPrimary !== 1 && body.upiQrPrimary !== 2) throw new HttpError(400, "The primary UPI must be 1 or 2");
     data.upiQrPrimary = body.upiQrPrimary;
   }
-  if ("upiQr1Label" in body) data.upiQr1Label = optionalText(body.upiQr1Label, 40, "QR 1 label");
-  if ("upiQr2Label" in body) data.upiQr2Label = optionalText(body.upiQr2Label, 40, "QR 2 label");
   if ("upiQrEnabled" in body) data.upiQrEnabled = body.upiQrEnabled === true;
   if ("deliveryEnabled" in body) data.deliveryEnabled = body.deliveryEnabled === true;
   if ("deliveryChargeType" in body) {
@@ -164,20 +155,20 @@ export const PUT = handle(async (req: Request) => {
     data.defaultGstRate = def;
   }
 
-  // Showing UPI on bills needs at least one UPI ID or QR image to show.
+  // Showing UPI on bills needs at least one UPI ID (the QR is drawn from it).
   if (data.upiQrEnabled === true) {
-    const c = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiId: true, upiId2: true, upiQr1Base64: true, upiQr2Base64: true } });
-    const has = (k: "upiId" | "upiId2" | "upiQr1Base64" | "upiQr2Base64") => !!(k in data ? data[k] : c?.[k]);
-    if (!has("upiId") && !has("upiId2") && !has("upiQr1Base64") && !has("upiQr2Base64")) {
-      throw new HttpError(400, "Enter a UPI ID or upload a QR image before showing UPI on bills");
+    const c = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiId: true, upiId2: true } });
+    const has = (k: "upiId" | "upiId2") => !!(k in data ? data[k] : c?.[k]);
+    if (!has("upiId") && !has("upiId2")) {
+      throw new HttpError(400, "Enter a UPI ID before showing UPI on bills");
     }
   }
 
-  // Changing a QR image or which one is primary needs the owner's password in the same request (not just in the browser),
+  // Changing a UPI ID or which one is primary needs the owner's password in the same request (not just in the browser),
   // so a stolen login or a direct API call can't swap the QR that customers pay to.
   if (QR_PASSWORD_KEYS.some((k) => k in data)) {
-    const cur = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiQr1Base64: true, upiQr2Base64: true, upiQrPrimary: true } });
-    const was: Record<string, unknown> = { upiQr1Base64: cur?.upiQr1Base64 ?? null, upiQr2Base64: cur?.upiQr2Base64 ?? null, upiQrPrimary: cur?.upiQrPrimary ?? 1 };
+    const cur = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiId: true, upiId2: true, upiQrPrimary: true } });
+    const was: Record<string, unknown> = { upiId: cur?.upiId ?? null, upiId2: cur?.upiId2 ?? null, upiQrPrimary: cur?.upiQrPrimary ?? 1 };
     if (QR_PASSWORD_KEYS.some((k) => k in data && data[k] !== was[k])) {
       if (!(await checkOwnPassword(user.id, body.confirmPassword))) throw new HttpError(403, "Incorrect password.");
     }

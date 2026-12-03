@@ -212,11 +212,7 @@ export interface ShopInfo {
   upiQrEnabled: boolean; // "Show UPI on bills"
   upiId2: string | null; // second UPI slot (optional)
   upiName2: string | null;
-  upiQr1: string | null; // the shop's own QR image for slot 1 (data URL)
-  upiQr2: string | null;
-  upiQrPrimary?: 1 | 2; // which QR image the bill form shows first
-  upiQr1Label?: string | null;
-  upiQr2Label?: string | null;
+  upiQrPrimary?: 1 | 2; // which UPI the bill form QR shows first
   gstEnabled: boolean;
   gstSlabs: import("@/lib/gst").GstSlab[];
   defaultGstRate: number | null;

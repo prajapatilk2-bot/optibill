@@ -19,7 +19,7 @@ export interface BalanceCardProps {
   /** this balance is part of the home-delivery request (one combined payment) */
   withDelivery: boolean;
   /** null = the shop takes no UPI payments here */
-  upi: { id: string | null; qrImage: string | null } | null;
+  upi: { id: string | null } | null;
 }
 
 /** "💳 Balance Payment Due": pay the rest of the bill by UPI now, or say it will be paid at the shop / on pickup. Nothing is confirmed here: the shop checks and confirms. */
@@ -99,7 +99,7 @@ export default function BalancePaymentCard(p: BalanceCardProps) {
       ) : (
         p.upi && (
           <div className="mt-3 space-y-3">
-            <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={null} qrSrc={`/api/track/${p.token}/qr`} amount={p.balance} note={upiReference(p.billNo, { balance: true, delivery: false })} shopWhatsapp={p.shopWhatsapp} />
+            <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrSrc={`/api/track/${p.token}/qr`} amount={p.balance} note={upiReference(p.billNo, { balance: true, delivery: false })} shopWhatsapp={p.shopWhatsapp} />
             <button type="button" className="w-full text-center text-sm text-gray-500 underline" onClick={() => setMode("choose")} disabled={busy}>Back</button>
           </div>
         )

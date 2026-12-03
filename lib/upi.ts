@@ -22,23 +22,22 @@ export const upiConfigured = (shop: { upiId: string | null; upiQrEnabled: boolea
 
 export interface UpiSlot {
   slot: 1 | 2;
-  id: string | null;
+  id: string;
   name: string | null;
-  qr: string | null; // the shop's own QR image (data URL)
 }
 
-type UpiShop = { upiId: string | null; upiName: string | null; upiId2?: string | null; upiName2?: string | null; upiQr1?: string | null; upiQr2?: string | null; upiQrEnabled: boolean };
+type UpiShop = { upiId: string | null; upiName: string | null; upiId2?: string | null; upiName2?: string | null; upiQrEnabled: boolean };
 
-/** The UPI slots that have something in them (a UPI ID and/or an uploaded QR image). */
+/** The UPI slots that have a UPI ID. (There are no uploaded QR images any more: every QR is drawn from the UPI ID when it is asked for.) */
 export function upiSlots(shop: UpiShop): UpiSlot[] {
-  const all: UpiSlot[] = [
-    { slot: 1, id: shop.upiId, name: shop.upiName, qr: shop.upiQr1 ?? null },
-    { slot: 2, id: shop.upiId2 ?? null, name: shop.upiName2 ?? null, qr: shop.upiQr2 ?? null },
+  const all = [
+    { slot: 1 as const, id: shop.upiId, name: shop.upiName },
+    { slot: 2 as const, id: shop.upiId2 ?? null, name: shop.upiName2 ?? null },
   ];
-  return all.filter((s) => s.id || s.qr);
+  return all.filter((s): s is UpiSlot => !!s.id);
 }
 
-/** "Show UPI on bills" is on and at least one UPI slot is filled in. */
+/** "Show UPI on bills" is on and at least one UPI ID is set. */
 export const upiShown = (shop: UpiShop) => shop.upiQrEnabled && upiSlots(shop).length > 0;
 
 /** "data:image/png;base64,…" -> the format jsPDF's addImage wants */
@@ -46,28 +45,26 @@ export const imageFormat = (dataUrl: string): "PNG" | "JPEG" => (/^data:image\/p
 
 export interface QrOption {
   slot: 1 | 2;
-  image: string; // data URL
+  /** the address of the picture: GET /api/shop/1/qr?slot=N draws it fresh (never stored, never cached) */
+  src: string;
   label: string;
 }
 
-/** The uploaded QR images in the order to show them: the primary first, then the backup (only slots that have an image). */
-export function upiQrOptions(shop: { upiQr1?: string | null; upiQr2?: string | null; upiQrPrimary?: 1 | 2; upiQr1Label?: string | null; upiQr2Label?: string | null }): QrOption[] {
-  const one: QrOption | null = shop.upiQr1 ? { slot: 1, image: shop.upiQr1, label: shop.upiQr1Label?.trim() || "Main QR" } : null;
-  const two: QrOption | null = shop.upiQr2 ? { slot: 2, image: shop.upiQr2, label: shop.upiQr2Label?.trim() || "Backup QR" } : null;
-  const list = shop.upiQrPrimary === 2 ? [two, one] : [one, two];
-  return list.filter((x): x is QrOption => x !== null);
+/** The shop's counter QR(s), primary first: <img src> addresses, not images. (No amount in them: it is the shop's own UPI ID QR.) */
+export function staticQrOptions(shop: UpiShop & { upiQrPrimary?: 1 | 2 }): QrOption[] {
+  const list: QrOption[] = upiSlots(shop).map((s) => ({ slot: s.slot, src: `/api/shop/1/qr?slot=${s.slot}`, label: s.name?.trim() || (s.slot === 1 ? "Main UPI" : "Backup UPI") }));
+  return shop.upiQrPrimary === 2 ? [...list].reverse() : list;
 }
 
 /**
  * The UPI details used to take a payment on the public tracking page (balance / delivery): the shop's primary slot, else the other one.
- * null = the shop has no UPI ID and no QR image, so UPI isn't offered. This does NOT depend on the "Show UPI on bills" switch: that
+ * null = the shop has no UPI ID, so UPI isn't offered. This does NOT depend on the "Show UPI on bills" switch: that
  * switch only controls the QR printed on bills; a shop that has entered a UPI ID can be paid by it from the tracking page.
  */
-export function paymentUpi(shop: UpiShop & { upiQrPrimary?: 1 | 2; upiQr1Label?: string | null; upiQr2Label?: string | null }): { id: string | null; name: string | null; qrImage: string | null } | null {
+export function paymentUpi(shop: UpiShop & { upiQrPrimary?: 1 | 2 }): { id: string; name: string | null } | null {
   const id = (shop.upiQrPrimary === 2 ? shop.upiId2 || shop.upiId : shop.upiId || shop.upiId2) || null;
   const name = (shop.upiQrPrimary === 2 ? shop.upiName2 || shop.upiName : shop.upiName || shop.upiName2) || null;
-  const qrImage = upiQrOptions(shop)[0]?.image ?? null;
-  return id || qrImage ? { id, name, qrImage } : null;
+  return id ? { id, name } : null;
 }
 
 /**

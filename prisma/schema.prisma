@@ -102,15 +102,11 @@ model ShopSettings {
   upiId          String?
   upiName        String?
   upiQrEnabled   Boolean @default(false)
-  // Second UPI slot + the shop's own QR images (data URLs, JPG/PNG up to 300 KB). Slot 1 = upiId / upiName / upiQr1Base64.
+  // Second UPI slot (optional). No QR image is stored anywhere: every QR is drawn from these UPI IDs each time it is asked for.
   upiId2         String?
   upiName2       String?
-  upiQr1Base64   String? @db.Text
-  upiQr2Base64   String? @db.Text
-  // Which of the two QR images the bill form shows first when UPI is used (1 or 2), and the names shown under them
+  // Which of the two UPI IDs the bill form / customer pages use first (1 or 2)
   upiQrPrimary   Int     @default(1)
-  upiQr1Label    String?
-  upiQr2Label    String?
 
   // Subscription (managed by the vendor from the master admin's /admin panel; the deployment follows its LICENSE_KEY)
   subscriptionStatus     String    @default("TRIAL") // TRIAL | ACTIVE | EXPIRED | SUSPENDED

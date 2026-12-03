@@ -6,8 +6,8 @@ import { upiLink, upiShown, upiSlots } from "@/lib/upi";
 import type { ShopInfo } from "@/lib/types";
 
 /**
- * "Scan to Pay": the shop's uploaded QR image(s) (side by side when there are two) with the UPI name and ID under each.
- * A UPI ID without an uploaded image gets a generated QR with the amount filled in (when there is an amount) and "Pay to: <id>".
+ * "Scan to Pay": a QR for each UPI ID (side by side when there are two) with the UPI name and ID under each. With an amount due it is drawn here from the
+ * UPI ID with that amount; with none, it is the shop's counter QR from the server. No QR image is stored anywhere.
  * Renders nothing unless "Show UPI on bills" is on and at least one UPI is set up.
  */
 export default function CollectPayment({
@@ -27,18 +27,19 @@ export default function CollectPayment({
   const askFor = qrAmount ?? amountDue;
   const [generated, setGenerated] = useState<Record<number, string>>({});
 
-  // Slots without an uploaded image: make a QR for the amount (free: it just encodes a upi:// link)
-  const key = slots.map((s) => (!s.qr && s.id ? `${s.slot}:${s.id}:${s.name ?? ""}` : "")).join("|") + `@${askFor}@${billNo ?? ""}`;
+  // With an amount to pay: a QR for that amount, drawn here in the browser from the UPI ID (kept in memory only, never stored). Without one: the shop's
+  // counter QR from the server (<img src="/api/shop/1/qr">, drawn fresh from the UPI ID each time).
+  const key = slots.map((s) => `${s.slot}:${s.id}:${s.name ?? ""}`).join("|") + `@${askFor}@${billNo ?? ""}`;
   useEffect(() => {
     let cancelled = false;
-    const need = slots.filter((s) => !s.qr && s.id);
+    const need = slots;
     if (need.length === 0 || askFor <= 0) {
       setGenerated({});
       return;
     }
     import("qrcode").then(async (QR) => {
       const out: Record<number, string> = {};
-      for (const s of need) out[s.slot] = await (QR.default ?? QR).toDataURL(upiLink({ upiId: s.id!, upiName: s.name, amount: askFor, billNo }), { margin: 1, width: 288 });
+      for (const s of need) out[s.slot] = await (QR.default ?? QR).toDataURL(upiLink({ upiId: s.id, upiName: s.name, amount: askFor, billNo }), { margin: 1, width: 288 });
       if (!cancelled) setGenerated(out);
     });
     return () => {
@@ -56,7 +57,7 @@ export default function CollectPayment({
       {amountDue > 0 && <p className="mt-1 text-lg font-bold text-red-600">Amount Due: {formatMoney(amountDue)}</p>}
       <div className="mt-3 flex flex-wrap items-start justify-center gap-6">
         {slots.map((s) => {
-          const img = s.qr ?? generated[s.slot] ?? null;
+          const img = askFor > 0 ? generated[s.slot] ?? null : `/api/shop/1/qr?slot=${s.slot}`;
           return (
             <div key={s.slot} className="flex w-36 flex-col items-center gap-0.5">
               {img && (
@@ -64,8 +65,8 @@ export default function CollectPayment({
                 <img src={img} alt={`UPI QR code${s.name ? ` for ${s.name}` : ""}`} width={120} height={120} className="h-[120px] w-[120px] rounded-md border border-gray-200 bg-white object-contain p-1" />
               )}
               {s.name && <p className="text-sm font-semibold text-gray-900">{s.name}</p>}
-              {s.id && <p className="break-all text-xs text-gray-600">{s.qr ? s.id : `Pay to: ${s.id}`}</p>}
-              {!s.qr && s.id && askFor > 0 && (
+              <p className="break-all text-xs text-gray-600">{askFor > 0 ? `Pay to: ${s.id}` : s.id}</p>
+              {askFor > 0 && (
                 <a href={upiLink({ upiId: s.id, upiName: s.name, amount: askFor, billNo })} className="no-print text-xs font-medium text-indigo-600 underline">
                   Pay on your phone
                 </a>

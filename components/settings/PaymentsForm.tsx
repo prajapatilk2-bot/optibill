@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { isValidUpiId } from "@/lib/upi";
@@ -9,93 +9,40 @@ import PasswordConfirmModal from "@/components/PasswordConfirmModal";
 import { isSuperAdmin } from "@/lib/roles";
 import { useToast } from "@/components/Toast";
 
-const MAX_QR_BYTES = 300 * 1024;
-
 /**
- * One QR slot: the image (or a dashed "upload" box), a label, "Set as Primary" and Remove.
- * The file is read in the browser (FileReader) into a data URL and saved with the other payment settings.
+ * UPI: up to two UPI IDs. Every QR (at the counter, on bills, on customer pages) is DRAWN from the UPI ID each time it is needed: no QR image is
+ * uploaded or stored anywhere. The preview below is that same picture, fetched from the server.
  */
-function QrCard({ n, value, onChange, label, onLabel, primary, onPrimary }: { n: 1 | 2; value: string | null; onChange: (v: string | null) => void; label: string; onLabel: (v: string) => void; primary: boolean; onPrimary: () => void }) {
-  const toast = useToast();
-  const ref = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState("");
-
-  function pick(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setError("");
-    if (!/^image\/(png|jpeg)$/.test(file.type)) return setError("Please choose a JPG or PNG image.");
-    if (file.size > MAX_QR_BYTES) return setError(`That image is too large (${Math.round(file.size / 1024)} KB). The limit is 300 KB.`);
-    const reader = new FileReader();
-    reader.onload = () => onChange(String(reader.result)); // previews at once
-    reader.onerror = () => toast.error("That image could not be read");
-    reader.readAsDataURL(file);
-  }
-
-  return (
-    <div className={`rounded-xl border-2 p-3 ${primary ? "border-green-500 bg-green-50/40" : "border-gray-200"}`} aria-label={`QR Code ${n}`}>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-gray-800">QR Code {n}</p>
-        {primary && <span className="rounded-full bg-green-600 px-2 py-0.5 text-xs font-bold text-white">✓ Primary</span>}
-      </div>
-      <button type="button" onClick={() => ref.current?.click()} className="mx-auto block" aria-label={value ? `Change QR Code ${n} image` : `Upload QR Code ${n} image`}>
-        {value ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={value} alt={`QR Code ${n}`} className="h-36 w-36 rounded-lg border border-gray-200 bg-white object-contain" />
-        ) : (
-          <span className="flex h-36 w-36 flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-gray-300 text-xs text-gray-500 hover:border-indigo-400 hover:text-indigo-600">
-            <span className="text-2xl">＋</span>
-            Click to upload
-          </span>
-        )}
-      </button>
-      <input ref={ref} type="file" accept="image/png,image/jpeg" className="hidden" onChange={pick} />
-      {error ? <p role="alert" className="mt-1 text-center text-xs text-red-600">{error}</p> : <p className="mt-1 text-center text-xs text-gray-500">JPG or PNG, up to 300 KB</p>}
-      <label className="label mt-2" htmlFor={`qr-label-${n}`}>Label</label>
-      <input id={`qr-label-${n}`} className="input" value={label} maxLength={40} onChange={(e) => onLabel(e.target.value)} placeholder={n === 1 ? "Main QR" : "Backup QR"} />
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <button type="button" className={primary ? "btn min-h-0 h-10 bg-green-600 px-2 text-sm text-white" : "btn-secondary min-h-0 h-10 px-2 text-sm"} disabled={!value || primary} onClick={onPrimary} title={value ? undefined : "Upload an image first"}>
-          {primary ? "Primary" : "Set as Primary"}
-        </button>
-        <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" disabled={!value} onClick={() => onChange(null)}>Remove</button>
-      </div>
-    </div>
-  );
-}
-
-/** UPI: up to two UPI IDs, each with the shop's own QR image. Shown on bills, the bill page and the PDF. */
 export default function PaymentsForm() {
   const shop = useShop();
   const router = useRouter();
   const toast = useToast();
   const [upiId, setUpiId] = useState(shop.upiId ?? "");
   const [upiName, setUpiName] = useState(shop.upiName ?? "");
-  const [qr1, setQr1] = useState<string | null>(shop.upiQr1 ?? null);
   const [upiId2, setUpiId2] = useState(shop.upiId2 ?? "");
   const [upiName2, setUpiName2] = useState(shop.upiName2 ?? "");
-  const [qr2, setQr2] = useState<string | null>(shop.upiQr2 ?? null);
   const [enabled, setEnabled] = useState(shop.upiQrEnabled);
   const [primary, setPrimary] = useState<1 | 2>(shop.upiQrPrimary === 2 ? 2 : 1);
-  const [label1, setLabel1] = useState(shop.upiQr1Label ?? "");
-  const [label2, setLabel2] = useState(shop.upiQr2Label ?? "");
   const [saving, setSaving] = useState(false);
-  const [askPassword, setAskPassword] = useState(false); // the "confirm your password" dialog (QR changes only)
-  const owner = isSuperAdmin(useUser().role); // the QR section is for the shop owner only: others don't even see it
+  const [askPassword, setAskPassword] = useState(false); // the "confirm your password" dialog (changing where customers pay)
+  const [stamp, setStamp] = useState(0); // makes the preview picture load again after a save
+  const owner = isSuperAdmin(useUser().role);
 
-  // Did the owner change a QR image or which one is primary? Those need the password.
-  const qrChanged = (shop.upiQr1 ?? null) !== qr1 || (shop.upiQr2 ?? null) !== qr2 || (shop.upiQrPrimary === 2 ? 2 : 1) !== primary;
+  // Changing a UPI ID, or which one is primary, changes where customers send their money: that needs the password
+  const saved1 = shop.upiId ?? "";
+  const saved2 = shop.upiId2 ?? "";
+  const destinationChanged = upiId.trim() !== saved1 || upiId2.trim() !== saved2 || (shop.upiQrPrimary === 2 ? 2 : 1) !== primary;
 
   function save(e: React.FormEvent) {
     e.preventDefault();
     if (upiId.trim() && !isValidUpiId(upiId.trim())) return toast.error("Enter a valid UPI ID, like shopname@upi");
     if (upiId2.trim() && !isValidUpiId(upiId2.trim())) return toast.error("Enter a valid second UPI ID, like shopname@upi");
-    if (enabled && !upiId.trim() && !upiId2.trim() && !qr1 && !qr2) return toast.error("Enter a UPI ID or upload a QR image before showing UPI on bills");
-    if (owner && qrChanged) return setAskPassword(true); // nothing is saved until the password is confirmed
+    if (enabled && !upiId.trim() && !upiId2.trim()) return toast.error("Enter a UPI ID before showing UPI on bills");
+    if (owner && destinationChanged) return setAskPassword(true); // nothing is saved until the password is confirmed
     persist().catch((err) => toast.error((err as Error).message));
   }
 
-  /** Sends the settings. `confirmPassword` goes along when QR codes changed (the server checks it again). */
+  /** Sends the settings. `confirmPassword` goes along when a UPI ID changed (the server checks it again). */
   async function persist(confirmPassword?: string) {
     setSaving(true);
     try {
@@ -103,12 +50,12 @@ export default function PaymentsForm() {
         method: "PUT",
         json: {
           upiId, upiName, upiId2, upiName2, upiQrEnabled: enabled,
-          // only the owner ever sends QR fields (the server refuses them from anyone else)
-          ...(owner ? { upiQr1Base64: qr1, upiQr2Base64: qr2, upiQrPrimary: primary, upiQr1Label: label1, upiQr2Label: label2 } : {}),
+          ...(owner ? { upiQrPrimary: primary } : {}),
           ...(confirmPassword ? { confirmPassword } : {}),
         },
       });
-      toast.success(qrChanged && confirmPassword ? "UPI QR codes updated" : "Payment settings saved");
+      toast.success(destinationChanged && confirmPassword ? "UPI details updated" : "Payment settings saved");
+      setStamp(Date.now());
       router.refresh();
     } finally {
       setSaving(false);
@@ -130,15 +77,18 @@ export default function PaymentsForm() {
     setAskPassword(false);
   }
 
-  /** Cancel in the password dialog: the QR edits are dropped and nothing is saved. */
-  function discardQrChanges() {
+  /** Cancel in the password dialog: the edits are dropped and nothing is saved. */
+  function discardChanges() {
     setAskPassword(false);
-    setQr1(shop.upiQr1 ?? null);
-    setQr2(shop.upiQr2 ?? null);
+    setUpiId(shop.upiId ?? "");
+    setUpiId2(shop.upiId2 ?? "");
     setPrimary(shop.upiQrPrimary === 2 ? 2 : 1);
-    setLabel1(shop.upiQr1Label ?? "");
-    setLabel2(shop.upiQr2Label ?? "");
   }
+
+  const previews = [
+    ...(saved1 ? [{ slot: 1, id: saved1, name: shop.upiName }] : []),
+    ...(saved2 ? [{ slot: 2, id: saved2, name: shop.upiName2 }] : []),
+  ];
 
   return (
     <>
@@ -146,7 +96,7 @@ export default function PaymentsForm() {
       <div>
         <h2 className="font-semibold text-gray-900">UPI payments</h2>
         <p className="text-xs text-gray-500">
-          Upload your own QR image(s) (from PhonePe, Google Pay, Paytm…) and/or enter a UPI ID. They show on the bill page, the new-bill page and the PDF so customers can scan and pay.
+          Enter your UPI ID. The QR codes customers scan (at the counter, on bills and on payment pages) are made from it automatically.
           Money goes straight to your UPI ID; mark the bill as paid when it arrives.
         </p>
       </div>
@@ -163,7 +113,7 @@ export default function PaymentsForm() {
             <input id="p-name" className="input" value={upiName} onChange={(e) => setUpiName(e.target.value)} placeholder="Name shown in UPI apps" maxLength={60} />
           </div>
         </div>
-              </fieldset>
+      </fieldset>
 
       <fieldset className="space-y-3 border-t border-gray-100 pt-4">
         <legend className="mb-1 text-sm font-semibold text-gray-800">Second UPI — optional</legend>
@@ -177,25 +127,39 @@ export default function PaymentsForm() {
             <input id="p-name2" className="input" value={upiName2} onChange={(e) => setUpiName2(e.target.value)} placeholder="Name shown in UPI apps" maxLength={60} />
           </div>
         </div>
-              </fieldset>
+        {owner && upiId.trim() && upiId2.trim() && (
+          <div role="radiogroup" aria-label="Primary UPI" className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="font-medium text-gray-800">Primary UPI (shown first):</span>
+            {([1, 2] as const).map((n) => (
+              <label key={n} className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                <input type="radio" name="primary-upi" className="accent-indigo-600" checked={primary === n} onChange={() => setPrimary(n)} /> UPI {n}
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
 
-      {owner && (
-      <section className="space-y-3 border-t border-gray-100 pt-4" aria-label="UPI QR Codes">
-        <div>
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-gray-800">
-            <span aria-hidden>🔒</span> UPI QR Codes <span className="font-normal text-gray-400">•</span> <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Owner only</span>
-          </h3>
-          <p className="text-xs text-gray-500">
-            Upload up to two QR images. When you take UPI payment on a new bill, the <b>primary</b> QR pops up for the customer to scan, with a button to switch to the other one if it doesn&apos;t work.
-          </p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <QrCard n={1} value={qr1} onChange={(v) => { setQr1(v); if (!v && primary === 1 && qr2) setPrimary(2); }} label={label1} onLabel={setLabel1} primary={primary === 1 && !!qr1} onPrimary={() => setPrimary(1)} />
-          <QrCard n={2} value={qr2} onChange={(v) => { setQr2(v); if (!v && primary === 2 && qr1) setPrimary(1); }} label={label2} onLabel={setLabel2} primary={primary === 2 && !!qr2} onPrimary={() => setPrimary(2)} />
-        </div>
-        <p className="text-xs text-gray-500">Changing a QR code asks for your password when you save.</p>
+      <section className="space-y-2 border-t border-gray-100 pt-4" aria-label="UPI QR preview">
+        <h3 className="text-sm font-semibold text-gray-800">Your QR code</h3>
+        {previews.length === 0 ? (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Please add your UPI ID first</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-5">
+              {previews.map((p) => (
+                <div key={p.slot} className="text-center">
+                  {/* the picture is drawn by the server from the saved UPI ID on every load */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/shop/1/qr?slot=${p.slot}&t=${stamp}`} alt={`QR for ${p.id}`} width={160} height={160} className="h-40 w-40 rounded-lg border border-gray-200 bg-white object-contain p-1" />
+                  <p className="mt-1 break-all text-xs text-gray-600">{p.name ? `${p.name} · ` : ""}{p.id}</p>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-gray-500">This QR is auto-generated from your UPI ID above (the saved one). Nothing is uploaded or stored.</p>
+          </>
+        )}
+        {owner && <p className="text-xs text-gray-500">Changing a UPI ID asks for your password when you save.</p>}
       </section>
-      )}
 
       <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3">
         <span>
@@ -210,10 +174,10 @@ export default function PaymentsForm() {
     </form>
     {askPassword && (
       <PasswordConfirmModal
-        title="Confirm your password to update UPI QR codes"
-        hint="Changing the QR codes changes where customers send their money, so please confirm it is you."
+        title="Confirm your password to change your UPI details"
+        hint="Changing a UPI ID changes where customers send their money, so please confirm it is you."
         onConfirm={confirmAndSave}
-        onCancel={discardQrChanges}
+        onCancel={discardChanges}
       />
     )}
     </>

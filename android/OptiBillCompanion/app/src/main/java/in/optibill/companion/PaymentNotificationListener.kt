@@ -9,7 +9,7 @@ import java.net.URL
 
 /**
  * Reads the "money received" notifications that the shop's own UPI / bank apps show on THIS phone and reports the amount to OptiBill, which matches
- * it to a waiting payment request. It sends only: the amount, the app's package name, the notification text (first 200 characters) and the time.
+ * it to a waiting payment request. It sends only: the amount, the app's package name, the notification text (first 400 characters) and the time.
  */
 class PaymentNotificationListener : NotificationListenerService() {
 
@@ -52,7 +52,7 @@ class PaymentNotificationListener : NotificationListenerService() {
         val prefs = getSharedPreferences("optibill", MODE_PRIVATE)
         val token = prefs.getString("token", null) ?: return
         val server = prefs.getString("server", null) ?: return
-        val body = JSONObject().put("amount", paid).put("sourceApp", sbn.packageName).put("notificationText", text.take(200)).put("detectedAt", sbn.postTime).toString()
+        val body = JSONObject().put("amount", paid).put("sourceApp", sbn.packageName).put("notificationText", text.take(400)).put("detectedAt", sbn.postTime).toString()
         Thread { report(server, token, body) }.start()
     }
 

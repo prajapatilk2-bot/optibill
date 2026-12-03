@@ -7,9 +7,8 @@ import UpiPaymentButtons from "@/components/UpiPaymentButtons";
 
 export interface UpiPayProps {
   shopName: string;
-  /** null = the shop only has its own QR image (no UPI ID): no amount in the QR, no deep link */
+  /** null = no UPI ID: nothing to pay to (the page then shows no UPI options) */
   upiId: string | null;
-  qrImage: string | null;
   /** how much to pay; null = not known yet (e.g. the distance has not been entered) */
   amount: number | null;
   /** the UPI note (tn=): what the shop looks for in their UPI app, e.g. OPTIBILL-<bill>-BALANCE */
@@ -27,7 +26,7 @@ export interface UpiPayProps {
  * The UPI payment screen: WHO is being paid first (shop name + UPI ID, so the customer can check it before paying), then the amount
  * breakdown, one QR and one deep link for that exact amount, and how the shop confirms it (they check their own UPI app; no screenshot).
  */
-export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, rows, shopWhatsapp, qrSrc, tr }: UpiPayProps) {
+export default function UpiPayPanel({ shopName, upiId, amount, note, rows, shopWhatsapp, qrSrc, tr }: UpiPayProps) {
   const [qr, setQr] = useState<string | null>(null);
   const link = upiId && amount != null ? upiLink({ upiId, upiName: shopName, amount, note }) : null;
   // iPhone / iPad: the QR gets a "Scan to Pay" caption (the buttons themselves are in UpiPaymentButtons)
@@ -44,7 +43,7 @@ export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, ro
 
   const wa = shopWhatsapp ? `https://wa.me/${shopWhatsapp}` : null;
   const [qrGone, setQrGone] = useState(false); // the server said 410 / error: no QR (the payment is over)
-  const img = qrSrc ? (qrGone ? null : qrSrc) : link ? qr || qrImage : qrImage;
+  const img = qrSrc ? (qrGone ? null : qrSrc) : link ? qr : null;
   return (
     <div className="rounded-xl border border-gray-200 p-3 text-center">
       {amount == null ? (

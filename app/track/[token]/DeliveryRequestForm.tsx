@@ -26,7 +26,7 @@ export interface DeliveryFormProps {
   /** the balance still due on the bill, read on the server: it is paid together with the delivery (0 = nothing to add) */
   balance: number;
   /** null = the shop takes no UPI payments here (only cash on delivery is offered) */
-  upi: { id: string | null; name: string | null; qrImage: string | null } | null;
+  upi: { id: string | null; name?: string | null } | null;
 }
 
 /** The home-delivery request: address, how the delivery charge will be paid (cash on delivery, or UPI now), then send. */
@@ -192,7 +192,6 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
           <UpiPayPanel
             shopName={p.shopName}
             upiId={p.upi.id}
-            qrImage={p.upi.qrImage}
             amount={total}
             note={note}
             rows={p.balance > 0 && charge != null ? [{ label: "Balance due", amount: p.balance }, { label: "Delivery charge", amount: charge }] : undefined}

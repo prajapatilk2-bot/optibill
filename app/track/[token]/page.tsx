@@ -140,7 +140,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
           status={balanceStatus}
           method={balanceMethod}
           withDelivery={bill.balancePaidWithDelivery}
-          upi={upiForDelivery ? { id: upiForDelivery.id, qrImage: upiForDelivery.qrImage } : null}
+          upi={upiForDelivery ? { id: upiForDelivery.id } : null}
         />
       )}
 

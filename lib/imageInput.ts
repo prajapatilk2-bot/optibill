@@ -1,6 +1,6 @@
 import { HttpError } from "@/lib/http";
 
-// Uploaded images arrive as base64 data URLs (shop logo, favicon, app icon, UPI QR images, support screenshots). Before one is stored:
+// Uploaded images arrive as base64 data URLs (shop logo, favicon, app icon, support screenshots). Before one is stored:
 //  - the type is decided by the file's own first bytes, not by what the upload says it is (PNG, JPEG or WebP only)
 //  - the size is capped (5 MB decoded; each caller may be stricter)
 //  - the picture's metadata is removed (EXIF with GPS position and camera details, comments, XMP, thumbnails…)

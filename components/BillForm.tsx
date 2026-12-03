@@ -18,7 +18,7 @@ import CollectPayment from "@/components/CollectPayment";
 import UpiQrModal from "@/components/UpiQrModal";
 import ProductPicker, { resetProductCache } from "@/components/ProductPicker";
 import CategoryCascade, { cascadeText, type CascadeValue } from "@/components/CategoryCascade";
-import { upiQrOptions } from "@/lib/upi";
+import { staticQrOptions } from "@/lib/upi";
 import { orderWithOffers } from "@/lib/offerItems";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
@@ -175,8 +175,8 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const [cashIn, setCashIn] = useState("");
   const [upiIn, setUpiIn] = useState("");
   const [cardIn, setCardIn] = useState("");
-  // UPI QR pop-up (new bills): opens when UPI money is entered, closes when it is cleared. Only if a QR image was uploaded in Settings.
-  const qrOptions = upiQrOptions(shop);
+  // UPI QR pop-up (new bills): opens when UPI money is entered, closes when it is cleared. Only if a UPI ID is set in Settings.
+  const qrOptions = staticQrOptions(shop);
   const upiAmount = Number(upiIn) || 0;
   const [qrOpen, setQrOpen] = useState(false);
   useEffect(() => resetProductCache(), []); // product lists (and their stock counts) are fetched fresh for each new form

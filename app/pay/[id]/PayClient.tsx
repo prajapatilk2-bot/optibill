@@ -10,7 +10,7 @@ type State = "missing" | "paid" | "expired" | "open";
  * "Payment Request from <shop>": the ways to pay an advance (same panel as the tracking page). There is NO "I have paid" here and nothing the customer
  * does can record a payment: the shop sees the money in its own UPI app and confirms it in OptiBill.
  */
-export default function PayClient(p: { id: string; state: State; shopName: string; shopPhone: string | null; customerName: string | null; amount: number; upi: { id: string | null; qrImage: string | null } | null; shopWhatsapp: string | null; upiReference: string | null }) {
+export default function PayClient(p: { id: string; state: State; shopName: string; shopPhone: string | null; customerName: string | null; amount: number; upi: { id: string | null } | null; shopWhatsapp: string | null; upiReference: string | null }) {
   // tells the shop the link was opened (a bell message: "watch your UPI app"); records nothing
   useEffect(() => {
     if (p.state !== "open") return;
@@ -56,7 +56,7 @@ export default function PayClient(p: { id: string; state: State; shopName: strin
       <p className="text-sm text-gray-700">Advance payment for your order</p>
       {p.upi ? (
         <div className="mt-3">
-          <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={null} qrSrc={`/api/pending-payment/${p.id}/qr`} tr={p.upiReference} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} />
+          <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrSrc={`/api/pending-payment/${p.id}/qr`} tr={p.upiReference} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} />
         </div>
       ) : (
         <p className="mt-3 rounded-lg bg-white/70 px-3 py-2 text-sm text-gray-700">UPI payment is not set up at the shop. Please pay at the shop{p.shopPhone ? ` or call ${p.shopPhone}` : ""}.</p>

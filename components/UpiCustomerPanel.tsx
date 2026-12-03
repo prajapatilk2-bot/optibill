@@ -8,7 +8,7 @@ import { Modal } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useWhatsappStatus } from "@/lib/useWhatsappStatus";
 import { canRequestPayment } from "@/components/RequestPaymentButton";
-import { upiQrOptions, upiSlots } from "@/lib/upi";
+import { staticQrOptions, upiSlots } from "@/lib/upi";
 import type { Bill, ShopInfo } from "@/lib/types";
 
 /**
@@ -36,8 +36,8 @@ export default function UpiCustomerPanel({ bill, shop, amount, onPaid }: {
   const page = useRef<{ id: string; key: string } | null>(null); // the /pay page opened for this bill, if any
   const asked = sent || page.current !== null;
 
-  const qr = upiQrOptions(shop)[0] ?? null;
-  const slot = upiSlots(shop)[0] ?? null;
+  const qr = staticQrOptions(shop)[0] ?? null; // the counter QR, drawn by the server from the UPI ID
+  const slot = upiSlots(shop).find((x) => x.slot === (qr?.slot ?? 1)) ?? null;
   const upiId = slot?.id ?? null;
   const canSend = canRequestPayment(bill, status);
 
@@ -123,7 +123,7 @@ export default function UpiCustomerPanel({ bill, shop, amount, onPaid }: {
           <div className="text-center" aria-label="UPI QR for the customer">
             {qr ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={qr.image} alt="Shop UPI QR code" width={250} height={250} className="mx-auto h-[250px] w-[250px] rounded-lg border border-gray-200 object-contain" />
+              <img src={qr.src} alt="Shop UPI QR code" width={250} height={250} className="mx-auto h-[250px] w-[250px] rounded-lg border border-gray-200 object-contain" />
             ) : (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Ask customer to enter this UPI ID in their app</p>
             )}

@@ -40,7 +40,7 @@ export default async function PayPage({ params }: { params: { id: string } }) {
           shopPhone={shop.phone}
           customerName={row?.customerName?.trim().split(/\s+/)[0] ?? null}
           amount={row?.amount ?? 0}
-          upi={upi ? { id: upi.id, qrImage: upi.qrImage } : null}
+          upi={upi ? { id: upi.id } : null}
           shopWhatsapp={whatsappNumber(shop.phone)}
           upiReference={row?.upiReference ?? null}
         />
