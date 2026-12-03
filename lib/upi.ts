@@ -71,17 +71,32 @@ export function paymentUpi(shop: UpiShop & { upiQrPrimary?: 1 | 2; upiQr1Label?:
 }
 
 /**
- * Android deep links that open one named UPI app directly. A plain upi:// link can be grabbed by whichever app registered for it
- * (WhatsApp Business does on some phones), so these name the app's package. `query` = pa=…&pn=…&am=…&cu=INR&tn=… (same as upi://pay?).
- * (The QR code keeps the plain upi:// link: that is what scanner apps expect.)
+ * Links that open one named UPI app straight away, per platform. The SHOP's UPI ID is always the recipient (pa=). `ref` is the note (tn=) the shop
+ * looks for in its UPI app; when the customer typed their own UPI ID it goes into the note, never into pa=: "From:<customer UPI>-Bill-<ref>".
+ *  - Android: intent:// links naming the app's package (a plain upi:// link can be grabbed by any app, e.g. WhatsApp Business)
+ *  - iOS: the apps' own schemes (phonepe://, tez://, paytmmp://), which Safari opens directly
+ *  - upi: the universal link (the phone's own app chooser); the QR code uses it too
  */
-export function upiAppLinks(upiLinkUrl: string): { phonepe: string; gpay: string; paytm: string; other: string } {
-  const query = upiLinkUrl.slice(upiLinkUrl.indexOf("?") + 1);
-  const intent = (scheme: string, pkg: string) => `intent://pay?${query}#Intent;scheme=${scheme};package=${pkg};end`;
+export function buildUpiLinks(upiId: string, shopName: string, amount: number, ref: string, customerUpiId?: string | null) {
+  const note = customerUpiId ? `From:${customerUpiId}-Bill-${ref}` : ref;
+  const base = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName || upiId)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
   return {
-    phonepe: intent("upi", "com.phonepe.app"),
-    gpay: intent("upi", "com.google.android.apps.nbu.paisa.user"),
-    paytm: intent("paytm", "net.one97.paytm"),
-    other: upiLinkUrl,
+    phonePeAndroid: `intent://pay?${base}#Intent;scheme=upi;package=com.phonepe.app;end`,
+    gpayAndroid: `intent://upi/pay?${base}#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end`,
+    paytmAndroid: `intent://pay?${base}#Intent;scheme=paytmmp;package=net.one97.paytm;end`,
+    phonePeIOS: `phonepe://pay?${base}`,
+    gpayIOS: `tez://upi/pay?${base}`,
+    paytmIOS: `paytmmp://pay?${base}`,
+    upi: `upi://pay?${base}`,
   };
+}
+
+export type UpiApp = "phonepe" | "gpay" | "paytm" | "other";
+export type UpiPlatform = "android" | "ios" | "desktop";
+
+/** The link for one app on one platform. Desktop has no UPI apps: the universal link is all there is. */
+export function upiLinkFor(links: ReturnType<typeof buildUpiLinks>, app: UpiApp, platform: UpiPlatform): string {
+  if (app === "other" || platform === "desktop") return links.upi;
+  const ios = platform === "ios";
+  return app === "phonepe" ? (ios ? links.phonePeIOS : links.phonePeAndroid) : app === "gpay" ? (ios ? links.gpayIOS : links.gpayAndroid) : ios ? links.paytmIOS : links.paytmAndroid;
 }

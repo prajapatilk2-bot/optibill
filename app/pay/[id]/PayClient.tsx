@@ -65,7 +65,8 @@ export default function PayClient(p: { id: string; state: State; shopName: strin
       {p.upi ? (
         <div className="mt-3 space-y-3">
           <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={p.upi.qrImage} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} onConfirmPaid={confirm} onPayTap={(a) => { app.current = a; }} />
-          <button type="button" className="btn-primary min-h-[48px] w-full" onClick={confirm} disabled={busy}>{busy ? "Sending…" : "✅ Yes, I've paid"}</button>
+          <p className="text-center text-xs text-gray-500">After you pay, come back to this page: it confirms by itself. Already paid?</p>
+          <button type="button" className="btn-secondary min-h-[44px] w-full" onClick={confirm} disabled={busy}>{busy ? "Sending…" : "✅ Yes, I've paid"}</button>
         </div>
       ) : (
         <p className="mt-3 rounded-lg bg-white/70 px-3 py-2 text-sm text-gray-700">UPI payment is not set up at the shop. Please pay at the shop{p.shopPhone ? ` or call ${p.shopPhone}` : ""}.</p>

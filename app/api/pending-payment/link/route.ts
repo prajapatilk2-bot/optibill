@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // POST /api/pending-payment/link { sessionKey, billId }: the bill was saved, so the advance payment(s) of that billing screen are tied to it (an audit
 // trail: status "linked", billId set). Requests that expired are left as they are.
 export const POST = handle(async (req: Request) => {
-  await requirePermission("create_bills");
+  await requirePermission("create_bills", "edit_bills");
   const body = await readBody(req, pendingPaymentLinkSchema);
   const key = String(body.sessionKey);
   if (!/^[A-Za-z0-9]{6,40}$/.test(key)) throw new HttpError(400, "Invalid session key");
