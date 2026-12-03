@@ -7,19 +7,31 @@ import { customerDeletedSelect } from "@/lib/billCustomerMask";
 import { includeDeleted } from "@/lib/softDelete";
 import type { SessionUser } from "@/lib/session";
 
-/** Next number for today: bills YYYYMMDD-0001, 0002, ... ; quotations QT-YYYYMMDD-0001 ... (a counter per kind and day). */
+/**
+ * Next number. Bills are numbered per YEAR: 2026-0001, 2026-0002 ... (the counter lives in Settings: billYear / billCounter, and starts again at 1
+ * on the first bill of a new year). Quotations keep QT-YYYYMMDD-0001 (a counter per day). Old bills keep their old numbers.
+ */
 export async function nextBillNo(tx: Prisma.TransactionClient, now = new Date(), kind: "BILL" | "QUOTATION" = "BILL"): Promise<string> {
   // Serialise creation: concurrent saves wait here (lock is released when the transaction ends),
   // so two documents can never be given the same number.
   await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(481516)) AS l`;
-  const prefix = `${kind === "QUOTATION" ? "QT-" : ""}${toDateStr(now).replace(/-/g, "")}-`;
-  const last = await tx.bill.findFirst({
-    where: includeDeleted({ billNo: { startsWith: prefix } }), // a bill in the Recycle Bin keeps its number: never hand it out again
-    orderBy: { billNo: "desc" },
-    select: { billNo: true },
-  });
-  const n = last ? parseInt(last.billNo.slice(prefix.length), 10) + 1 : 1;
-  return `${prefix}${String(n).padStart(4, "0")}`;
+  if (kind === "QUOTATION") {
+    const prefix = `QT-${toDateStr(now).replace(/-/g, "")}-`;
+    const last = await tx.bill.findFirst({
+      where: includeDeleted({ billNo: { startsWith: prefix } }), // a document in the Recycle Bin keeps its number: never hand it out again
+      orderBy: { billNo: "desc" },
+      select: { billNo: true },
+    });
+    return `${prefix}${String((last ? parseInt(last.billNo.slice(prefix.length), 10) : 0) + 1).padStart(4, "0")}`;
+  }
+  const year = Number(toDateStr(now).slice(0, 4));
+  const settings = await tx.shopSettings.findUnique({ where: { id: 1 }, select: { billYear: true, billCounter: true } });
+  let counter = settings && settings.billYear === year ? settings.billCounter + 1 : 1;
+  // never hand out a number that exists (even one in the Recycle Bin), e.g. after a restored backup
+  while (await tx.bill.findFirst({ where: includeDeleted({ billNo: `${year}-${String(counter).padStart(4, "0")}` }), select: { id: true } })) counter++;
+  if (settings) await tx.shopSettings.update({ where: { id: 1 }, data: { billYear: year, billCounter: counter } });
+  else await tx.shopSettings.create({ data: { id: 1, billYear: year, billCounter: counter } });
+  return `${year}-${String(counter).padStart(4, "0")}`;
 }
 
 /** Prisma `date` filter from optional from/to (YYYY-MM-DD, inclusive). */

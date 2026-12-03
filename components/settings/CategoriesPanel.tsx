@@ -39,6 +39,7 @@ export default function CategoriesPanel() {
   const [open, setOpen] = useState<Set<number>>(new Set()); // the expanded categories
   const [renamingSub, setRenamingSub] = useState<{ id: number; name: string } | null>(null);
   // variants (the third level, shown under their subcategory)
+  const [subOpen, setSubOpen] = useState<Set<number>>(new Set()); // the expanded subcategories (their variants are shown)
   const [addingVariantFor, setAddingVariantFor] = useState<number | null>(null);
   const [newVariant, setNewVariant] = useState("");
   const [renamingVariant, setRenamingVariant] = useState<{ id: number; name: string } | null>(null);
@@ -135,6 +136,7 @@ export default function CategoriesPanel() {
 
   if (categories === null) return <Spinner />;
   const subsOf = (c: Category) => c.subCategories ?? [];
+  const toggleSub = (id: number) => setSubOpen((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const toggle = (id: number) => setOpen((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   // ---- delete: ask the server what the category / subcategory is used by, then confirm with the right warning
@@ -169,7 +171,7 @@ export default function CategoriesPanel() {
         <h2 className="text-lg font-semibold text-gray-900">Categories</h2>
         {canBulk && categories.length > 0 && (
           <label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-gray-600">
-            <HeaderCheck bulk={bulk} ids={categories.flatMap((c) => [`c:${c.id}`, ...(open.has(c.id) ? subsOf(c).flatMap((s) => [`s:${s.id}`, ...(s.variants ?? []).map((v) => `v:${v.id}`)]) : [])])} />
+            <HeaderCheck bulk={bulk} ids={categories.flatMap((c) => [`c:${c.id}`, ...(open.has(c.id) ? subsOf(c).flatMap((s) => [`s:${s.id}`, ...(subOpen.has(s.id) ? s.variants ?? [] : []).map((v) => `v:${v.id}`)]) : [])])} />
             Select all on this page
           </label>
         )}
@@ -217,6 +219,7 @@ export default function CategoriesPanel() {
                       <ul className="ml-2 space-y-2 border-l-2 border-gray-200 pl-3 sm:ml-4">
                         {subsList.map((sub) => {
                           const vs = sub.variants ?? [];
+                          const subIsOpen = subOpen.has(sub.id);
                           const editingSub = renamingSub?.id === sub.id;
                           return (
                             <li key={sub.id} className="group" aria-label={`Subcategory ${sub.name}`}>
@@ -231,19 +234,20 @@ export default function CategoriesPanel() {
                                   <>
                                     <span className="flex min-w-0 items-center gap-1.5 truncate font-medium text-gray-900">
                                       {canBulk && <RowCheck bulk={bulk} id={`s:${sub.id}`} label={`subcategory ${sub.name}`} />}
-                                      <span aria-hidden className="text-gray-400">├─</span>
-                                      {sub.name}
+                                      <button type="button" className="flex min-h-[32px] min-w-[24px] items-center justify-center text-xs text-gray-500 hover:text-indigo-700" onClick={() => toggleSub(sub.id)} aria-expanded={subIsOpen} aria-label={`${subIsOpen ? "Collapse" : "Expand"} ${sub.name}`}>{subIsOpen ? "▼" : "▶"}</button>
+                                      <button type="button" className="min-w-0 truncate text-left" onClick={() => toggleSub(sub.id)} tabIndex={-1}>{sub.name}</button>
+                                      <span className="shrink-0 text-xs font-normal text-gray-500">· {vs.length} variant{vs.length === 1 ? "" : "s"}</span>
                                     </span>
                                     <div className="flex shrink-0 items-center gap-1">
-                                      <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={() => setRenamingSub({ id: sub.id, name: sub.name })} aria-label={`Edit ${sub.name}`}>✏️ Edit</button>
-                                      <button type="button" className="btn-secondary min-h-0 h-9 border-red-300 px-3 text-sm text-red-600 hover:bg-red-50" onClick={() => askSub(sub)} aria-label={`Delete ${sub.name}`}>🗑️ Delete</button>
+                                      <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={() => setRenamingSub({ id: sub.id, name: sub.name })} aria-label={`Edit ${sub.name}`} title="Edit">✏️</button>
+                                      <button type="button" className="btn-secondary min-h-0 h-9 border-red-300 px-3 text-sm text-red-600 hover:bg-red-50" onClick={() => askSub(sub)} aria-label={`Delete ${sub.name}`} title="Delete">🗑️</button>
                                     </div>
                                   </>
                                 )}
                               </div>
 
                               {/* ── this subcategory's variants ── */}
-                              <div className="ml-3 mt-1.5 border-l-2 border-indigo-100 pl-3" aria-label={`Variants of ${sub.name}`}>
+                              {subIsOpen && <div className="ml-6 mt-1.5 border-l-2 border-indigo-100 pl-3" aria-label={`Variants of ${sub.name}`}>
                                 {vs.length > 0 && (
                                   <ul className="space-y-1">
                                     {vs.map((v) => (
@@ -262,8 +266,8 @@ export default function CategoriesPanel() {
                                               {v.name}
                                             </span>
                                             <span className="flex shrink-0 items-center gap-1">
-                                              <button type="button" className="btn-secondary min-h-0 h-8 px-2.5 text-xs" onClick={() => setRenamingVariant({ id: v.id, name: v.name })} aria-label={`Edit variant ${v.name}`}>✏️ Edit</button>
-                                              <button type="button" className="btn-secondary min-h-0 h-8 border-red-300 px-2.5 text-xs text-red-600 hover:bg-red-50" onClick={() => askVariant(v)} aria-label={`Delete variant ${v.name}`}>🗑️ Delete</button>
+                                              <button type="button" className="btn-secondary min-h-0 h-8 px-2.5 text-xs" onClick={() => setRenamingVariant({ id: v.id, name: v.name })} aria-label={`Edit variant ${v.name}`} title="Edit">✏️</button>
+                                              <button type="button" className="btn-secondary min-h-0 h-8 border-red-300 px-2.5 text-xs text-red-600 hover:bg-red-50" onClick={() => askVariant(v)} aria-label={`Delete variant ${v.name}`} title="Delete">🗑️</button>
                                             </span>
                                           </>
                                         )}
@@ -273,8 +277,8 @@ export default function CategoriesPanel() {
                                 )}
                                 {addingVariantFor === sub.id ? (
                                   <form onSubmit={addVariant} className="mt-2 flex gap-2" aria-label={`Add variant to ${sub.name}`}>
-                                    <input className="input-sm" placeholder="e.g. Index 1.60" aria-label={`New variant name for ${sub.name}`} value={newVariant} maxLength={60} onChange={(e) => setNewVariant(e.target.value)} autoFocus />
-                                    <button type="submit" className="btn-primary min-h-0 h-9 shrink-0 px-3 text-sm" disabled={busy}>Add</button>
+                                    <input className="input-sm" placeholder={`Add variant under ${sub.name}`} aria-label={`New variant name for ${sub.name}`} value={newVariant} maxLength={60} onChange={(e) => setNewVariant(e.target.value)} autoFocus />
+                                    <button type="submit" className="btn-primary min-h-0 h-9 shrink-0 px-3 text-sm" disabled={busy}>+ Add</button>
                                     <button type="button" className="btn-secondary min-h-0 h-9 shrink-0 px-3 text-sm" onClick={() => { setAddingVariantFor(null); setNewVariant(""); }}>Close</button>
                                   </form>
                                 ) : (
@@ -282,7 +286,7 @@ export default function CategoriesPanel() {
                                     + Add Variant{vs.length === 0 ? " (e.g. Index 1.60)" : ""}
                                   </button>
                                 )}
-                              </div>
+                              </div>}
                             </li>
                           );
                         })}

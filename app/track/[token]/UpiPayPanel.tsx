@@ -18,13 +18,15 @@ export interface UpiPayProps {
   shopWhatsapp: string | null;
   /** called when the customer says "Yes, I paid" after coming back from their UPI app (submits their payment note to the shop) */
   onConfirmPaid?: () => void;
+  /** called when a pay button is tapped, with which app (the /pay page remembers it for the shop) */
+  onPayTap?: (app: "phonepe" | "gpay" | "paytm" | "other") => void;
 }
 
 /**
  * The UPI payment screen: WHO is being paid first (shop name + UPI ID, so the customer can check it before paying), then the amount
  * breakdown, one QR and one deep link for that exact amount, and how the shop confirms it (they check their own UPI app; no screenshot).
  */
-export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, rows, shopWhatsapp, onConfirmPaid }: UpiPayProps) {
+export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, rows, shopWhatsapp, onConfirmPaid, onPayTap }: UpiPayProps) {
   const [qr, setQr] = useState<string | null>(null);
   const link = upiId && amount != null ? upiLink({ upiId, upiName: shopName, amount, note }) : null;
   const apps = link ? upiAppLinks(link) : null;
@@ -113,6 +115,7 @@ export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, ro
     if (!isValidUpiId(anyId.trim())) return setAnyError("Enter a valid UPI ID, like name@upi");
     setAnyError("");
     markLeft();
+    onPayTap?.("other");
     window.location.href = link; // upi://pay?pa=<shop>&pn=<shop name>&am=<amount>&cu=INR&tn=<reference>: any UPI app can take it
   }
   return (
@@ -162,13 +165,13 @@ export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, ro
                 <>
                   <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">Pay with</p>
                   <div className="grid grid-cols-3 gap-2">
-                    <a href={apps.phonepe} onClick={markLeft} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#5f259f] px-2 text-sm font-bold text-white hover:opacity-90">PhonePe</a>
-                    <a href={apps.gpay} onClick={markLeft} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#1a73e8] px-2 text-sm font-bold text-white hover:opacity-90">GPay</a>
-                    <a href={apps.paytm} onClick={markLeft} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#00b9f1] px-2 text-sm font-bold text-white hover:opacity-90">Paytm</a>
+                    <a href={apps.phonepe} onClick={() => { markLeft(); onPayTap?.("phonepe"); }} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#5f259f] px-2 text-sm font-bold text-white hover:opacity-90">PhonePe</a>
+                    <a href={apps.gpay} onClick={() => { markLeft(); onPayTap?.("gpay"); }} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#1a73e8] px-2 text-sm font-bold text-white hover:opacity-90">GPay</a>
+                    <a href={apps.paytm} onClick={() => { markLeft(); onPayTap?.("paytm"); }} className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-[#00b9f1] px-2 text-sm font-bold text-white hover:opacity-90">Paytm</a>
                   </div>
                 </>
               )}
-              <a href={apps.other} onClick={markLeft} className={android ? "mt-2 inline-block text-xs font-semibold text-gray-600 underline" : "inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-bold text-white hover:bg-green-700"}>
+              <a href={apps.other} onClick={() => { markLeft(); onPayTap?.("other"); }} className={android ? "mt-2 inline-block text-xs font-semibold text-gray-600 underline" : "inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-bold text-white hover:bg-green-700"}>
                 Other UPI App
               </a>
             </div>

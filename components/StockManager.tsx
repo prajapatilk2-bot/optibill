@@ -296,7 +296,33 @@ export default function StockManager() {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<StockItem | null>(null);
   const [busy, setBusy] = useState(false);
-  const canDelete = hasPermission(useUser(), "delete_stock");
+  const me = useUser();
+  const canDelete = hasPermission(me, "delete_stock");
+  const canImport = hasPermission(me, "edit_stock");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [importErrors, setImportErrors] = useState<{ row: number; reason: string }[] | null>(null);
+
+  // "Upload Stock": an Excel / CSV sheet in the template's layout (see /api/stock/template); the reply says what happened
+  async function upload(file: File) {
+    setUploading(true);
+    setImportErrors(null);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/stock/bulk-upload", { method: "POST", body });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Could not import that file");
+      toast.success(`✅ Stock updated: ${data.created} created, ${data.updated} updated, ${data.skipped} skipped`);
+      if (data.errors?.length) setImportErrors(data.errors);
+      await load();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
   const bulk = useBulk();
   const params = useSearchParams();
   const router = useRouter();
@@ -359,12 +385,29 @@ export default function StockManager() {
         </div>
       </div>
 
+      {importErrors && importErrors.length > 0 && (
+        <details className="card mb-3 border-amber-300 bg-amber-50 p-3" open aria-label="Import problems">
+          <summary className="cursor-pointer text-sm font-semibold text-amber-900">⚠️ {importErrors.length} row{importErrors.length === 1 ? "" : "s"} not imported</summary>
+          <ul className="mt-2 max-h-56 list-disc space-y-0.5 overflow-auto pl-5 text-sm text-amber-900">
+            {importErrors.map((e, i) => <li key={i}>Row {e.row}: {e.reason}</li>)}
+          </ul>
+          <button type="button" className="mt-2 text-xs text-amber-800 underline" onClick={() => setImportErrors(null)}>Dismiss</button>
+        </details>
+      )}
+
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="max-w-xl text-sm text-gray-600">
           Stock is optional. Add a line for a category, or for one of its subcategories. Saving a bill deducts what was sold from the
           matching line (never below 0); out-of-stock items can still be billed.
         </p>
         <div className="flex flex-wrap items-center gap-2">
+          {canImport && (
+            <>
+              <a href="/api/stock/template" download className="btn-secondary no-print">⬇ Download Template</a>
+              <button type="button" className="btn-secondary no-print" disabled={uploading} onClick={() => fileRef.current?.click()}>{uploading ? "Uploading…" : "⬆ Upload Stock"}</button>
+              <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" aria-label="Stock file" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+            </>
+          )}
           <ExportCsvButton disabled={shown.length === 0} onExport={() => downloadCsv("stock", stockRows(shown), [...STOCK_COLUMNS])} />
           <button type="button" className="btn-primary" onClick={() => setAdding(true)}>+ Add Stock</button>
         </div>

@@ -87,6 +87,8 @@ model ShopSettings {
   address        String?
   shopLat        Float? // the shop's position (set in Settings → Shop): used to work out the delivery distance from the customer's phone
   shopLng        Float?
+  billYear       Int     @default(0) // the year of the last bill number handed out (bills are numbered YYYY-0001, 0002 ... over the year)
+  billCounter    Int     @default(0) // the running counter for that year (starts again at 1 on the first bill of a new year)
   logo           String? // image as a base64 data URL
   gstNumber      String?
   // GST (tax): prices are GST-INCLUSIVE — tax is extracted from the price, never added on top
@@ -566,4 +568,23 @@ model Notification {
   createdAt DateTime @default(now())
 
   @@index([shopId, createdAt])
+}
+
+// An advance payment asked for on WhatsApp BEFORE the bill is saved (bill form -> "Request Payment"). The customer pays from /pay/<id> (the id is a
+// random cuid, so the link can't be guessed); the billing screen polls the status by sessionKey. When the bill is saved it is linked (billId).
+model PendingPayment {
+  id            String    @id @default(cuid())
+  customerPhone String
+  customerName  String?
+  amount        Float
+  status        String    @default("pending") // pending | confirmed | expired | linked
+  billId        Int? // set after the bill is saved and linked
+  sessionKey    String // random key of one billing session
+  paidAt        DateTime?
+  paymentApp    String? // phonepe | gpay | paytm | other
+  expiresAt     DateTime // 30 minutes after it was asked for
+  createdAt     DateTime  @default(now())
+
+  @@index([sessionKey])
+  @@index([status, expiresAt])
 }

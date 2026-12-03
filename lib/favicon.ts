@@ -15,7 +15,8 @@ export const shopAppIconUrl = (version: number) => `/api/favicon?v=${version}`;
 export function iconMetadata(shop: { favicon?: string | null; shopAppIconVersion?: number | null }): Pick<Metadata, "icons"> {
   if (shop.shopAppIconVersion) {
     const icon = shopAppIconUrl(shop.shopAppIconVersion);
-    return { icons: { icon, shortcut: icon, apple: icon } };
+    // the home-screen icon is the square, padded 192px version (an iPhone does not like a wide or transparent logo)
+    return { icons: { icon, shortcut: icon, apple: `/api/favicon?size=192&v=${shop.shopAppIconVersion}` } };
   }
   const icon = shop.favicon || DEFAULT_FAVICON;
   // iOS home-screen icon: the PNG app icon (iOS ignores data-URL icons)

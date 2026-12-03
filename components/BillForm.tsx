@@ -25,6 +25,8 @@ import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
 import { PageHeader } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { useShop } from "@/components/SessionContext";
+import AdvancePaymentRequest from "@/components/AdvancePaymentRequest";
+import { useWhatsappStatus } from "@/lib/useWhatsappStatus";
 
 // ---------------------------------------------------------------- items
 interface Row {
@@ -190,6 +192,10 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
     qrAutoShown.current = true;
     setQrOpen(true);
   };
+  // "Request Payment" (advance asked for on WhatsApp before the bill is saved): one random key per billing screen, tied to the bill when it is saved
+  const [pendingKey] = useState(() => Array.from({ length: 8 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join(""));
+  const advanceAsked = useRef(false);
+  const waStatus = useWhatsappStatus().status;
   const [walkin, setWalkin] = useState(false); // new bill only: walk-in / items ready now -> no automatic WhatsApp
   const [dueDate, setDueDate] = useState(bill?.dueDate ? toDateStr(new Date(bill.dueDate)) : "");
   const savedRx = bill?.prescriptions?.[0];
@@ -426,6 +432,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
         return;
       }
       resetProductCache(); // stock counts changed
+      if (advanceAsked.current) void api("/api/pending-payment/link", { method: "POST", json: { sessionKey: pendingKey, billId: created.id } }).catch(() => {}); // ties the advance payment request to this bill (audit)
       // The bill is saved either way; the toast says what is happening with the customer's WhatsApp message.
       if (created.whatsapp === "sent") toast.success("Bill saved ✓ — Sent on WhatsApp");
       else if (created.whatsapp === "disconnected") toast.warning("Bill saved ✓ — WhatsApp not sent (disconnected)");
@@ -819,6 +826,15 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
               </div>
             ))}
           </div>
+          <AdvancePaymentRequest
+            sessionKey={pendingKey}
+            phone={cust.mobile}
+            name={cust.name}
+            amount={upiAmount}
+            whatsappConnected={waStatus === "connected"}
+            onSent={() => { advanceAsked.current = true; }}
+            onConfirmed={(a) => setUpiIn((cur) => (Number(cur) > 0 ? cur : String(a)))}
+          />
           <div className="mt-3 grid max-w-md grid-cols-2 gap-2">
             <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setCashIn(String(total)); setUpiIn(""); setCardIn(""); }}>
               Fully Paid - Cash

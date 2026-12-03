@@ -160,3 +160,29 @@ export function paymentRequestMessage(p: Parts & { total: number; paid: number; 
     `Thank you! ${smile}`,
   ].join("\n");
 }
+
+/**
+ * "Payment Request" for an ADVANCE, asked for before the bill is saved: the amount and the link to /pay/<id> (every UPI option is on that page).
+ * (Emoji are code points, like the messages above.)
+ */
+export function pendingPaymentMessage(p: { customerName?: string | null; shopName: string; amount: number; payUrl: string }): string {
+  const q = safe({ customerName: p.customerName ?? null, shopName: p.shopName, billNumber: "", trackUrl: p.payUrl });
+  const card = String.fromCodePoint(0x1f4b3), wave = String.fromCodePoint(0x1f44b), phone = String.fromCodePoint(0x1f4f1), tick = String.fromCodePoint(0x2705), pray = String.fromCodePoint(0x1f64f);
+  return [
+    `${card} *Payment Request*`,
+    `*${q.shopName}*`,
+    "",
+    `Hi ${q.customerName || "there"} ${wave}`,
+    "",
+    `Your advance payment of *${rupees(p.amount)}* is requested.`,
+    "",
+    `${phone} *Pay here:*`,
+    q.trackUrl,
+    "",
+    "Payment options:",
+    `${tick} PhonePe / Google Pay / Paytm`,
+    `${tick} Any UPI App`,
+    "",
+    `_${q.shopName}_ ${pray}`,
+  ].join("\n");
+}

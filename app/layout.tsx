@@ -22,8 +22,9 @@ export async function generateMetadata(): Promise<Metadata> {
     ...(base ? { metadataBase: base } : {}), // absolute icon / share URLs when this deployment's address is known
     title: `${shop.shopName} — Billing`,
     description: "Billing, customers and prescriptions for an optical shop",
+    manifest: "/api/manifest.json", // dynamic: the shop's own name and logo
     ...iconMetadata(shop),
-    // The web app manifest (app/manifest.ts) is linked automatically. iOS "Add to Home Screen" settings:
+    // The manifest is /api/manifest.json (lib/manifest.ts). iOS "Add to Home Screen" settings:
     appleWebApp: { capable: true, title: shop.shopAppIconVersion ? shop.shopName : "OptiBill", statusBarStyle: "default" },
   };
 }
