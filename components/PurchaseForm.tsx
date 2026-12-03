@@ -201,7 +201,7 @@ export default function PurchaseForm({ purchase }: { purchase?: PurchaseRow }) {
                   </div>
                   <div className="col-span-2 lg:col-span-3">
                     <span className={LABEL}>Category <span className="font-normal text-gray-500">(optional)</span></span>
-                    <CategoryCascade categories={categories} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId, variantId: r.variantId }} onChange={(v) => update(r.key, v)} placeholder="None" labelPrefix={`Item ${i + 1} `} />
+                    <CategoryCascade categories={categories} onCategoriesChange={setCategories} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId, variantId: r.variantId }} onChange={(v) => update(r.key, v)} placeholder="None" labelPrefix={`Item ${i + 1} `} />
                   </div>
                   <div className="lg:col-span-2">
                     <span className={LABEL}>Qty</span>

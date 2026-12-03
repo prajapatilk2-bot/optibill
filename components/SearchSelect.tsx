@@ -47,6 +47,8 @@ export default function SearchSelect({
   className = "input-sm",
   disabled = false,
   autoFocus = false,
+  onCreateNew,
+  createLabel = "item",
 }: {
   options: SearchOption[];
   value: string;
@@ -58,6 +60,9 @@ export default function SearchSelect({
   className?: string;
   disabled?: boolean;
   autoFocus?: boolean;
+  /** Adds a "+ Create <kind> 'typed text'" row when nothing matches the typed text exactly: it creates the thing and it is selected. */
+  onCreateNew?: (name: string) => Promise<{ id: string | number; name: string }>;
+  createLabel?: string;
 }) {
   const listId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -66,11 +71,20 @@ export default function SearchSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
 
   const selected = options.find((o) => o.value === value);
   const shown = useMemo(() => filterOptions(options, query), [options, query]);
   // rows: the optional "clear" row (only while nothing is typed), then the matches
-  const rows: SearchOption[] = useMemo(() => (emptyLabel && !query.trim() ? [{ value: "", label: emptyLabel }, ...shown] : shown), [emptyLabel, query, shown]);
+  const typed = query.trim();
+  // "+ Create variant 'xyz'" is the last row while the typed text is not exactly an existing option
+  const canCreate = !!onCreateNew && typed.length > 0 && !options.some((o) => o.label.trim().toLowerCase() === typed.toLowerCase());
+  const CREATE = "__create__";
+  const rows: SearchOption[] = useMemo(() => {
+    const base = emptyLabel && !typed ? [{ value: "", label: emptyLabel }, ...shown] : shown;
+    return canCreate ? [...base, { value: CREATE, label: `+ Create ${createLabel} '${typed}'` }] : base;
+  }, [emptyLabel, typed, shown, canCreate, createLabel]);
 
   useEffect(() => {
     if (open) list.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -88,8 +102,26 @@ export default function SearchSelect({
     setOpen(false);
     setQuery("");
   }
+  async function create() {
+    if (!onCreateNew || creating) return;
+    setCreating(true);
+    setCreateError("");
+    try {
+      const made = await onCreateNew(typed);
+      onChange(String(made.id));
+      close();
+    } catch (e) {
+      setCreateError((e as Error).message || "Could not add it");
+    } finally {
+      setCreating(false);
+    }
+  }
   function choose(o: SearchOption | undefined) {
     if (!o) return;
+    if (o.value === CREATE) {
+      void create();
+      return;
+    }
     if (o.value !== value) onChange(o.value);
     close();
   }
@@ -141,7 +173,7 @@ export default function SearchSelect({
         spellCheck={false}
         enterKeyHint="search"
         autoFocus={autoFocus}
-        disabled={disabled}
+        disabled={disabled || creating}
         className={`${className} pr-7 ${!open && selected ? "" : ""}`}
         placeholder={open && selected ? selected.label : placeholder}
         value={open ? query : selected?.label ?? ""}
@@ -175,7 +207,7 @@ export default function SearchSelect({
               data-i={i}
               role="option"
               aria-selected={o.value === value}
-              className={`cursor-pointer rounded px-2 py-2 text-sm sm:py-1.5 ${i === active ? "bg-indigo-50" : "hover:bg-gray-50"} ${o.value === value ? "font-semibold text-indigo-700" : o.value === "" ? "text-gray-500" : "text-gray-900"}`}
+              className={`cursor-pointer rounded px-2 py-2 text-sm sm:py-1.5 ${i === active ? "bg-indigo-50" : "hover:bg-gray-50"} ${o.value === CREATE ? "font-semibold text-green-700" : o.value === value ? "font-semibold text-indigo-700" : o.value === "" ? "text-gray-500" : "text-gray-900"}`}
               onMouseDown={(e) => e.preventDefault()} // keep the input focused while clicking
               onMouseEnter={() => setActive(i)}
               onClick={() => choose(o)}
@@ -184,6 +216,7 @@ export default function SearchSelect({
             </li>
           ))}
           {rows.length === 0 && <li className="px-2 py-1.5 text-xs text-gray-400">No match for “{query}”</li>}
+          {createError && <li className="px-2 py-1.5 text-xs text-red-600" role="alert">{createError}</li>}
         </ul>
       )}
     </div>

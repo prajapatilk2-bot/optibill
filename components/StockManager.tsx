@@ -15,6 +15,9 @@ import { RowsSkeleton, StatCardsSkeleton } from "@/components/Skeleton";
 import useSWR from "swr";
 import { fresh } from "@/lib/swr";
 import { useToast } from "@/components/Toast";
+import { BulkBar, HeaderCheck, RowCheck, bulkDeleteRequest, useBulk, type BulkState } from "@/components/Bulk";
+import { useUser } from "@/components/SessionContext";
+import { hasPermission } from "@/lib/permissions";
 
 interface Adjustment {
   id: number;
@@ -226,7 +229,9 @@ function Row({
   onChange,
   onAdjust,
   onRemove,
+  bulk,
 }: {
+  bulk?: BulkState;
   item: StockItem;
   variant: "card" | "row";
   onChange: (s: StockItem) => void;
@@ -238,7 +243,8 @@ function Row({
 
   if (variant === "card")
     return (
-      <li className="card p-3">
+      <li className="card group p-3">
+        {bulk && <div className="mb-2"><RowCheck bulk={bulk} id={item.id} label={item.productName} /></div>}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="font-semibold text-gray-900">{item.productName}</p>
@@ -266,7 +272,8 @@ function Row({
     );
 
   return (
-    <tr className="hover:bg-gray-50">
+    <tr className={`group hover:bg-gray-50 ${bulk?.has(item.id) ? "bg-indigo-50/50" : ""}`}>
+      {bulk && <td className="td w-10"><RowCheck bulk={bulk} id={item.id} label={item.productName} /></td>}
       <td className="td font-medium text-gray-900">{item.category?.name}</td>
       <td className="td">{sub ?? <span className="text-gray-300">—</span>}</td>
       <td className="td">{item.productName}</td>
@@ -289,6 +296,8 @@ export default function StockManager() {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<StockItem | null>(null);
   const [busy, setBusy] = useState(false);
+  const canDelete = hasPermission(useUser(), "delete_stock");
+  const bulk = useBulk();
   const params = useSearchParams();
   const router = useRouter();
   const onlyLow = params.get("filter") === "low"; // /stock?filter=low shows only low / out-of-stock lines
@@ -380,13 +389,14 @@ export default function StockManager() {
           {shown.length === 0 && <div className="card mb-3"><EmptyState icon="✅" title="All stock levels are healthy" hint="Nothing is low or out of stock." /></div>}
           <ul className="space-y-2 md:hidden">
             {shown.map((s) => (
-              <Row key={s.id} variant="card" item={s} onChange={replace} onAdjust={setAdjusting} onRemove={setRemoving} />
+              <Row key={s.id} variant="card" item={s} onChange={replace} onAdjust={setAdjusting} onRemove={setRemoving} bulk={canDelete ? bulk : undefined} />
             ))}
           </ul>
           <div className="card hidden overflow-x-auto md:block">
             <table className="w-full">
               <thead className="border-b border-gray-200 bg-gray-50">
                 <tr>
+                  {canDelete && <th className="th w-10"><HeaderCheck bulk={bulk} ids={shown.map((s) => s.id)} /></th>}
                   <th className="th">Category</th>
                   <th className="th">SubCategory</th>
                   <th className="th">Product Name</th>
@@ -399,7 +409,7 @@ export default function StockManager() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {shown.map((s) => (
-                  <Row key={s.id} variant="row" item={s} onChange={replace} onAdjust={setAdjusting} onRemove={setRemoving} />
+                  <Row key={s.id} variant="row" item={s} onChange={replace} onAdjust={setAdjusting} onRemove={setRemoving} bulk={canDelete ? bulk : undefined} />
                 ))}
               </tbody>
             </table>
@@ -407,8 +417,22 @@ export default function StockManager() {
         </>
       )}
 
+      {canDelete && (
+        <BulkBar
+          bulk={bulk}
+          noun="stock item"
+          onDelete={async (ids) => {
+            const r = await bulkDeleteRequest("/api/stock/bulk", ids);
+            if (r.failed?.length) toast.error(`${r.failed.length} could not be deleted: ${r.failed[0].reason}`);
+            if (r.deleted > 0) toast.success(`${r.deleted} deleted`);
+            await load();
+          }}
+        />
+      )}
+
       {adding && (
         <AddStockModal
+          onCategoriesChange={(update) => mutateCategories((list) => (list ? update(list) : list), { revalidate: false })}
           categories={categories}
           existing={items}
           onClose={() => setAdding(false)}
@@ -445,7 +469,7 @@ export default function StockManager() {
   );
 }
 
-function AddStockModal({ categories, existing, onClose, onSaved }: { categories: Category[]; existing: StockItem[]; onClose: () => void; onSaved: () => void }) {
+function AddStockModal({ categories, existing, onClose, onSaved, onCategoriesChange }: { categories: Category[]; existing: StockItem[]; onClose: () => void; onSaved: () => void; onCategoriesChange?: (update: (list: Category[]) => Category[]) => void }) {
   const [pick, setPick] = useState<CascadeValue>(EMPTY_CASCADE); // category -> subcategory -> variant
   const [productName, setProductName] = useState("");
   const [count, setCount] = useState("0");
@@ -486,7 +510,7 @@ function AddStockModal({ categories, existing, onClose, onSaved }: { categories:
       <form onSubmit={save} className="space-y-3">
         <div>
           <label className="label" htmlFor="st-cat">Category / Subcategory / Variant *</label>
-          <CategoryCascade idPrefix="st" className="input" categories={categories} placeholder="Choose…" value={pick} onChange={setPick} autoFocus />
+          <CategoryCascade idPrefix="st" className="input" categories={categories} onCategoriesChange={onCategoriesChange} placeholder="Choose…" value={pick} onChange={setPick} autoFocus />
           <p className="mt-1 text-xs text-gray-500">Choose a category, then (optionally) its subcategory and variant. Each product is its own stock line; a bill that types a category, subcategory or variant by hand (without picking a product) uses the one line there, else the line above it.</p>
         </div>
         <div>

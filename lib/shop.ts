@@ -10,6 +10,8 @@ export const DEFAULT_SHOP: ShopInfo = {
   phone: null,
   address: null,
   email: null,
+  shopLat: null,
+  shopLng: null,
   gstNumber: null,
   logo: null,
   favicon: null,
@@ -49,6 +51,8 @@ export async function getShop(): Promise<ShopInfo> {
     phone: r.phone,
     address: r.address,
     email: r.email,
+    shopLat: r.shopLat,
+    shopLng: r.shopLng,
     gstNumber: r.gstNumber,
     logo: r.logo,
     favicon: r.faviconBase64,
@@ -81,5 +85,5 @@ export async function getShop(): Promise<ShopInfo> {
  * "minimum order for delivery" is internal and must never reach a customer's browser.
  */
 export function publicShop(shop: ShopInfo): ShopInfo {
-  return { ...shop, deliveryEnabled: false, deliveryChargeType: "fixed", deliveryChargeTiers: null, deliveryFixedCharge: null, deliveryPerKm: 0, deliveryMinOrder: null, deliveryNote: null };
+  return { ...shop, shopLat: null, shopLng: null, deliveryEnabled: false, deliveryChargeType: "fixed", deliveryChargeTiers: null, deliveryFixedCharge: null, deliveryPerKm: 0, deliveryMinOrder: null, deliveryNote: null };
 }

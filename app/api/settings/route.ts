@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { handle, ok, requiredStr, round2, HttpError } from "@/lib/http";
 import { requireSettingsAccess, requireUser } from "@/lib/session";
 import { settingsAccess } from "@/lib/permissions";
+import { validLat, validLng } from "@/lib/distance";
 import { isSuperAdmin } from "@/lib/roles";
 import { getShop } from "@/lib/shop";
 import { optionalText } from "@/lib/users";
@@ -76,6 +77,15 @@ export const PUT = handle(async (req: Request) => {
     const e = optionalText(body.email, 120, "Email")?.toLowerCase() ?? null;
     if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) throw new HttpError(400, "Enter a valid email address");
     data.email = e;
+  }
+  if ("shopLat" in body || "shopLng" in body) {
+    // the shop's position: both or neither (null / "" clears it)
+    const lat = body.shopLat === null || body.shopLat === "" || body.shopLat === undefined ? null : Number(body.shopLat);
+    const lng = body.shopLng === null || body.shopLng === "" || body.shopLng === undefined ? null : Number(body.shopLng);
+    if ((lat === null) !== (lng === null)) throw new HttpError(400, "Set both the latitude and the longitude (or neither)");
+    if (lat !== null && (!validLat(lat) || !validLng(lng))) throw new HttpError(400, "That is not a valid position");
+    data.shopLat = lat;
+    data.shopLng = lng;
   }
   if ("phone" in body) data.phone = optionalText(body.phone, 30, "Phone");
   if ("address" in body) data.address = optionalText(body.address, 500, "Address");

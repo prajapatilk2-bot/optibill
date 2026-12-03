@@ -37,6 +37,16 @@ export default function PurchaseDetailPage() {
     }
   }
 
+  async function receive() {
+    if (!p) return;
+    try {
+      const r = await api<{ purchase: PurchaseRow; stockItems: number }>(`/api/purchases/${p.id}/receive`, { method: "POST" });
+      setP(r.purchase);
+      toast.success(`Purchase marked as received. ${r.stockItems} stock item${r.stockItems === 1 ? "" : "s"} updated.`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
   const status = isPurchaseStatus(p.status) ? p.status : null;
   const addr = [p.supplier.address, p.supplier.city, p.supplier.state].filter(Boolean).join(", ");
 
@@ -44,6 +54,7 @@ export default function PurchaseDetailPage() {
     <>
       <PageHeader title={`Purchase ${p.invoiceNo || ""}`.trim()}>
         <Link href="/purchases" className="btn-secondary">← Back</Link>
+        {p.status !== "RECEIVED" && <button className="btn bg-green-700 text-white hover:bg-green-800" onClick={receive}>✅ Mark as Received</button>}
         <button className="btn-primary" onClick={pdf}>🖨️ Print / PDF</button>
         <Link href={`/purchases/${p.id}/edit`} className="btn border border-blue-600 bg-white text-blue-700 hover:bg-blue-50">✏️ Edit</Link>
       </PageHeader>

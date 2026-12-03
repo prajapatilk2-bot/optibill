@@ -31,3 +31,15 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   });
   return ok({ ...result.purchase, stock: result.stock });
 });
+
+// Delete a purchase: it goes to the Recycle Bin (soft delete). If it had added stock, that stock is taken back; restoring it adds it again.
+export const DELETE = handle(async (_req: Request, { params }: { params: { id: string } }) => {
+  const user = await requirePermission("edit_purchases");
+  const existing = await prisma.purchase.findUnique({ where: { id: params.id }, include: { items: true } });
+  if (!existing) throw new HttpError(404, "Purchase not found");
+  await prisma.$transaction(async (tx) => {
+    if (existing.status === "RECEIVED") await undoPurchaseStock(tx, existing, user);
+    await tx.purchase.update({ where: { id: existing.id }, data: { deletedAt: new Date() } });
+  });
+  return ok({ deleted: true });
+});

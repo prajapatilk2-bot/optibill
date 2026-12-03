@@ -6,6 +6,9 @@ import { api, qs } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
 import { PAYMENT_MODES, type Bill } from "@/lib/types";
 import BillList from "@/components/BillList";
+import { hasPermission } from "@/lib/permissions";
+import { useUser } from "@/components/SessionContext";
+import { BulkBar, bulkDeleteRequest, useBulk } from "@/components/Bulk";
 import ExportCsvButton from "@/components/ExportCsvButton";
 import { BILL_COLUMNS, billRows, downloadCsv } from "@/lib/csvExport";
 import { EmptyState, PageHeader, SearchInput } from "@/components/ui";
@@ -36,6 +39,8 @@ interface Result {
 
 export default function BillingListPage() {
   const toast = useToast();
+  const canDeleteBills = hasPermission(useUser(), "delete_bills");
+  const bulk = useBulk();
   const [search, setSearch] = useState(""); // what is typed; the list follows it 300 ms after typing stops
   const debouncedSearch = useDebounce(search, 300);
   const [applied, setApplied] = useState<Filters>(NO_FILTERS); // what the list uses
@@ -45,6 +50,8 @@ export default function BillingListPage() {
 
   // A new search or filter starts again from page 1
   useEffect(() => setPage(1), [debouncedSearch, applied]);
+  // a ticked bill is forgotten when the list changes under it
+  useEffect(() => bulk.clear(), [debouncedSearch, applied, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cached lists (SWR): opening the page again shows the last result at once and refreshes it quietly.
   const listKey = `/api/bills${qs({ search: debouncedSearch, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, type: applied.type, paymentMode: applied.mode, page: String(page), limit: String(LIMIT) })}`;
@@ -201,7 +208,19 @@ export default function BillingListPage() {
       ) : (
         <>
           <p className="mb-2 text-sm text-gray-600" aria-live="polite">Showing {first === last ? last : `${first}–${last}`} of {result!.total} result{result!.total === 1 ? "" : "s"}</p>
-          <BillList bills={bills} onStatusChange={tickRefresh} />
+          <BillList bills={bills} onStatusChange={tickRefresh} bulk={canDeleteBills ? bulk : undefined} />
+          {canDeleteBills && (
+            <BulkBar
+              bulk={bulk}
+              noun="bill"
+              onDelete={async (ids) => {
+                const r = await bulkDeleteRequest("/api/bills/bulk", ids);
+                if (r.failed?.length) toast.error(`${r.failed.length} could not be deleted: ${r.failed[0].reason}`);
+                if (r.deleted > 0) toast.success(`${r.deleted} deleted`);
+                tickRefresh();
+              }}
+            />
+          )}
 
           {result!.totalPages > 1 && (
             <nav className="mt-4 flex items-center justify-center gap-3" aria-label="Pagination">

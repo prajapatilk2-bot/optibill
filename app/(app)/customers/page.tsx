@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/format";
 import type { Customer } from "@/lib/types";
 import CustomerFormModal from "@/components/CustomerForm";
 import SameNumberTag from "@/components/SameNumberTag";
+import { BulkBar, HeaderCheck, RowCheck, bulkDeleteRequest, useBulk } from "@/components/Bulk";
 import ExportCsvButton from "@/components/ExportCsvButton";
 import { restoreIds, withoutIds } from "@/lib/optimistic";
 import { CUSTOMER_COLUMNS, customerRows, downloadCsv } from "@/lib/csvExport";
@@ -25,6 +26,7 @@ export default function CustomersPage() {
   const me = useUser();
   const canEdit = hasPermission(me, "edit_customers");
   const canDelete = hasPermission(me, "delete_customers");
+  const bulk = useBulk();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 300); // the list follows the box 300 ms after typing stops
   const [adding, setAdding] = useState(false);
@@ -98,7 +100,8 @@ export default function CustomersPage() {
           {/* Mobile cards */}
           <ul className="space-y-2 md:hidden">
             {customers.map((c) => (
-              <li key={c.id} className="card p-4">
+              <li key={c.id} className="card group p-4">
+                {canDelete && <div className="mb-2"><RowCheck bulk={bulk} id={c.id} label={c.name} /></div>}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{c.name}</p>
@@ -124,6 +127,7 @@ export default function CustomersPage() {
             <table className="w-full">
               <thead className="border-b border-gray-200 bg-gray-50">
                 <tr>
+                  {canDelete && <th className="th w-10"><HeaderCheck bulk={bulk} ids={(customers ?? []).map((c) => c.id)} /></th>}
                   <th className="th">Name</th>
                   <th className="th">Mobile</th>
                   <th className="th">Gender</th>
@@ -133,7 +137,8 @@ export default function CustomersPage() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {customers.map((c) => (
-                  <tr key={c.id} className="hover:bg-gray-50">
+                  <tr key={c.id} className={`group hover:bg-gray-50 ${bulk.has(c.id) ? "bg-indigo-50/50" : ""}`}>
+                    {canDelete && <td className="td w-10"><RowCheck bulk={bulk} id={c.id} label={c.name} /></td>}
                     <td className="td font-medium text-gray-900">{c.name}</td>
                     <td className="td">{c.mobile}{!!c.sameNumber && <SameNumberTag others={c.sameNumber} />}</td>
                     <td className="td">{c.gender || <span className="text-gray-400">—</span>}</td>
@@ -158,6 +163,20 @@ export default function CustomersPage() {
             </table>
           </div>
         </>
+      )}
+
+      {canDelete && (
+        <BulkBar
+          bulk={bulk}
+          noun="customer"
+          note="Their prescriptions go with them; their bills stay."
+          onDelete={async (ids) => {
+            const r = await bulkDeleteRequest("/api/customers/bulk", ids, { deletePrescriptions: true });
+            if (r.failed?.length) toast.error(`${r.failed.length} could not be deleted: ${r.failed[0].reason}`);
+            if (r.deleted > 0) toast.success(`${r.deleted} deleted`);
+            await reload();
+          }}
+        />
       )}
 
       {editing && (

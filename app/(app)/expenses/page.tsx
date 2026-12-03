@@ -10,6 +10,7 @@ import DownloadPdfButton from "@/components/DownloadPdfButton";
 import { buildExpensePdf } from "@/lib/reportPdf";
 import { useShop } from "@/components/SessionContext";
 import { useToast } from "@/components/Toast";
+import { BulkBar, HeaderCheck, RowCheck, bulkDeleteRequest, useBulk } from "@/components/Bulk";
 
 interface ExpenseData {
   expenses: Expense[];
@@ -26,6 +27,7 @@ export default function ExpensesPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<Expense | null>(null);
   const [busy, setBusy] = useState(false);
+  const bulk = useBulk();
 
   const load = useCallback(async () => {
     try {
@@ -134,11 +136,14 @@ export default function ExpensesPage() {
 
           <ul className="space-y-2 md:hidden">
             {data.expenses.map((x) => (
-              <li key={x.id} className="card flex items-start justify-between gap-2 p-3">
-                <div className="min-w-0">
+              <li key={x.id} className="card group flex items-start justify-between gap-2 p-3">
+                <div className="flex min-w-0 gap-2">
+                  <RowCheck bulk={bulk} id={x.id} label={x.name} />
+                  <div className="min-w-0">
                   <p className="font-medium">{x.name}</p>
                   <p className="text-xs text-gray-500">{formatDate(x.date)}</p>
                   {x.note && <p className="mt-1 text-sm text-gray-600">{x.note}</p>}
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center">
                   <span className="font-semibold">{formatMoney(x.amount)}</span>
@@ -152,6 +157,7 @@ export default function ExpensesPage() {
             <table className="w-full">
               <thead className="border-b border-gray-200 bg-gray-50">
                 <tr>
+                  <th className="th w-10"><HeaderCheck bulk={bulk} ids={data.expenses.map((x) => x.id)} /></th>
                   <th className="th">Date</th>
                   <th className="th">Name</th>
                   <th className="th text-right">Amount</th>
@@ -161,7 +167,8 @@ export default function ExpensesPage() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {data.expenses.map((x) => (
-                  <tr key={x.id} className="hover:bg-gray-50">
+                  <tr key={x.id} className={`group hover:bg-gray-50 ${bulk.has(x.id) ? "bg-indigo-50/50" : ""}`}>
+                    <td className="td w-10"><RowCheck bulk={bulk} id={x.id} label={x.name} /></td>
                     <td className="td whitespace-nowrap">{formatDate(x.date)}</td>
                     <td className="td font-medium text-gray-900">{x.name}</td>
                     <td className="td text-right font-medium">{formatMoney(x.amount)}</td>
@@ -176,6 +183,18 @@ export default function ExpensesPage() {
           </div>
         </>
       )}
+
+      <BulkBar
+        bulk={bulk}
+        noun="expense"
+        recoverable={false}
+        onDelete={async (ids) => {
+          const r = await bulkDeleteRequest("/api/expenses/bulk", ids);
+          if (r.failed?.length) toast.error(`${r.failed.length} could not be deleted: ${r.failed[0].reason}`);
+          if (r.deleted > 0) toast.success(`${r.deleted} deleted`);
+          await load();
+        }}
+      />
 
       {deleting && (
         <ConfirmDialog

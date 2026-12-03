@@ -85,6 +85,8 @@ model ShopSettings {
   email          String? // the shop's public contact email (shown on the Contact page and in the legal pages)
   phone          String?
   address        String?
+  shopLat        Float? // the shop's position (set in Settings → Shop): used to work out the delivery distance from the customer's phone
+  shopLng        Float?
   logo           String? // image as a base64 data URL
   gstNumber      String?
   // GST (tax): prices are GST-INCLUSIVE — tax is extracted from the price, never added on top

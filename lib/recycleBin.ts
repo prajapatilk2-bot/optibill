@@ -5,6 +5,7 @@ import { moveBillStock } from "@/lib/billStock";
 import { cleanName } from "@/lib/categoryDelete";
 import { DELETED_CUSTOMER } from "@/lib/billCustomerMask";
 import { findByNameAndMobile } from "@/lib/customers";
+import { addPurchaseStock } from "@/lib/purchases";
 
 // The Recycle Bin: what is behind /recycle-bin and the daily purge. Deleted things are only marked (deletedAt); here they are
 // listed, restored, or removed for good. Customers, categories and sub-categories were soft-deleted before the bin existed;
@@ -205,7 +206,14 @@ export async function restoreItem(type: BinType, rawId: string): Promise<{ type:
       const p = await prisma.purchase.findFirst({ where: { id, deletedAt: { not: null } }, include: { supplier: { select: { name: true, deletedAt: true } } } });
       if (!p) throw new HttpError(404, "Not found in the Recycle Bin");
       if (p.supplier.deletedAt) throw new HttpError(409, `The supplier ${p.supplier.name} is in the Recycle Bin. Restore the supplier first.`);
-      await prisma.purchase.update({ where: { id }, data: { deletedAt: null } });
+      await prisma.$transaction(async (tx) => {
+        await tx.purchase.update({ where: { id }, data: { deletedAt: null } });
+        // deleting a received purchase took its stock back: it counts again now
+        if (p.status === "RECEIVED") {
+          const full = await tx.purchase.findUniqueOrThrow({ where: { id }, include: { items: true } });
+          await addPurchaseStock(tx, full, { name: "Recycle Bin restore" });
+        }
+      });
       return { type, id, label: p.invoiceNo ? `Purchase ${p.invoiceNo}` : "Purchase" };
     }
     case "category": {

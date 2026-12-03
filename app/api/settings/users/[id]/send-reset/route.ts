@@ -21,6 +21,6 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
 
   const r = await sendResetEmail({ id: target.id, name: target.name, email: target.email }, appBaseUrl(req));
   if (r.status === "cooldown") throw new HttpError(429, "A reset email was just sent. Please wait a minute before sending another.");
-  if (r.status === "failed") throw new HttpError(502, `The email could not be sent: ${r.error}`);
+  if (r.status === "failed") throw new HttpError(r.error === "Email not configured" ? 503 : 502, r.error === "Email not configured" ? "Email service not configured for this shop. Please contact support." : `The email could not be sent: ${r.error}`);
   return ok({ sent: true, to: target.email, emailConfigured: r.via !== "log" });
 });

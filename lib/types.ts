@@ -200,6 +200,8 @@ export interface ShopInfo {
   phone: string | null;
   address: string | null;
   email?: string | null;
+  shopLat?: number | null; // the shop's position (Settings → Shop), for the GPS delivery distance
+  shopLng?: number | null;
   gstNumber: string | null;
   logo: string | null; // base64 data URL
   favicon: string | null; // base64 data URL (browser tab icon)

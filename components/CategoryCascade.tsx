@@ -2,6 +2,7 @@
 
 import type { Category } from "@/lib/types";
 import SearchSelect from "@/components/SearchSelect";
+import { api } from "@/lib/api";
 
 export interface CascadeValue {
   categoryId: string; // "" = nothing chosen
@@ -33,6 +34,7 @@ export default function CategoryCascade({
   labelPrefix = "",
   autoFocus,
   placeholder = "Category…",
+  onCategoriesChange,
 }: {
   categories: Category[];
   value: CascadeValue;
@@ -43,6 +45,8 @@ export default function CategoryCascade({
   labelPrefix?: string; // e.g. "Item 2 " for screen readers
   autoFocus?: boolean;
   placeholder?: string;
+  /** Give the parent's category list: the variant dropdown then offers "+ Create variant '…'" and the new variant is added to the list */
+  onCategoriesChange?: (update: (list: Category[]) => Category[]) => void;
 }) {
   const cat = categories.find((c) => String(c.id) === value.categoryId);
   const subs = cat?.subCategories ?? [];
@@ -78,7 +82,7 @@ export default function CategoryCascade({
           onChange={(v) => onChange({ categoryId: value.categoryId, subCategoryId: v, variantId: "" })}
         />
       )}
-      {sub && variants.length > 0 && (
+      {sub && (variants.length > 0 || !!onCategoriesChange) && (
         <SearchSelect
           id={id("variant")}
           disabled={disabled}
@@ -89,6 +93,17 @@ export default function CategoryCascade({
           options={opts(variants)}
           value={value.variantId}
           onChange={(v) => onChange({ ...value, variantId: v })}
+          createLabel="variant"
+          onCreateNew={
+            onCategoriesChange
+              ? async (name) => {
+                  // POST /api/variants { subCategoryId, name }: the new variant is added to the category list and then picked
+                  const made = await api<{ id: number; name: string; subCategoryId: number }>("/api/variants", { method: "POST", json: { subCategoryId: sub.id, name } });
+                  onCategoriesChange((list) => list.map((c) => ({ ...c, subCategories: (c.subCategories ?? []).map((s) => (s.id === sub.id ? { ...s, variants: [...(s.variants ?? []), { id: made.id, name: made.name, subCategoryId: made.subCategoryId }] } : s)) })));
+                  return made;
+                }
+              : undefined
+          }
         />
       )}
     </div>

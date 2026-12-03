@@ -86,7 +86,7 @@ export default function BalancePaymentCard(p: BalanceCardProps) {
       ) : (
         p.upi && (
           <div className="mt-3 space-y-3">
-            <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={p.upi.qrImage} amount={p.balance} note={upiReference(p.billNo, { balance: true, delivery: false })} shopWhatsapp={p.shopWhatsapp} />
+            <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={p.upi.qrImage} amount={p.balance} note={upiReference(p.billNo, { balance: true, delivery: false })} shopWhatsapp={p.shopWhatsapp} onConfirmPaid={() => send("UPI")} />
             <button type="button" className="btn-primary min-h-[48px] w-full" onClick={() => send("UPI")} disabled={busy}>
               {busy ? "Sending…" : "I have paid, submit"}
             </button>

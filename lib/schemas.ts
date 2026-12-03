@@ -126,6 +126,9 @@ export const subCategoryCreateSchema = strict({ categoryId: id(), name: str(LIMI
 export const subCategoryUpdateSchema = strict({ name: str(LIMITS.short).optional(), categoryId: id().optional() });
 export const variantCreateSchema = strict({ subCategoryId: id(), name: str(LIMITS.short) });
 
+// ---------------------------------------------------------------- bulk delete (every list)
+export const bulkIdsSchema = strict({ ids: z.array(z.union([z.number(), z.string().max(40)])).min(1).max(200), deletePrescriptions: bool.optional() });
+
 // ---------------------------------------------------------------- recycle bin / misc
 export const binItemSchema = strict({ type: str(20), id: z.union([z.string().max(40), z.number()]) });
 export const passwordOnlySchema = strict({ password: optStr(200) });
@@ -136,7 +139,7 @@ export const whatsappSettingsSchema = strict({ autoSend: bool.optional(), autoSe
 // ---------------------------------------------------------------- settings (one object, every key optional)
 const image = z.string().max(1_200_000).nullish(); // a data URL: the server decodes and re-checks it
 export const settingsSchema = strict({
-  shopName: str(80).optional(), tagline: optStr(120), email: optStr(LIMITS.email), phone: optStr(30), address: optStr(LIMITS.address), gstNumber: optStr(30), logo: image, faviconBase64: image, shopAppIcon: z.string().max(2_800_000).nullish(),
+  shopName: str(80).optional(), tagline: optStr(120), email: optStr(LIMITS.email), shopLat: numeric(-90, 90, { blank: true }).optional(), shopLng: numeric(-180, 180, { blank: true }).optional(), phone: optStr(30), address: optStr(LIMITS.address), gstNumber: optStr(30), logo: image, faviconBase64: image, shopAppIcon: z.string().max(2_800_000).nullish(),
   upiId: optStr(80), upiName: optStr(60), upiId2: optStr(80), upiName2: optStr(60), upiQrEnabled: bool.optional(), upiQr1Base64: image, upiQr2Base64: image, upiQrPrimary: numeric(1, 2, { int: true }).optional(),
   upiQr1Label: optStr(40), upiQr2Label: optStr(40), confirmPassword: optStr(200),
   gstEnabled: bool.optional(), gstSlabs: z.array(strict({ name: str(40), rate: numeric(0, 100) })).max(20).optional(), defaultGstRate: numeric(0, 100, { blank: true }).optional(),

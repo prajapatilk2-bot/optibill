@@ -28,6 +28,27 @@ export default function ShopProfileForm() {
   // App icon: shown from /api/favicon until a new one is picked; only sent when it was changed (it is a big image)
   const [icon, setIcon] = useState<string | null>(shop.shopAppIconVersion ? shopAppIconUrl(shop.shopAppIconVersion) : null);
   const [iconChanged, setIconChanged] = useState(false);
+  // The shop's position (set with the button: not typed): used to measure the delivery distance from the customer's phone
+  const [lat, setLat] = useState<number | null>(shop.shopLat ?? null);
+  const [lng, setLng] = useState<number | null>(shop.shopLng ?? null);
+  const [locating, setLocating] = useState(false);
+  function useMyLocation() {
+    if (!navigator.geolocation) return toast.error("This browser can't tell your location");
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLat(Math.round(pos.coords.latitude * 1e6) / 1e6);
+        setLng(Math.round(pos.coords.longitude * 1e6) / 1e6);
+        setLocating(false);
+        toast.success("Location found. Click Save to keep it.");
+      },
+      (err) => {
+        setLocating(false);
+        toast.error(err.code === 1 ? "Location is blocked. Allow it for this site in your browser and try again." : "Could not get your location. Try again outdoors or near a window.");
+      },
+      { enableHighAccuracy: true, timeout: 20_000 }
+    );
+  }
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -37,7 +58,7 @@ export default function ShopProfileForm() {
     if (!form.shopName.trim()) return toast.error("Shop name is required");
     setSaving(true);
     try {
-      await api("/api/settings", { method: "PUT", json: { ...form, logo, faviconBase64: favicon, ...(iconChanged ? { shopAppIcon: icon } : {}) } });
+      await api("/api/settings", { method: "PUT", json: { ...form, shopLat: lat, shopLng: lng, logo, faviconBase64: favicon, ...(iconChanged ? { shopAppIcon: icon } : {}) } });
       setIconChanged(false);
       toast.success("Shop profile saved");
       router.refresh(); // re-reads the shop details for the sidebar, tab icon etc.
@@ -102,6 +123,22 @@ export default function ShopProfileForm() {
         <label className="label" htmlFor="s-addr">Address</label>
         <textarea id="s-addr" className="input" rows={3} value={form.address} onChange={set("address")} maxLength={500} />
       </div>
+      <section className="rounded-lg border border-gray-200 p-3" aria-label="Shop location">
+        <h3 className="font-semibold text-gray-900">📍 Shop Location</h3>
+        <p className="mt-0.5 text-xs text-gray-500">Stand in your shop and tap the button. With a location saved, a customer who asks for home delivery can let their phone measure the distance and see the delivery charge at once (for per-km and tiered delivery).</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-secondary" onClick={useMyLocation} disabled={locating}>{locating ? "Finding location…" : "Use My Current Location"}</button>
+          {lat != null && lng != null && (
+            <>
+              <a className="btn-secondary" href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noopener noreferrer">Open in Map</a>
+              <button type="button" className="text-sm text-red-600 underline" onClick={() => { setLat(null); setLng(null); }}>Remove</button>
+            </>
+          )}
+        </div>
+        <p className="mt-1.5 text-xs text-gray-600" role="status">{lat != null && lng != null ? `Location set: ${lat}, ${lng}` : "No location set: delivery distance is entered or picked by the customer."}</p>
+        <input type="hidden" name="shopLat" value={lat ?? ""} readOnly />
+        <input type="hidden" name="shopLng" value={lng ?? ""} readOnly />
+      </section>
       <p className="text-xs text-gray-500">Shown in the app, on PDF bills, in WhatsApp messages and on the customer tracking page.</p>
       <LicenseKeyInfo />
       <div className="flex justify-end">

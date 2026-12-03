@@ -430,7 +430,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
       if (created.whatsapp === "sent") toast.success("Bill saved ✓ — Sent on WhatsApp");
       else if (created.whatsapp === "disconnected") toast.warning("Bill saved ✓ — WhatsApp not sent (disconnected)");
       else toast.success(created.customerCreated ? "Bill saved ✓ · customer added" : "Bill saved ✓");
-      router.push(`/billing/${created.id}`);
+      router.push(`/billing/${created.id}${created.amountDue > 0 ? "?new=1" : ""}`); // a new bill with a balance: the bill page offers "Request Payment on WhatsApp"
     } catch (e) {
       toast.error((e as Error).message);
       setSaving(false);
@@ -559,7 +559,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 {/* Category, then (only if it has any) an optional SubCategory underneath */}
                 <div role="cell" className="order-1 col-span-3 space-y-1 xl:order-none xl:col-span-1">
                   <span className={MOBILE_ONLY}>Item {n} · Category</span>
-                  <CategoryCascade categories={categories} labelPrefix={`Item ${n} `} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId, variantId: r.variantId }} onChange={(v) => onCascade(r, v)} />
+                  <CategoryCascade categories={categories} onCategoriesChange={setCategories} labelPrefix={`Item ${n} `} value={{ categoryId: r.categoryId, subCategoryId: r.subCategoryId, variantId: r.variantId }} onChange={(v) => onCascade(r, v)} />
                 </div>
 
                 {/* Product: the stock products of this category (optional). Picking one fills the description and price, which stay editable. */}

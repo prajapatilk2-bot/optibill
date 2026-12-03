@@ -152,6 +152,8 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
           shopWhatsapp={whatsappNumber(shop.phone)}
           chargeType={shop.deliveryChargeType}
           tiers={shop.deliveryChargeTiers ?? []}
+          shopLat={shop.shopLat ?? null}
+          shopLng={shop.shopLng ?? null}
           fixedCharge={shop.deliveryFixedCharge}
           perKm={shop.deliveryPerKm}
           note={shop.deliveryNote}

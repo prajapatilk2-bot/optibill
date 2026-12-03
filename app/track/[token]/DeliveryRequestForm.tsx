@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMoney } from "@/lib/format";
 import { deliveryChargeFor, tierLabel, type DeliveryTier } from "@/lib/delivery";
 import { upiReference } from "@/lib/balance";
+import { haversineDistance } from "@/lib/distance";
 import UpiPayPanel from "./UpiPayPanel";
 
 export interface DeliveryFormProps {
@@ -19,6 +20,9 @@ export interface DeliveryFormProps {
   fixedCharge: number | null;
   perKm: number;
   note: string | null;
+  /** the shop's position (Settings → Shop). null = not set: no GPS button, the distance is typed / picked as before */
+  shopLat?: number | null;
+  shopLng?: number | null;
   /** the balance still due on the bill, read on the server: it is paid together with the delivery (0 = nothing to add) */
   balance: number;
   /** null = the shop takes no UPI payments here (only cash on delivery is offered) */
@@ -33,6 +37,23 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
   const [km, setKm] = useState("");
   const [methodPick, setMethod] = useState<"COD" | "UPI">("COD");
   const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // GPS: the customer allows location, the straight-line distance to the shop fills the distance box
+  const [gps, setGps] = useState<"idle" | "asking" | "done" | "denied">("idle");
+  const hasShopLocation = p.shopLat != null && p.shopLng != null && p.chargeType !== "fixed";
+  function useMyLocation() {
+    if (!navigator.geolocation) return setGps("denied");
+    setGps("asking");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const d = haversineDistance(pos.coords.latitude, pos.coords.longitude, p.shopLat as number, p.shopLng as number);
+        setKm(String(Math.max(0.1, Math.round(d * 10) / 10)));
+        setGps("done");
+      },
+      () => setGps("denied"),
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 }
+    );
+  }
   const [error, setError] = useState("");
 
   const distance = Number(km);
@@ -93,7 +114,7 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
   return (
     <section className="card border-2 border-indigo-200 p-4" aria-label="Home delivery request">
       <h2 className="mb-3 text-lg font-bold text-indigo-800">🛵 Request Home Delivery</h2>
-      <form onSubmit={submit} className="space-y-4">
+      <form ref={formRef} onSubmit={submit} className="space-y-4">
         {p.note && <p className="whitespace-pre-line rounded-lg bg-gray-50 p-3 text-xs text-gray-600">{p.note}</p>}
         <div>
           <label className="label" htmlFor="dr-addr">Full address</label>
@@ -113,6 +134,18 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
               {tiers.map((t, i) => <li key={i}>{tierLabel(tiers, i)}: <b>{formatMoney(t.charge)}</b></li>)}
             </ul>
             {chargePending && <p className="mt-1 text-xs text-gray-500">Not sure? Leave it empty: the shop will confirm the delivery charge.</p>}
+          </div>
+        )}
+        {hasShopLocation && (
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm">
+            <button type="button" className="btn-secondary w-full" onClick={useMyLocation} disabled={gps === "asking"}>
+              {gps === "asking" ? "Finding your location…" : "📍 Allow location to auto-calculate delivery charge"}
+            </button>
+            {gps === "done" && charge != null && distance > 0 && (
+              <p className="mt-2 font-semibold text-indigo-900" role="status">Delivery charge for {distance} km: {formatMoney(charge)}</p>
+            )}
+            {gps === "denied" && <p className="mt-2 text-xs text-gray-700" role="status">We could not get your location. Please {tiered ? "enter the distance yourself, or leave it empty" : "enter the distance yourself"}.</p>}
+            <p className="mt-1 text-xs text-gray-500">Your location is only used here to measure the straight-line distance to the shop. It is not saved.</p>
           </div>
         )}
         {p.balance > 0 ? (
@@ -164,6 +197,7 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
             note={note}
             rows={p.balance > 0 && charge != null ? [{ label: "Balance due", amount: p.balance }, { label: "Delivery charge", amount: charge }] : undefined}
             shopWhatsapp={p.shopWhatsapp}
+            onConfirmPaid={() => formRef.current?.requestSubmit()}
           />
         )}
 

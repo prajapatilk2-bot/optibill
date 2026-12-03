@@ -6,6 +6,9 @@ import type { Category, StockItem } from "@/lib/types";
 import { ConfirmDialog, EmptyState, Spinner } from "@/components/ui";
 import { categoryDeleteMessage, subCategoryDeleteMessage, variantDeleteMessage, type CategoryUsage } from "@/lib/categoryDeleteMessage";
 import { useToast } from "@/components/Toast";
+import { BulkBar, HeaderCheck, RowCheck, bulkDeleteRequest, useBulk } from "@/components/Bulk";
+import { useUser } from "@/components/SessionContext";
+import { hasPermission } from "@/lib/permissions";
 
 type Named = { id: number; name: string };
 
@@ -19,6 +22,8 @@ export default function CategoriesPanel() {
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [stock, setStock] = useState<StockItem[]>([]);
   const [busy, setBusy] = useState(false);
+  const canBulk = hasPermission(useUser(), "delete_stock");
+  const bulk = useBulk(); // ids are "c:<id>" (category), "s:<id>" (subcategory), "v:<id>" (variant)
   const seen = useRef(false);
   const known = useRef<Set<number>>(new Set());
 
@@ -162,6 +167,12 @@ export default function CategoriesPanel() {
     <div>
       <section aria-label="Categories" className="card p-4 sm:p-5">
         <h2 className="text-lg font-semibold text-gray-900">Categories</h2>
+        {canBulk && categories.length > 0 && (
+          <label className="mt-2 flex w-fit cursor-pointer items-center gap-2 text-xs text-gray-600">
+            <HeaderCheck bulk={bulk} ids={categories.flatMap((c) => [`c:${c.id}`, ...(open.has(c.id) ? subsOf(c).flatMap((s) => [`s:${s.id}`, ...(s.variants ?? []).map((v) => `v:${v.id}`)]) : [])])} />
+            Select all on this page
+          </label>
+        )}
         <p className="mt-0.5 text-xs text-gray-500">Category → Subcategory → Variant. Open a category to see and add its subcategories; add variants under a subcategory.</p>
 
         {categories.length === 0 && !addingCat && <EmptyState icon="🏷️" title="No categories yet" hint="Add one, e.g. Frame, Lens or Sunglasses." />}
@@ -173,7 +184,7 @@ export default function CategoriesPanel() {
             const isOpen = open.has(c.id);
             const editing = renaming?.id === c.id;
             return (
-              <li key={c.id} className="rounded-lg border border-gray-200" aria-label={`Category ${c.name}`}>
+              <li key={c.id} className="group rounded-lg border border-gray-200" aria-label={`Category ${c.name}`}>
                 {/* ── category row ── */}
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-lg bg-gray-50 px-3 py-2">
                   {editing ? (
@@ -184,6 +195,7 @@ export default function CategoriesPanel() {
                     </form>
                   ) : (
                     <>
+                      {canBulk && <RowCheck bulk={bulk} id={`c:${c.id}`} label={`category ${c.name}`} />}
                       <button type="button" className="flex min-h-[40px] min-w-0 flex-1 items-center gap-2 text-left" onClick={() => toggle(c.id)} aria-expanded={isOpen} aria-label={`${isOpen ? "Collapse" : "Expand"} ${c.name}`}>
                         <span aria-hidden className={`text-xs text-gray-500 transition-transform ${isOpen ? "rotate-90" : ""}`}>▶</span>
                         <span aria-hidden>📂</span>
@@ -207,7 +219,7 @@ export default function CategoriesPanel() {
                           const vs = sub.variants ?? [];
                           const editingSub = renamingSub?.id === sub.id;
                           return (
-                            <li key={sub.id} aria-label={`Subcategory ${sub.name}`}>
+                            <li key={sub.id} className="group" aria-label={`Subcategory ${sub.name}`}>
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 {editingSub ? (
                                   <form onSubmit={saveSubRename} className="flex min-w-0 flex-1 items-center gap-2">
@@ -217,8 +229,9 @@ export default function CategoriesPanel() {
                                   </form>
                                 ) : (
                                   <>
-                                    <span className="min-w-0 truncate font-medium text-gray-900">
-                                      <span aria-hidden className="mr-1.5 text-gray-400">├─</span>
+                                    <span className="flex min-w-0 items-center gap-1.5 truncate font-medium text-gray-900">
+                                      {canBulk && <RowCheck bulk={bulk} id={`s:${sub.id}`} label={`subcategory ${sub.name}`} />}
+                                      <span aria-hidden className="text-gray-400">├─</span>
                                       {sub.name}
                                     </span>
                                     <div className="flex shrink-0 items-center gap-1">
@@ -234,7 +247,7 @@ export default function CategoriesPanel() {
                                 {vs.length > 0 && (
                                   <ul className="space-y-1">
                                     {vs.map((v) => (
-                                      <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-gray-50 px-2 py-1">
+                                      <li key={v.id} className="group flex flex-wrap items-center justify-between gap-2 rounded-md bg-gray-50 px-2 py-1">
                                         {renamingVariant?.id === v.id ? (
                                           <form onSubmit={saveVariantRename} className="flex min-w-0 flex-1 items-center gap-2">
                                             <input className="input-sm" aria-label={`Rename ${v.name}`} value={renamingVariant.name} maxLength={60} onChange={(e) => setRenamingVariant({ id: v.id, name: e.target.value })} autoFocus onKeyDown={(e) => e.key === "Escape" && setRenamingVariant(null)} />
@@ -243,8 +256,9 @@ export default function CategoriesPanel() {
                                           </form>
                                         ) : (
                                           <>
-                                            <span className="min-w-0 truncate text-sm text-gray-800">
-                                              <span aria-hidden className="mr-1.5 text-gray-400">└─</span>
+                                            <span className="flex min-w-0 items-center gap-1.5 truncate text-sm text-gray-800">
+                                              {canBulk && <RowCheck bulk={bulk} id={`v:${v.id}`} label={`variant ${v.name}`} />}
+                                              <span aria-hidden className="text-gray-400">└─</span>
                                               {v.name}
                                             </span>
                                             <span className="flex shrink-0 items-center gap-1">
@@ -308,6 +322,29 @@ export default function CategoriesPanel() {
         )}
       </section>
 
+      {canBulk && (
+        <BulkBar
+          bulk={bulk}
+          noun="item"
+          note="Deleting a category also removes its subcategories and variants."
+          onDelete={async (ids) => {
+            const of = (p: string) => ids.filter((i) => i.startsWith(p)).map((i) => i.slice(2));
+            let deleted = 0;
+            const failed: string[] = [];
+            // variants first, then subcategories, then categories (so a category and its children can be ticked together)
+            for (const [prefix, url] of [["v:", "/api/variants/bulk"], ["s:", "/api/subcategories/bulk"], ["c:", "/api/categories/bulk"]] as const) {
+              const list = of(prefix);
+              if (list.length === 0) continue;
+              const r = await bulkDeleteRequest(url, list);
+              deleted += r.deleted;
+              failed.push(...(r.failed ?? []).map((f) => f.reason));
+            }
+            if (failed.length) toast.error(`${failed.length} could not be deleted: ${failed[0]}`);
+            if (deleted > 0) toast.success(`${deleted} deleted`);
+            await load();
+          }}
+        />
+      )}
       {deletingCat && (
         <ConfirmDialog
           title="Delete category?"

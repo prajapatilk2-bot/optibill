@@ -7,6 +7,9 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { PURCHASE_STATUS_LABELS, PURCHASE_STATUS_STYLES, isPurchaseStatus, type PurchaseRow, type SupplierRow } from "@/lib/purchaseTypes";
 import { EmptyState, PageHeader, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
+import { BulkBar, HeaderCheck, RowCheck, bulkDeleteRequest, useBulk } from "@/components/Bulk";
+import { useUser } from "@/components/SessionContext";
+import { hasPermission } from "@/lib/permissions";
 
 type Row = PurchaseRow & { itemCount: number };
 
@@ -17,6 +20,9 @@ export default function PurchasesPage() {
   const [supplierId, setSupplierId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const canDelete = hasPermission(useUser(), "edit_purchases");
+  const bulk = useBulk();
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     api<SupplierRow[]>("/api/suppliers").then(setSuppliers).catch(() => {});
@@ -35,7 +41,8 @@ export default function PurchasesPage() {
     return () => {
       cancelled = true;
     };
-  }, [supplierId, from, to, toast]);
+  }, [supplierId, from, to, toast, reloadTick]);
+  useEffect(() => bulk.clear(), [supplierId, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const totals = useMemo(() => ({ amount: (rows ?? []).reduce((s, r) => s + r.totalAmount, 0), gst: (rows ?? []).reduce((s, r) => s + r.totalGst, 0) }), [rows]);
   const badge = (s: string) => <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${isPurchaseStatus(s) ? PURCHASE_STATUS_STYLES[s] : ""}`}>{isPurchaseStatus(s) ? PURCHASE_STATUS_LABELS[s] : s}</span>;
@@ -68,7 +75,8 @@ export default function PurchasesPage() {
           <p className="mb-2 text-sm text-gray-600">{rows.length} purchase{rows.length === 1 ? "" : "s"} · total <b>{formatMoney(totals.amount)}</b> · GST <b>{formatMoney(totals.gst)}</b></p>
           <ul className="space-y-2 md:hidden">
             {rows.map((p) => (
-              <li key={p.id} className="card p-4">
+              <li key={p.id} className="card group p-4">
+                {canDelete && <div className="mb-2"><RowCheck bulk={bulk} id={p.id} label={`purchase ${p.invoiceNo || ""}`} /></div>}
                 <Link href={`/purchases/${p.id}`} className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-indigo-700">{p.invoiceNo || "(no invoice no.)"}</p>
@@ -87,11 +95,12 @@ export default function PurchasesPage() {
           <div className="card hidden overflow-x-auto md:block">
             <table className="w-full">
               <thead className="border-b border-gray-200 bg-gray-50">
-                <tr><th className="th">Invoice No</th><th className="th">Date</th><th className="th">Supplier</th><th className="th text-right">Items</th><th className="th text-right">Total</th><th className="th text-right">GST</th><th className="th">Status</th></tr>
+                <tr>{canDelete && <th className="th w-10"><HeaderCheck bulk={bulk} ids={rows.map((p) => p.id)} /></th>}<th className="th">Invoice No</th><th className="th">Date</th><th className="th">Supplier</th><th className="th text-right">Items</th><th className="th text-right">Total</th><th className="th text-right">GST</th><th className="th">Status</th></tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {rows.map((p) => (
-                  <tr key={p.id} className="hover:bg-gray-50">
+                  <tr key={p.id} className={`group hover:bg-gray-50 ${bulk.has(p.id) ? "bg-indigo-50/50" : ""}`}>
+                    {canDelete && <td className="td w-10"><RowCheck bulk={bulk} id={p.id} label={`purchase ${p.invoiceNo || ""}`} /></td>}
                     <td className="td"><Link href={`/purchases/${p.id}`} className="font-medium text-indigo-700 hover:underline">{p.invoiceNo || "(no number)"}</Link></td>
                     <td className="td whitespace-nowrap">{formatDate(p.invoiceDate)}</td>
                     <td className="td">{p.supplier.name}</td>
@@ -105,6 +114,20 @@ export default function PurchasesPage() {
             </table>
           </div>
         </>
+      )}
+
+      {canDelete && (
+        <BulkBar
+          bulk={bulk}
+          noun="purchase"
+          note="Stock that a received purchase added is taken back."
+          onDelete={async (ids) => {
+            const r = await bulkDeleteRequest("/api/purchases/bulk", ids);
+            if (r.failed?.length) toast.error(`${r.failed.length} could not be deleted: ${r.failed[0].reason}`);
+            if (r.deleted > 0) toast.success(`${r.deleted} deleted`);
+            setReloadTick((n) => n + 1);
+          }}
+        />
       )}
     </>
   );

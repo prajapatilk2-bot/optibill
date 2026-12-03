@@ -143,3 +143,20 @@ export function deliveryScheduledMessage(p: { customerName?: string | null; addr
     `Thank you! ${E.smile}`,
   ].join("\n");
 }
+
+/**
+ * Customer: "Request Payment on WhatsApp" from the bill page. One message with the tracking link, where the customer can pay by UPI
+ * (PhonePe / GPay / Paytm / any UPI app / QR), choose to pay at the shop or ask for home delivery. (Emoji are code points, like above.)
+ */
+export function paymentRequestMessage(p: Parts & { total: number; paid: number; due: number }): string {
+  p = safe(p);
+  const wave = String.fromCodePoint(0x1f44b), money = String.fromCodePoint(0x1f4b0), card = String.fromCodePoint(0x1f4b3), smile = String.fromCodePoint(0x1f60a);
+  return [
+    `${p.customerName ? `Hello ${p.customerName}!` : "Hello!"} ${wave}`,
+    `${p.shopName}: payment request for Bill ${p.billNumber}.`,
+    `${money} Balance due: ${rupees(p.due)} (Total ${rupees(p.total)} | Paid ${rupees(p.paid)})`,
+    "You can pay by UPI (PhonePe, GPay, Paytm or any UPI app), pay at the shop, or ask for home delivery.",
+    `${card} Pay here: ${p.trackUrl}`,
+    `Thank you! ${smile}`,
+  ].join("\n");
+}

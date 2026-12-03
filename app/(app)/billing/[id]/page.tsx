@@ -25,6 +25,7 @@ import CollectPayment from "@/components/CollectPayment";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import SendWhatsAppModal from "@/components/SendWhatsAppModal";
+import RequestPaymentButton from "@/components/RequestPaymentButton";
 import { useShop, useUser } from "@/components/SessionContext";
 
 export default function BillViewPage() {
@@ -41,6 +42,7 @@ function BillView() {
   const shop = useShop();
   const user = useUser();
   const router = useRouter();
+  const justCreated = useSearchParams().get("new") === "1"; // arrived straight from saving a new bill
   const canEdit = hasPermission(user, "edit_bills");
   const canDeleteBill = hasPermission(user, "delete_bills");
   const [deleting, setDeleting] = useState(false);
@@ -221,10 +223,17 @@ function BillView() {
             🗑️ Delete {quotation ? "Quotation" : "Bill"}
           </button>
         )}
+        <RequestPaymentButton bill={bill} />
         <button type="button" className="btn bg-green-700 text-white hover:bg-green-800 active:bg-green-900" onClick={() => setSendingWa(true)}>
           📱 {quotation ? "Send WhatsApp" : "Resend WhatsApp"}
         </button>
       </PageHeader>
+      {justCreated && !quotation && bill.amountDue > 0 && bill.customerMobile && (
+        <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3" role="status">
+          <p className="text-sm font-medium text-green-900">✓ Bill saved. {formatMoney(bill.amountDue)} is still due: send the customer a payment request.</p>
+          <RequestPaymentButton bill={bill} />
+        </div>
+      )}
 
       {/* Quotation: status, validity and the way to turn it into a bill */}
       {quotation && qState && (

@@ -310,3 +310,26 @@ npm run dev              # http://localhost:3000
 - A purchase line can be linked to Category → Subcategory → Variant (optional). When a purchase is **Received**, each line with **Update stock on receive** ticked (default) brings its goods into Stock: a stock line with the same product name (in the chosen category first) is increased, otherwise a new stock line is created in the chosen category (a line with no category can only add to an existing product of that name). Only pcs / pairs / boxes / sets move stock. **This purchase does not update stock** switches every line off (services, packaging ...). Each line remembers what it added, so editing a purchase takes back exactly that.
 - A stock line's cost price can be entered **with or without GST** (`costPrice` as typed, `costPriceIncludesGst`, and the GST % to take out, `costGstRate`). The form shows the effective cost without GST; profit, bill profit and the stock export always use that GST-exclusive cost. A received purchase sets the cost to its price without GST.
 - Several products can now share a category / sub-category / variant (the same product name twice in one place is the duplicate).
+
+## Paying by any UPI app, and coming back from one
+
+- **Android:** under PhonePe / GPay / Paytm the tracking page has a collapsible **Pay with any UPI app**: the customer types their own UPI ID (checked as `name@bank`), taps **Generate Payment Link** and the phone's own app chooser opens with `upi://pay?pa=<shop UPI>&pn=<shop>&am=<amount>&cu=INR&tn=…`. The shop's UPI ID and a **Copy** button are shown there too.
+- **iPhone / iPad** (detected from the user agent): the app-specific links do nothing, so they are not shown. The customer gets **Copy UPI ID**, the shop's QR at 200×200 ("Scan to Pay") and "Open any UPI app → Scan QR or enter UPI ID manually". **Pay at Store** stays.
+- **Coming back:** after a UPI link is tapped, returning to the page (tab visible again after a few seconds) asks "Did you complete the payment of ₹X?". **Yes, I paid** files the same claim as "I have paid" (the shop still confirms it); **No, not yet** just closes the question.
+- **Shop location and delivery by GPS:** Settings → Shop has a **📍 Shop Location** card (`ShopSettings.shopLat` / `shopLng`, "Use My Current Location" or "Open in Map"). With a location saved and tiered / per-km delivery on, the delivery form offers **Allow location to auto-calculate delivery charge**: straight-line (Haversine, `lib/distance.ts`) distance from the shop, fed into the normal zones. If the customer refuses, they type the distance as before. The security header `Permissions-Policy` therefore allows `geolocation=(self)` (camera and microphone stay off).
+- **Migration to run before deploying:** `20270110000000_shop_location` (two nullable columns).
+
+## Bulk delete
+
+- Bills, Customers, Stock, Purchases, Expenses and Settings → Categories (categories, subcategories, variants) have a checkbox on each row (shown on hover, or all the time once anything is ticked and on phones), a "select all on this page" box and a floating **N selected · Delete selected · Cancel** bar with a confirmation. No bulk edit.
+- API: `DELETE /api/<section>/bulk` with `{ "ids": [...] }` (1–200) → `{ "deleted": n, "failed": [{ "id", "reason" }] }`. Each id goes through that section's own single-delete code, so the same permission, stock restore, soft delete / Recycle Bin and "in use" rules apply. Customers: `deletePrescriptions: true` is sent by the page (it says so in the confirmation). Expenses are removed outright (as the single delete does).
+
+## Variants created inline, Received purchases
+
+- In a bill line, a stock line and a purchase line, typing a variant that does not exist offers **+ Create variant '…'** as the last choice: it is saved under the chosen subcategory (`POST /api/variants`) and picked. Settings → Categories keeps **+ Add Variant** under each subcategory.
+- A purchase moves into stock when it becomes **Received**: on creation with that status, or with the **Mark as Received** button on its page (`POST /api/purchases/<id>/receive`, one transaction, refused the second time so stock is never added twice). Same product + category/sub/variant → quantity added; otherwise a new stock line (cost price, no selling price, low-stock alert 5). Lines with "Update stock" off, or purchases flagged "does not update stock", are skipped. Deleting a Received purchase takes its stock back; restoring it from the Recycle Bin adds it again.
+
+## Request payment on WhatsApp, and email setup
+
+- A bill with a balance, a customer phone and a connected WhatsApp shows **💬 Request Payment on WhatsApp** (bill page, and right after a new bill is saved): `POST /api/bills/<id>/send-payment-request` sends one message with the amounts and the `/track/<code>` link (the tracking page has every payment option and the QR). Limited to 5 per bill per 10 minutes. Failure: "WhatsApp not connected. Please check Settings."
+- **Email (OTP, password reset) needs `RESEND_API_KEY` (and `EMAIL_FROM`, a sender Resend has verified) on every deployment.** Without a key, production logs `RESEND_API_KEY not set` and the app says "Email service not configured for this shop. Please contact support." The first-login `/change-password` page never asks for an email code; only a later Settings → Change password does.

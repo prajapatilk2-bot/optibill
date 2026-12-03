@@ -8,6 +8,7 @@ import { ModeBadge, PaymentStatusBadge } from "@/components/ui";
 import { modesLabel, readPayments } from "@/lib/payments";
 import OrderStatusSelect from "@/components/OrderStatusSelect";
 import { QuotationStatusBadge, QuotationTag, WalkinTag, isQuotation } from "@/components/QuotationBadge";
+import { HeaderCheck, RowCheck, type BulkState } from "@/components/Bulk";
 
 /** Total on top, then (smaller) what was paid in green and what is still due in red. */
 function AmountCell({ bill, align = "right" }: { bill: Bill; align?: "left" | "right" }) {
@@ -29,12 +30,15 @@ function AmountCell({ bill, align = "right" }: { bill: Bill; align?: "left" | "r
 }
 
 /** Shared bill list: cards on mobile, table on desktop. `onStatusChange` fires after an order status is saved. */
-export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onStatusChange?: () => void }) {
+export default function BillList({ bills, onStatusChange, bulk }: { bills: Bill[]; onStatusChange?: () => void; bulk?: BulkState }) {
   return (
     <>
       <ul className="space-y-2 md:hidden">
         {bills.map((b) => (
-          <li key={b.id} className="card p-4">
+          <li key={b.id} className="card group p-4">
+            {bulk && (
+              <div className="mb-2"><RowCheck bulk={bulk} id={b.id} label={`bill ${b.billNo}`} /></div>
+            )}
             <Link href={`/billing/${b.id}`} className="block">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -66,6 +70,7 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
         <table className="w-full">
           <thead className="border-b border-gray-200 bg-gray-50">
             <tr>
+              {bulk && <th className="th w-10"><HeaderCheck bulk={bulk} ids={bills.map((b) => b.id)} /></th>}
               <th className="th">Bill No</th>
               <th className="th">Date</th>
               <th className="th">Customer</th>
@@ -78,7 +83,8 @@ export default function BillList({ bills, onStatusChange }: { bills: Bill[]; onS
           </thead>
           <tbody className="divide-y divide-gray-100">
             {bills.map((b) => (
-              <tr key={b.id} className="hover:bg-gray-50">
+              <tr key={b.id} className={`group hover:bg-gray-50 ${bulk?.has(b.id) ? "bg-indigo-50/50" : ""}`}>
+                {bulk && <td className="td w-10"><RowCheck bulk={bulk} id={b.id} label={`bill ${b.billNo}`} /></td>}
                 <td className="td font-medium text-gray-900">{b.billNo}{isQuotation(b) && <span className="ml-1.5"><QuotationTag /></span>}{b.isWalkin && <span className="ml-1.5"><WalkinTag /></span>}</td>
                 <td className="td">
                   {formatDate(b.date)} {formatTime(b.date)}
