@@ -13,7 +13,7 @@ export const DEFAULT_SHOP: ShopInfo = {
   gstNumber: null,
   logo: null,
   favicon: null,
-  shopIconVersion: null,
+  shopAppIconVersion: null,
   upiId: null,
   upiName: null,
   upiQrEnabled: false,
@@ -36,11 +36,11 @@ export const DEFAULT_SHOP: ShopInfo = {
   deliveryNote: null,
 };
 
-const NO_ICON = Object.fromEntries(Object.values(Prisma.ShopSettingsScalarFieldEnum).filter((f) => f !== "shopIcon").map((f) => [f, true])) as Prisma.ShopSettingsSelect & { [K in Prisma.ShopSettingsScalarFieldEnum]?: true };
+const NO_ICON = Object.fromEntries(Object.values(Prisma.ShopSettingsScalarFieldEnum).filter((f) => f !== "shopAppIcon").map((f) => [f, true])) as Prisma.ShopSettingsSelect & { [K in Prisma.ShopSettingsScalarFieldEnum]?: true };
 
 /** Shop profile + delivery + payment settings (single row). Falls back to defaults if never saved. */
 export async function getShop(): Promise<ShopInfo> {
-  // every column except the (large) app icon: that is only read by /api/shop-icon
+  // every column except the (large) app icon: that is only read by /api/favicon
   const r = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: NO_ICON });
   if (!r) return DEFAULT_SHOP;
   return {
@@ -52,7 +52,7 @@ export async function getShop(): Promise<ShopInfo> {
     gstNumber: r.gstNumber,
     logo: r.logo,
     favicon: r.faviconBase64,
-    shopIconVersion: r.shopIconUpdatedAt ? r.shopIconUpdatedAt.getTime() : null,
+    shopAppIconVersion: r.shopAppIconUpdatedAt ? r.shopAppIconUpdatedAt.getTime() : null,
     upiId: r.upiId,
     upiName: r.upiName,
     upiQrEnabled: r.upiQrEnabled,

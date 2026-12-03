@@ -81,9 +81,11 @@ export const PUT = handle(async (req: Request) => {
   if ("address" in body) data.address = optionalText(body.address, 500, "Address");
   if ("logo" in body) data.logo = parseImageDataUrl(body.logo, "Logo", MAX_LOGO_CHARS);
   if ("faviconBase64" in body) data.faviconBase64 = parseImageDataUrl(body.faviconBase64, "Favicon", MAX_FAVICON_CHARS);
-  if ("shopIcon" in body) {
-    data.shopIcon = parseImageDataUrl(body.shopIcon, "App icon", MAX_ICON_CHARS);
-    data.shopIconUpdatedAt = data.shopIcon ? new Date() : null; // the version that busts the browser's cache
+  if ("shopAppIcon" in body) {
+    // the vendor's own (master) deployment keeps the OptiBill icon: the app icon belongs to the shops
+    if (user.role === "MASTER_ADMIN") throw new HttpError(403, "The master deployment keeps the OptiBill icon");
+    data.shopAppIcon = parseImageDataUrl(body.shopAppIcon, "App icon", MAX_ICON_CHARS);
+    data.shopAppIconUpdatedAt = data.shopAppIcon ? new Date() : null; // the version that busts the browser's cache
   }
   if ("gstNumber" in body) data.gstNumber = optionalText(body.gstNumber, 30, "GST number")?.toUpperCase() ?? null;
   // Payments: free UPI QR codes

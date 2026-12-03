@@ -4,14 +4,15 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { FAVICON_IMAGE, ICON_IMAGE, LOGO_IMAGE } from "@/lib/imageUpload";
-import { shopIconUrl } from "@/lib/favicon";
-import { useShop } from "@/components/SessionContext";
+import { shopAppIconUrl } from "@/lib/favicon";
+import { useShop, useUser } from "@/components/SessionContext";
 import { useToast } from "@/components/Toast";
 import ImageField from "@/components/ImageField";
 import LicenseKeyInfo from "@/components/settings/LicenseKeyInfo";
 
 export default function ShopProfileForm() {
   const shop = useShop();
+  const isMaster = useUser().role === "MASTER_ADMIN"; // the vendor's own deployment keeps the OptiBill icon
   const router = useRouter();
   const toast = useToast();
   const [form, setForm] = useState({
@@ -24,8 +25,8 @@ export default function ShopProfileForm() {
   });
   const [logo, setLogo] = useState<string | null>(shop.logo);
   const [favicon, setFavicon] = useState<string | null>(shop.favicon);
-  // App icon: shown from /api/shop-icon until a new one is picked; only sent when it was changed (it is a big image)
-  const [icon, setIcon] = useState<string | null>(shop.shopIconVersion ? shopIconUrl(shop.shopIconVersion) : null);
+  // App icon: shown from /api/favicon until a new one is picked; only sent when it was changed (it is a big image)
+  const [icon, setIcon] = useState<string | null>(shop.shopAppIconVersion ? shopAppIconUrl(shop.shopAppIconVersion) : null);
   const [iconChanged, setIconChanged] = useState(false);
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -36,7 +37,7 @@ export default function ShopProfileForm() {
     if (!form.shopName.trim()) return toast.error("Shop name is required");
     setSaving(true);
     try {
-      await api("/api/settings", { method: "PUT", json: { ...form, logo, faviconBase64: favicon, ...(iconChanged ? { shopIcon: icon } : {}) } });
+      await api("/api/settings", { method: "PUT", json: { ...form, logo, faviconBase64: favicon, ...(iconChanged ? { shopAppIcon: icon } : {}) } });
       setIconChanged(false);
       toast.success("Shop profile saved");
       router.refresh(); // re-reads the shop details for the sidebar, tab icon etc.
@@ -50,17 +51,21 @@ export default function ShopProfileForm() {
   return (
     <form onSubmit={save} className="card space-y-4 p-4 sm:p-5">
       <ImageField label="Shop logo" value={logo} onChange={setLogo} limits={LOGO_IMAGE} hint="PNG or JPEG. It is shrunk automatically. Click Save to apply." />
-      <ImageField
-        label="App Icon"
-        value={icon}
-        onChange={(v) => {
-          setIcon(v);
-          setIconChanged(true);
-        }}
-        limits={ICON_IMAGE}
-        previewClass="h-24 w-24"
-        hint="A square image, 512×512 or larger works best (PNG or JPEG; it is shrunk to 512×512 and centred on white). It becomes the browser tab icon and the icon on the home screen when this app is added to a phone. Click Save to apply."
-      />
+      {!isMaster && (
+        <ImageField
+          label="App Icon (for home screen & browser tab)"
+          value={icon}
+          onChange={(v) => {
+            setIcon(v);
+            setIconChanged(true);
+          }}
+          limits={ICON_IMAGE}
+          maxFileBytes={2 * 1024 * 1024}
+          accept="image/png,image/jpeg,image/webp"
+          previewClass="h-24 w-24"
+          hint="Square image, minimum 192×192px. PNG or JPG (up to 2 MB). It is resized to 512×512. It becomes the browser tab icon and the icon on the home screen when this app is added to a phone. Click Save to apply."
+        />
+      )}
       <ImageField
         label="Favicon (browser tab icon)"
         value={favicon}

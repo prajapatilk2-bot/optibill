@@ -203,7 +203,7 @@ export interface ShopInfo {
   gstNumber: string | null;
   logo: string | null; // base64 data URL
   favicon: string | null; // base64 data URL (browser tab icon)
-  shopIconVersion?: number | null; // set when the shop uploaded an app icon (served by /api/shop-icon?v=<this>)
+  shopAppIconVersion?: number | null; // set when the shop uploaded an app icon (served by /api/favicon?v=<this>)
   upiId: string | null;
   upiName: string | null;
   upiQrEnabled: boolean; // "Show UPI on bills"

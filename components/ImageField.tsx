@@ -13,6 +13,7 @@ export default function ImageField({
   limits,
   accept = "image/png,image/jpeg,image/webp",
   previewClass = "h-20 w-20",
+  maxFileBytes,
   fallback = "👓",
 }: {
   label: string;
@@ -22,6 +23,7 @@ export default function ImageField({
   limits: { maxSide: number; maxChars: number };
   accept?: string;
   previewClass?: string;
+  maxFileBytes?: number; // refuse a bigger file before it is even read
   fallback?: string;
 }) {
   const toast = useToast();
@@ -31,6 +33,7 @@ export default function ImageField({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (maxFileBytes && file.size > maxFileBytes) return toast.error(`That picture is larger than ${Math.round(maxFileBytes / 1024 / 1024)} MB. Please choose a smaller one.`);
     try {
       onChange(await fileToImageDataUrl(file, limits));
     } catch (err) {

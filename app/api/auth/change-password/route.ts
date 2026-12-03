@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 //  - a new account (mustChangePassword): no current password is needed, and the new one must differ from the temporary one
 //  - everyone else (Settings → Account): the current password is required
 // Email check: a user with an email address (and email sending set up) must also enter a 6-digit code emailed to them.
-//   first call (no `otp`): everything is checked, then the code is emailed and { otpRequired: true, email, expiresInSec, resendInSec } comes back
+//   first call (no `otp`): everything is checked, then the code is emailed and { requiresOtp: true, email, expiresInSec, resendInSec } comes back
 //   second call (with `otp`): the code is checked (3 wrong = locked for 10 minutes) and then the password changes
 //   Without an email address (or without email sending) the password changes straight away, as before.
 // Every older login stops working; this one is re-issued so you stay signed in.
@@ -43,7 +43,7 @@ export const POST = handle(async (req: Request) => {
     rateLimit(req, "otp-send", 5, 60 * 60_000, user.id); // at most 5 codes an hour
     const sent = await sendPasswordOtp({ id: user.id, name: row.name, email: row.email! });
     if (sent.status === "failed") throw new HttpError(502, "We could not email the verification code. Please try again in a moment.");
-    return ok({ otpRequired: true, sent: sent.status === "sent", email: maskEmail(row.email!), expiresInSec: sent.expiresInSec, resendInSec: sent.resendInSec });
+    return ok({ requiresOtp: true, sent: sent.status === "sent", email: maskEmail(row.email!), expiresInSec: sent.expiresInSec, resendInSec: sent.resendInSec });
   }
   let otpRowId: number | null = null;
   if (mustVerify) otpRowId = await checkPasswordOtp(user.id, body.otp); // wrong / expired / burnt: throws

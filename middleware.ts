@@ -22,8 +22,9 @@ const isPublic = (p: string) =>
   p === "/manifest.webmanifest" || // PWA files are fetched without a login (the browser asks for the manifest without cookies)
   p === "/sw.js" ||
   p === "/icon-192.png" ||
+  p === "/icon.png" ||
   p === "/icon-512.png" ||
-  p === "/api/shop-icon" || // the shop's own app icon (browsers fetch icons without cookies)
+  p === "/api/favicon" || // the shop's own app icon (browsers fetch icons without cookies)
   p === "/forgot-password" ||
   p === "/api/auth/forgot-password" ||
   p === "/api/auth/reset-password" ||

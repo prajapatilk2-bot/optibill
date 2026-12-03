@@ -1,4 +1,5 @@
-import { createHmac, randomInt, timingSafeEqual } from "crypto";
+import bcrypt from "bcryptjs";
+import { randomInt } from "crypto";
 import { prisma } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import { getShop } from "@/lib/shop";
@@ -6,19 +7,18 @@ import { sendEmail } from "@/lib/email";
 import { passwordOtpEmail } from "@/lib/emailTemplates";
 
 // Email confirmation of a password change: a 6-digit code (valid 10 minutes, a new one at most once a minute). It lives in a
-// PasswordResetToken row with otpType "OTP"; only an HMAC of the code (keyed with the app secret and the user's id) is stored.
+// PasswordResetToken row with otpType "PASSWORD_CHANGE"; only a bcrypt hash of the code is stored.
 // 3 wrong codes burn the code completely: the user has to ask for a new one (a new one is at most one a minute).
 export const OTP_TTL_MS = 10 * 60_000;
 export const OTP_COOLDOWN_MS = 60_000;
 export const OTP_MAX_ATTEMPTS = 3;
-const OTP = "OTP";
+const OTP = "PASSWORD_CHANGE";
 
-const hashOtp = (userId: number, code: string) => createHmac("sha256", process.env.JWT_SECRET ?? "").update(`password-change-otp:${userId}:${code}`).digest("hex");
 
-/** j***@gmail.com: the address the code went to, without giving all of it away on screen. */
+/** n*****@gmail.com: the address the code went to, without giving all of it away on screen. */
 export function maskEmail(email: string): string {
   const [name, domain] = email.split("@");
-  return `${name.slice(0, 1)}***@${domain ?? ""}`;
+  return `${name.slice(0, 1)}*****@${domain ?? ""}`;
 }
 
 export type OtpSendResult =
@@ -39,11 +39,11 @@ export async function sendPasswordOtp(user: { id: number; name: string; email: s
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const row = await prisma.$transaction(async (tx) => {
     await tx.passwordResetToken.deleteMany({ where: { userId: user.id, otpType: OTP } });
-    return tx.passwordResetToken.create({ data: { userId: user.id, otpType: OTP, token: hashOtp(user.id, code), expiresAt: new Date(now + OTP_TTL_MS) } });
+    return tx.passwordResetToken.create({ data: { userId: user.id, otpType: OTP, token: await bcrypt.hash(code, 10), expiresAt: new Date(now + OTP_TTL_MS) } });
   });
   const shop = await getShop();
   const mail = passwordOtpEmail({ shopName: shop.shopName, userName: user.name, code });
-  const sent = await sendEmail({ to: user.email, subject: `${code} is your ${shop.shopName} verification code`, ...mail });
+  const sent = await sendEmail({ to: user.email, subject: "OptiBill password change verification", ...mail });
   if (!sent.ok) {
     await prisma.passwordResetToken.delete({ where: { id: row.id } }).catch(() => {});
     return { status: "failed", error: sent.error };
@@ -57,9 +57,7 @@ export async function checkPasswordOtp(userId: number, raw: unknown): Promise<nu
   const last = await latestOtp(userId);
   if (!last || last.usedAt || last.expiresAt.getTime() <= now) throw new HttpError(400, "That code has expired or is no longer valid. Click Resend to get a new one.");
   const code = typeof raw === "string" ? raw.replace(/\s+/g, "") : "";
-  const given = Buffer.from(hashOtp(userId, /^\d{6}$/.test(code) ? code : "invalid"));
-  const stored = Buffer.from(last.token);
-  if (/^\d{6}$/.test(code) && given.length === stored.length && timingSafeEqual(given, stored)) return last.id;
+  if (/^\d{6}$/.test(code) && (await bcrypt.compare(code, last.token))) return last.id;
 
   const attempts = last.attempts + 1;
   if (attempts >= OTP_MAX_ATTEMPTS) {
@@ -69,5 +67,5 @@ export async function checkPasswordOtp(userId: number, raw: unknown): Promise<nu
   }
   await prisma.passwordResetToken.update({ where: { id: last.id }, data: { attempts } });
   const left = OTP_MAX_ATTEMPTS - attempts;
-  throw new HttpError(400, `That code is not correct. ${left} ${left === 1 ? "try" : "tries"} left.`);
+  throw new HttpError(400, `Wrong code. ${left} ${left === 1 ? "attempt" : "attempts"} remaining.`);
 }

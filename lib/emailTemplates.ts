@@ -37,7 +37,7 @@ export function passwordOtpEmail(o: { shopName: string; userName: string; code: 
     <tr><td align="center" style="padding-bottom:20px"><span style="display:inline-block;background:#f3f4f6;border-radius:8px;padding:12px 24px;font-size:30px;font-weight:bold;letter-spacing:8px;color:#111827">${esc(o.code)}</span></td></tr>
     <tr><td style="font-size:12px;line-height:1.5;color:#6b7280">This code expires in <b>10 minutes</b>. If you didn't try to change your password, ignore this email and consider changing it: your password has not been changed.</td></tr>`
   );
-  const text = `Hi ${o.userName},\n\nYour ${o.shopName} verification code is ${o.code}. Enter it in OptiBill to finish changing your password. It expires in 10 minutes.\n\nIf you didn't try to change your password, ignore this email: your password has not been changed.`;
+  const text = `Hi ${o.userName},\n\nYour verification code is: ${o.code}. Valid for 10 minutes.\n\nEnter it in OptiBill to finish changing your password.\n\nIf you didn't try to change your password, ignore this email: your password has not been changed.`;
   return { html, text, logText: text.replace(o.code, "[code hidden]") };
 }
 

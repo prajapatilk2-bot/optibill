@@ -136,7 +136,7 @@ export const whatsappSettingsSchema = strict({ autoSend: bool.optional(), autoSe
 // ---------------------------------------------------------------- settings (one object, every key optional)
 const image = z.string().max(1_200_000).nullish(); // a data URL: the server decodes and re-checks it
 export const settingsSchema = strict({
-  shopName: str(80).optional(), tagline: optStr(120), email: optStr(LIMITS.email), phone: optStr(30), address: optStr(LIMITS.address), gstNumber: optStr(30), logo: image, faviconBase64: image, shopIcon: image,
+  shopName: str(80).optional(), tagline: optStr(120), email: optStr(LIMITS.email), phone: optStr(30), address: optStr(LIMITS.address), gstNumber: optStr(30), logo: image, faviconBase64: image, shopAppIcon: z.string().max(2_800_000).nullish(),
   upiId: optStr(80), upiName: optStr(60), upiId2: optStr(80), upiName2: optStr(60), upiQrEnabled: bool.optional(), upiQr1Base64: image, upiQr2Base64: image, upiQrPrimary: numeric(1, 2, { int: true }).optional(),
   upiQr1Label: optStr(40), upiQr2Label: optStr(40), confirmPassword: optStr(200),
   gstEnabled: bool.optional(), gstSlabs: z.array(strict({ name: str(40), rate: numeric(0, 100) })).max(20).optional(), defaultGstRate: numeric(0, 100, { blank: true }).optional(),

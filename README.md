@@ -106,11 +106,11 @@ npm run dev              # http://localhost:3000
   left out when the description already is the path (`lib/categoryPath.ts`).
   **Password change by email code:** changing your own password (Settings → Account, or the first-login screen) emails a 6-digit
   code when the account has an email address and email sending is set up (`RESEND_API_KEY` / SMTP); the code is entered on the same
-  page (valid 10 minutes, *Resend* once a minute, 3 wrong codes lock it for 10 minutes). It is stored as an HMAC in a
-  `PasswordResetToken` row with `otpType = "OTP"`. Without an email address (or email sending) the password changes with the
+  page (valid 10 minutes, *Resend* once a minute, 3 wrong codes burn it and a new one must be requested). It is stored as a bcrypt hash in a
+  `PasswordResetToken` row with `otpType = "PASSWORD_CHANGE"`. Without an email address (or email sending) the password changes with the
   current password alone.
-  **App icon:** Settings → Shop → *App Icon* (square, 512×512 ideal; stored as `ShopSettings.shopIcon`, served publicly by
-  `/api/shop-icon`, cached 24 h with a `?v=` version). It is the tab icon, the iOS home-screen icon and the PWA icon, and
+  **App icon:** Settings → Shop → *App Icon* (square, 512×512 ideal; stored as `ShopSettings.shopAppIcon`, served publicly by
+  `/api/favicon`, cached 24 h with a `?v=` version). It is the tab icon, the iOS home-screen icon and the PWA icon, and
   `/manifest.webmanifest` then carries the shop name (short name = first word). Without one the OptiBill icons are used.
   **Searchable dropdowns:** every Category / Subcategory / Variant picker (bill, stock, purchase, Settings → Categories) is a
   type-to-filter combobox (`components/SearchSelect.tsx`: contains match, case-insensitive, ↑ ↓ Enter / Esc, list opens under the

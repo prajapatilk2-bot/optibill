@@ -11,7 +11,7 @@ interface OtpStep {
   resendAt: number; // ms: "Resend" works from then on
 }
 interface Reply {
-  otpRequired?: boolean;
+  requiresOtp?: boolean;
   sent?: boolean;
   email?: string;
   expiresInSec?: number;
@@ -73,7 +73,7 @@ export default function ChangePasswordForm({ first = false }: { first?: boolean 
     setBusy(true);
     try {
       const r = await api<Reply>("/api/auth/change-password", { method: "POST", json: step ? { ...payload, otp: code.trim() } : payload });
-      if (r?.otpRequired) {
+      if (r?.requiresOtp) {
         openStep(r);
         toast.success(`Verification code sent to ${r.email}`);
       } else done();
@@ -89,7 +89,7 @@ export default function ChangePasswordForm({ first = false }: { first?: boolean 
     setBusy(true);
     try {
       const r = await api<Reply>("/api/auth/change-password", { method: "POST", json: payload });
-      if (r?.otpRequired) {
+      if (r?.requiresOtp) {
         openStep(r);
         setCode("");
         toast.success(r.sent ? `New code sent to ${r.email}` : "A code was just sent: please use it");
@@ -124,7 +124,8 @@ export default function ChangePasswordForm({ first = false }: { first?: boolean 
 
       {step && (
         <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3" role="group" aria-label="Email verification">
-          <label className="label" htmlFor="cp-otp">Enter the code sent to {step.email}</label>
+          <p className="mb-1 text-sm font-medium text-indigo-900">✉️ Code sent to {step.email}</p>
+          <label className="label" htmlFor="cp-otp">Enter the 6-digit code sent to {step.email}</label>
           <input
             id="cp-otp"
             className="input max-w-[12rem] text-center text-lg font-semibold tracking-[0.4em]"

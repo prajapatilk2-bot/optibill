@@ -8,18 +8,27 @@ import { iconMetadata } from "@/lib/favicon";
 // The tab icon and title come from Settings, so they can't be frozen at build time.
 export const dynamic = "force-dynamic";
 
+const base = (() => {
+  try {
+    return process.env.NEXT_PUBLIC_APP_URL?.startsWith("http") ? new URL(process.env.NEXT_PUBLIC_APP_URL) : null;
+  } catch {
+    return null;
+  }
+})();
+
 export async function generateMetadata(): Promise<Metadata> {
   const shop = await getShop();
   return {
+    ...(base ? { metadataBase: base } : {}), // absolute icon / share URLs when this deployment's address is known
     title: `${shop.shopName} — Billing`,
     description: "Billing, customers and prescriptions for an optical shop",
     ...iconMetadata(shop),
     // The web app manifest (app/manifest.ts) is linked automatically. iOS "Add to Home Screen" settings:
-    appleWebApp: { capable: true, title: shop.shopIconVersion ? shop.shopName : "OptiBill", statusBarStyle: "default" },
+    appleWebApp: { capable: true, title: shop.shopAppIconVersion ? shop.shopName : "OptiBill", statusBarStyle: "default" },
   };
 }
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2563eb" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#4f46e5" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
