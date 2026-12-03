@@ -1,5 +1,14 @@
 import { rupees } from "@/lib/whatsapp";
 import { statusLabel } from "@/lib/orderStatus";
+import { cleanText } from "@/lib/textSafe";
+
+/** Everything a person typed (names, address, shop name) is cleaned before it goes into a message. */
+const safe = <T extends { customerName?: string | null; shopName?: string; address?: string }>(p: T): T => ({
+  ...p,
+  ...(p.customerName !== undefined ? { customerName: cleanText(p.customerName) } : {}),
+  ...(p.shopName !== undefined ? { shopName: cleanText(p.shopName, 80) } : {}),
+  ...(p.address !== undefined ? { address: cleanText(p.address, 300) } : {}),
+});
 
 // The short messages sent to customers by WhatsApp integration (pure text: safe for the browser and the server).
 type Parts = { customerName?: string | null; billNumber: string; shopName: string; trackUrl: string };
@@ -7,6 +16,7 @@ type Parts = { customerName?: string | null; billNumber: string; shopName: strin
 const hello = (name?: string | null) => (name && name.trim() ? `Hello ${name.trim()}! 👋` : "Hello! 👋");
 
 export function newBillMessage(p: Parts & { total: number; paid: number; due: number }): string {
+  p = safe(p);
   return [
     hello(p.customerName),
     `Bill ${p.billNumber} from ${p.shopName} has been created.`,
@@ -17,6 +27,7 @@ export function newBillMessage(p: Parts & { total: number; paid: number; due: nu
 }
 
 export function statusChangeMessage(p: Parts & { status: string }): string {
+  p = safe(p);
   if (p.status === "OUT_FOR_DELIVERY") {
     const name = p.customerName?.trim();
     // The emoji are written as code points: the production minifier folds this message into one template literal and turns a
@@ -49,6 +60,7 @@ const inr = (n: number) => rupees(n);
 
 /** Owner: a UPI payment claim for the balance of a bill. */
 export function shopBalanceClaimMessage(p: { customerName?: string | null; billNo: string; amount: number; reference: string; link: string }): string {
+  p = safe(p);
   return [
     `${E.bag} Payment Claim Received!`,
     `Customer: ${who(p.customerName)}`,
@@ -63,6 +75,7 @@ export function shopBalanceClaimMessage(p: { customerName?: string | null; billN
 
 /** Owner: the customer will pay the balance at the shop / on pickup (nothing to verify). */
 export function shopBalanceAtStoreMessage(p: { customerName?: string | null; billNo: string; amount: number; link: string }): string {
+  p = safe(p);
   return [
     `${E.memo} Balance Payment Noted!`,
     `Customer: ${who(p.customerName)}`,
@@ -75,6 +88,7 @@ export function shopBalanceAtStoreMessage(p: { customerName?: string | null; bil
 
 /** Owner: a home-delivery request without a balance. */
 export function shopDeliveryRequestMessage(p: { customerName?: string | null; billNo: string; address: string; method: "COD" | "UPI"; charge: number | null; link: string }): string {
+  p = safe(p);
   return [
     `${E.scooter} New Delivery Request!`,
     `Customer: ${who(p.customerName)}`,
@@ -88,6 +102,7 @@ export function shopDeliveryRequestMessage(p: { customerName?: string | null; bi
 
 /** Owner: the balance and a home delivery asked together (one combined payment). */
 export function shopCombinedMessage(p: { customerName?: string | null; billNo: string; balance: number; delivery: number | null; method: "COD" | "UPI"; reference: string; link: string }): string {
+  p = safe(p);
   return [
     `${E.bag}${E.scooter} Payment + Delivery!`,
     `Customer: ${who(p.customerName)}`,
@@ -103,6 +118,7 @@ export function shopCombinedMessage(p: { customerName?: string | null; billNo: s
 
 /** Customer: the shop confirmed the balance payment. */
 export function paymentConfirmedMessage(p: { customerName?: string | null; billNumber: string; shopName: string; amount: number; total: number; paid: number; due: number; trackUrl: string }): string {
+  p = safe(p);
   const name = p.customerName?.trim();
   return [
     `${name ? `Hello ${name}!` : "Hello!"} ${E.wave}`,
@@ -116,6 +132,7 @@ export function paymentConfirmedMessage(p: { customerName?: string | null; billN
 
 /** Customer: the shop confirmed the (UPI) payment and the home delivery. */
 export function deliveryScheduledMessage(p: { customerName?: string | null; address: string; amount: number; trackUrl: string }): string {
+  p = safe(p);
   const name = p.customerName?.trim();
   return [
     `${name ? `Hello ${name}!` : "Hello!"} ${E.wave}`,

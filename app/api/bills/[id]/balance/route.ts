@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
+import { handle, ok, parseId, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { isSuperAdmin } from "@/lib/roles";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
@@ -8,6 +8,7 @@ import { stripCost } from "@/lib/profit";
 import { confirmBalanceTx, rejectBalanceTx } from "@/lib/balanceServer";
 import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyPaymentConfirmed } from "@/lib/whatsappNotify";
+import { readBody, balanceActionSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const user = await requirePermission("edit_bills", "create_bills");
   const id = parseId(params.id);
-  const { action } = await readJson(req);
+  const { action } = await readBody(req, balanceActionSchema);
   if (action !== "confirm" && action !== "reject") throw new HttpError(400, 'action must be "confirm" or "reject"');
   const bill = await prisma.bill.findFirst({ where: { id }, select: { id: true, type: true } });
   if (!bill) throw new HttpError(404, "Bill not found");

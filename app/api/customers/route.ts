@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { handle, ok, okCached, readJson, HttpError } from "@/lib/http";
+import { handle, ok, okCached, HttpError } from "@/lib/http";
 import { findByNameAndMobile, parseCustomerBody } from "@/lib/customers";
 import { requirePermission } from "@/lib/session";
+import { readBody, customerSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export const GET = handle(async (req: NextRequest) => {
 
 export const POST = handle(async (req: Request) => {
   await requirePermission("edit_customers", "create_bills");
-  const data = parseCustomerBody(await readJson(req));
+  const data = parseCustomerBody(await readBody(req, customerSchema));
   const dup = await findByNameAndMobile(prisma, data.name, data.mobile);
   if (dup) throw new HttpError(409, `${dup.name} is already registered on this number. Use a different name for another person on the same number.`);
   const customer = await prisma.customer.create({ data });

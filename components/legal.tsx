@@ -1,4 +1,36 @@
-// Small building blocks for the legal pages, plus the vendor's contact details (from environment variables).
+import { getShop } from "@/lib/shop";
+import { cityFromAddress } from "@/lib/masterAccess";
+import type { ShopInfo } from "@/lib/types";
+
+// Building blocks for the public legal pages (/terms, /privacy, /contact). They speak for THE SHOP: its name, logo and contact details come
+// from Settings → Shop; whatever the shop has not filled in shows "[Contact your shop]".
+
+export const MISSING = "[Contact your shop]";
+export const orMissing = (v: string | null | undefined) => (v && v.trim() ? v.trim() : MISSING);
+
+export interface ShopFacts {
+  shop: ShopInfo;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  city: string;
+  deliveryOn: boolean;
+}
+
+/** The shop's details for the legal text, read on the server on every request. */
+export async function shopFacts(): Promise<ShopFacts> {
+  const shop = await getShop();
+  return {
+    shop,
+    name: shop.shopName,
+    address: orMissing(shop.address),
+    phone: orMissing(shop.phone),
+    email: orMissing(shop.email),
+    city: orMissing(cityFromAddress(shop.address)),
+    deliveryOn: shop.deliveryEnabled,
+  };
+}
 
 export function Page({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -32,39 +64,15 @@ export const List = ({ items }: { items: React.ReactNode[] }) => (
   </ul>
 );
 
-/** The vendor's details. NEXT_PUBLIC_* names are the documented ones; the server-side VENDOR_* names already used elsewhere work too. */
-export function vendor() {
-  const whatsappDigits = (process.env.NEXT_PUBLIC_VENDOR_WHATSAPP || process.env.VENDOR_WHATSAPP || "").replace(/\D/g, "");
-  return {
-    name: (process.env.VENDOR_BUSINESS_NAME || process.env.NEXT_PUBLIC_VENDOR_BUSINESS_NAME || "").trim() || "OptiBill",
-    email: (process.env.NEXT_PUBLIC_VENDOR_EMAIL || "").trim(),
-    whatsapp: whatsappDigits.length >= 10 ? whatsappDigits : "",
-    state: (process.env.NEXT_PUBLIC_VENDOR_STATE || "").trim(),
-  };
-}
-
-/** Email and WhatsApp lines (a link each); a polite fallback when neither is configured */
-export function Contact({ intro }: { intro: string }) {
-  const v = vendor();
+/** The shop's address / phone / email as a list (a link for the email and the phone when they are filled in) */
+export function ShopContact({ f }: { f: ShopFacts }) {
+  const digits = f.phone.replace(/[^\d+]/g, "");
   return (
-    <>
-      <P>{intro}</P>
-      {v.email || v.whatsapp ? (
-        <ul className="space-y-1">
-          {v.email && (
-            <li>
-              Email: <a className="text-blue-600 hover:underline" href={`mailto:${v.email}`}>{v.email}</a>
-            </li>
-          )}
-          {v.whatsapp && (
-            <li>
-              WhatsApp: <a className="text-blue-600 hover:underline" href={`https://wa.me/${v.whatsapp}`} target="_blank" rel="noopener noreferrer">+{v.whatsapp}</a>
-            </li>
-          )}
-        </ul>
-      ) : (
-        <P>Please contact the vendor who supplied you with OptiBill.</P>
-      )}
-    </>
+    <ul className="space-y-1">
+      <li><b>{f.name}</b></li>
+      <li>Address: {f.address}</li>
+      <li>Phone: {f.phone !== MISSING ? <a className="text-blue-600 hover:underline" href={`tel:${digits}`}>{f.phone}</a> : f.phone}</li>
+      <li>Email: {f.email !== MISSING ? <a className="text-blue-600 hover:underline" href={`mailto:${f.email}`}>{f.email}</a> : f.email}</li>
+    </ul>
   );
 }

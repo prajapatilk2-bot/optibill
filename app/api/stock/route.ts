@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, okCached, readJson, requiredStr, HttpError } from "@/lib/http";
+import { handle, ok, okCached, requiredStr, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { activeStock } from "@/lib/categoryDelete";
 import { hasPermission } from "@/lib/permissions";
 import { costFields, priceOrNull, stockInclude, wholeNumber } from "@/lib/stockApi";
+import { readBody, stockCreateSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,7 @@ export const GET = handle(async () => {
 // Start tracking a stock line (a product) in a category, one of its sub-categories, or one of that sub-category's variants.
 export const POST = handle(async (req: Request) => {
   await requirePermission("edit_stock");
-  const body = await readJson(req);
+  const body = await readBody(req, stockCreateSchema);
   const categoryId = Number(body.categoryId);
   if (!Number.isInteger(categoryId)) throw new HttpError(400, "Choose a category");
   const subCategoryId = body.subCategoryId == null || body.subCategoryId === "" ? null : Number(body.subCategoryId);

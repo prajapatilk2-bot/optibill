@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson } from "@/lib/http";
+import { handle, ok } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { parseSupplierBody } from "@/lib/purchases";
+import { readBody, supplierSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,6 @@ export const GET = handle(async (req: NextRequest) => {
 
 export const POST = handle(async (req: Request) => {
   await requirePermission("edit_purchases");
-  const supplier = await prisma.supplier.create({ data: parseSupplierBody(await readJson(req)) });
+  const supplier = await prisma.supplier.create({ data: parseSupplierBody(await readBody(req, supplierSchema)) });
   return ok(supplier, 201);
 });

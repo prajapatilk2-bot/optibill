@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, parseId, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { costFields, priceOrNull, stockInclude, wholeNumber } from "@/lib/stockApi";
+import { readBody, stockUpdateSchema } from "@/lib/schemas";
 
 // Rename the product label, set its cost / selling price and/or change the low-stock alert level.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   await requirePermission("edit_stock");
   const id = parseId(params.id);
-  const body = await readJson(req);
+  const body = await readBody(req, stockUpdateSchema);
   const current = await prisma.stockItem.findUnique({ where: { id } });
   if (!current) throw new HttpError(404, "Stock line not found");
   const data: { productName?: string; lowStockAlert?: number; costPrice?: number; costPriceIncludesGst?: boolean; costGstRate?: number | null; sellingPrice?: number | null } = {};

@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
+import { handle, ok, parseId, HttpError } from "@/lib/http";
 import { findByNameAndMobile, parseCustomerBody } from "@/lib/customers";
 import { requirePermission } from "@/lib/session";
 import { hideDeletedLink } from "@/lib/softDelete";
+import { readBody, customerSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   await requirePermission("edit_customers");
   const id = parseId(params.id);
-  const data = parseCustomerBody(await readJson(req));
+  const data = parseCustomerBody(await readBody(req, customerSchema));
   const existing = await prisma.customer.findFirst({ where: { id, deletedAt: null } });
   if (!existing) throw new HttpError(404, "Customer not found");
   const dup = await findByNameAndMobile(prisma, data.name, data.mobile, id);

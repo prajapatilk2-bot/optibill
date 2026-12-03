@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, str, isDateStr, round2, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, str, isDateStr, round2, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { toDateStr, monthStartStr, monthEndStr } from "@/lib/dates";
+import { readBody, expenseSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,7 @@ export const GET = handle(async (req: NextRequest) => {
 
 export const POST = handle(async (req: Request) => {
   await requirePermission("manage_expenses");
-  const body = await readJson(req);
+  const body = await readBody(req, expenseSchema);
   const name = requiredStr(body.name, "Expense name");
   const amount = Number(body.amount);
   if (!Number.isFinite(amount) || amount <= 0) throw new HttpError(400, "Enter a valid amount");

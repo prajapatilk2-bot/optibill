@@ -1,8 +1,10 @@
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, HttpError } from "@/lib/http";
+import { handle, ok, HttpError } from "@/lib/http";
 import { sendResetEmail } from "@/lib/passwordReset";
 import { appBaseUrl } from "@/lib/whatsappNotify";
+import { readBody, ownerResetSchema } from "@/lib/schemas";
+import { rateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +12,8 @@ export const dynamic = "force-dynamic";
 // credential: it must equal this deployment's LICENSE_KEY. It emails this shop's owner a reset link. It returns nothing
 // secret, and cannot be used to set a password: at worst it sends the owner one (rate-limited) email.
 export const POST = handle(async (req: Request) => {
-  const body = await readJson(req);
+  rateLimit(req, "owner-reset", 5, 60_000); // a few tries a minute per caller
+  const body = await readBody(req, ownerResetSchema);
   const expected = (process.env.LICENSE_KEY ?? "").trim();
   const given = typeof body.licenseKey === "string" ? body.licenseKey.trim() : "";
   const a = Buffer.from(expected), b = Buffer.from(given);

@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { handle, ok, parseId, readJson, round2, HttpError } from "@/lib/http";
+import { handle, ok, parseId, round2, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { isOrderStatus } from "@/lib/orderStatus";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
@@ -19,6 +19,7 @@ import { summarizePayments } from "@/lib/payments";
 import { toDateStr } from "@/lib/dates";
 import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyStatusChange } from "@/lib/whatsappNotify";
+import { readBody, billPatchSchema, billSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
 export const PATCH = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const user = await requirePermission("edit_bills", "create_bills");
   const id = parseId(params.id);
-  const { orderStatus } = await readJson(req);
+  const { orderStatus } = await readBody(req, billPatchSchema);
   if (!isOrderStatus(orderStatus)) throw new HttpError(400, "Invalid order status");
   const existing = await prisma.bill.findFirst({ where: { id }, select: { id: true, orderStatus: true, type: true, deliveryRequested: true, deliveryStatus: true } });
   if (!existing) throw new HttpError(404, "Bill not found");
@@ -66,7 +67,7 @@ export const PATCH = handle(async (req: Request, { params }: { params: { id: str
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const user = await requirePermission("edit_bills");
   const id = parseId(params.id);
-  const body = await readJson(req);
+  const body = await readBody(req, billSchema);
   const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true, prescriptions: { where: { deletedAt: null }, orderBy: { id: "asc" }, take: 1 } } });
   if (!existing) throw new HttpError(404, "Bill not found");
   const isQuotation = existing.type === "QUOTATION";

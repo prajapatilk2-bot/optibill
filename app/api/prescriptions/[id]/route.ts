@@ -1,9 +1,10 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, parseId, HttpError } from "@/lib/http";
+import { handle, ok, parseId, HttpError } from "@/lib/http";
 import { parsePrescriptionBody } from "@/lib/prescriptions";
 import { requireUser, requirePermission } from "@/lib/session";
 import { hideDeletedLink } from "@/lib/softDelete";
+import { readBody, prescriptionSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const id = parseId(params.id);
   const existing = await prisma.prescription.findFirst({ where: { id } });
   if (!existing) throw new HttpError(404, "Prescription not found");
-  const { data } = await parsePrescriptionBody(await readJson(req));
+  const { data } = await parsePrescriptionBody(await readBody(req, prescriptionSchema));
   const updated = await prisma.prescription.update({ where: { id }, data: data as Prisma.PrescriptionUncheckedUpdateInput });
   return ok(updated);
 });

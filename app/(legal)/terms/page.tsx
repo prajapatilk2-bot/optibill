@@ -1,96 +1,101 @@
 import type { Metadata } from "next";
-import { Contact, List, Meta, P, Page, Section, vendor } from "@/components/legal";
+import { List, Meta, P, Page, Section, ShopContact, shopFacts } from "@/components/legal";
 
-export const metadata: Metadata = { title: "Terms of Service — OptiBill", description: "The terms for using OptiBill." };
+export const dynamic = "force-dynamic";
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await shopFacts();
+  return { title: `Terms of Service — ${name}`, description: `The terms for buying from ${name}.` };
+}
 
-export default function TermsPage() {
-  const v = vendor();
+export default async function TermsPage() {
+  const f = await shopFacts();
+  let n = 0;
   return (
     <Page title="Terms of Service">
-      <Meta>Last Updated: December 2026</Meta>
+      <Meta>{f.name} · Last updated: December 2026</Meta>
 
-      <Section n={1} title="Acceptance of Terms">
+      <Section n={++n} title="Acceptance of Terms">
         <P>
-          By accessing or using OptiBill (&quot;the Service&quot;), you agree to be bound by these Terms of Service. If you are using the Service on behalf of a
-          business, you represent that you have authority to bind that business to these terms.
+          By buying from {f.name} (&quot;the Shop&quot;), placing an order, or using the Shop&apos;s order-tracking page and bills, you agree to these Terms of Service.
+          If you do not agree, please do not use these services.
         </P>
       </Section>
 
-      <Section n={2} title="Description of Service">
-        <P>
-          OptiBill is a cloud-based billing and inventory management software designed for optical shops and retail businesses in India. The Service includes bill
-          generation, GST management, inventory tracking, supplier management, customer records, and business reporting features.
-        </P>
-      </Section>
-
-      <Section n={3} title="User Accounts">
-        <P>
-          You are responsible for maintaining the confidentiality of your login credentials. You agree to notify us immediately of any unauthorized access to your
-          account. Each subscription covers one retail location.
-        </P>
-      </Section>
-
-      <Section n={4} title="Subscription Terms">
+      <Section n={++n} title="Orders, Bills and Prescriptions">
         <List
           items={[
-            "Subscriptions are offered on a monthly or annual basis",
-            "A free trial period is provided for new accounts",
-            "Subscription fees are due at the start of each billing period",
-            "We reserve the right to suspend access for non-payment with 7 days notice",
-            "Suspended accounts retain all data for 90 days after suspension",
-            "No refunds for partial subscription periods",
+            "Every order is recorded on a bill with its own number. Please check the bill when you receive it and tell the Shop at once about any mistake.",
+            "Spectacles, lenses and other items made to your prescription are prepared from the prescription you give us. The Shop cannot be responsible for a prescription that is out of date or incorrect.",
+            "Prices include GST where the bill says so.",
           ]}
         />
       </Section>
 
-      <Section n={5} title="Data and Privacy">
+      <Section n={++n} title="The Shop's Right to Collect Payment">
         <P>
-          Your business data belongs to you. We store it securely and do not sell or share it with third parties. See our{" "}
-          <a href="/privacy" className="text-blue-600 hover:underline">Privacy Policy</a> for full details.
+          The Shop is entitled to receive the full price of the goods and services on your bill. The Shop may ask for an advance when you place an order and may
+          keep the goods until the balance has been paid. Payments are accepted in cash, by UPI and by card, and are recorded on your bill.
         </P>
       </Section>
 
-      <Section n={6} title="Acceptable Use">
-        <P>You agree not to:</P>
+      <Section n={++n} title="Customer's Payment Obligations">
         <List
           items={[
-            "Use the Service for any unlawful purpose",
-            "Attempt to gain unauthorized access to any part of the Service",
-            "Reverse engineer or copy any part of the software",
-            "Resell or sublicense the Service without written permission",
+            "You agree to pay the balance shown on your bill by the due date mentioned on it, or at the latest when you collect your order.",
+            "A UPI payment is confirmed only after the Shop has seen the money in its account. A payment you report on the tracking page is a claim until the Shop confirms it.",
+            "The Shop may send you reminders about unpaid balances and checkups by WhatsApp or phone.",
+            "Made-to-order items (such as prescription lenses) cannot normally be cancelled or refunded once work has started.",
           ]}
         />
       </Section>
 
-      <Section n={7} title="Intellectual Property">
+      {f.deliveryOn && (
+        <Section n={++n} title="Delivery">
+          <List
+            items={[
+              "Home delivery is available for some orders once they are ready. The delivery charge is shown before you confirm your request.",
+              "You must give a complete and correct address. The Shop is not responsible for delay or failure caused by a wrong address or because nobody is available to receive the order.",
+              "If you choose cash on delivery, the balance and delivery charge are collected when the order reaches you.",
+              "Please check the items when they arrive and tell the Shop immediately about any damage.",
+              "Delivery times are estimates, not guarantees.",
+            ]}
+          />
+        </Section>
+      )}
+
+      <Section n={++n} title="Returns and Warranty">
         <P>
-          OptiBill and all related software, designs, and content are owned by {v.name}. You are granted a limited, non-transferable license to use the Service
-          during your subscription period.
+          Any warranty on frames, lenses or other items is the manufacturer&apos;s or the Shop&apos;s as told to you at the time of sale. Damage from misuse, accidents or
+          wear is not covered. Please ask the Shop for the details that apply to your purchase.
         </P>
       </Section>
 
-      <Section n={8} title="Limitation of Liability">
+      <Section n={++n} title="Limitation of Liability">
         <P>
-          The Service is provided &quot;as is.&quot; We are not liable for any indirect, incidental, or consequential damages. Our maximum liability is limited to
-          the subscription fees paid in the last 3 months.
+          To the extent permitted by law, the Shop is not liable for any indirect or consequential loss. The Shop&apos;s total liability for any claim is limited to the
+          amount you paid for the item or service the claim is about. Nothing here limits any right you have under the Consumer Protection Act, 2019.
         </P>
       </Section>
 
-      <Section n={9} title="Termination">
+      <Section n={++n} title="Your Data">
         <P>
-          We may suspend or terminate your account for violation of these terms. You may cancel your subscription at any time. Data export is available before
-          termination.
+          How the Shop uses your information is explained in our <a href="/privacy" className="text-blue-600 hover:underline">Privacy Policy</a>.
         </P>
       </Section>
 
-      <Section n={10} title="Governing Law">
+      <Section n={++n} title="Changes to These Terms">
+        <P>The Shop may update these terms from time to time. The version on this page is the one that applies.</P>
+      </Section>
+
+      <Section n={++n} title="Governing Law and Jurisdiction">
         <P>
-          These terms are governed by the laws of India. Any disputes shall be resolved in the courts of {v.state || "the state where the vendor is registered"}, India.
+          These terms are governed by the laws of India. Any dispute is subject to the jurisdiction of the courts at <b>{f.city}</b>, India.
         </P>
       </Section>
 
-      <Section n={11} title="Contact">
-        <Contact intro="For questions about these terms:" />
+      <Section n={++n} title="Contact">
+        <P>For questions about these terms, contact the Shop:</P>
+        <ShopContact f={f} />
       </Section>
     </Page>
   );

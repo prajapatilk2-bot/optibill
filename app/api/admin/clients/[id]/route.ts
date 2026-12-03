@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { clientView, logClient, parseCustomDate, parsePhone, parsePrefill } from "@/lib/clients";
 import { optionalText, parseEmail } from "@/lib/users";
 import { endFromDateStr, endToDateStr } from "@/lib/subscriptionDates";
+import { readBody, clientUpdateSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
 // notes, plan and the owner / shop details. Status and expiry changes are written to the client's history.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   await requireUser("MASTER_ADMIN");
-  const body = await readJson(req);
+  const body = await readBody(req, clientUpdateSchema);
   const current = await find(params.id);
   const data: Record<string, unknown> = {};
   const logs: { action: string; detail?: string }[] = [];

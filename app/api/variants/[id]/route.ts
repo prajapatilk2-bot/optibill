@@ -1,13 +1,14 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, parseId, HttpError } from "@/lib/http";
 import { requireUser, requirePermission } from "@/lib/session";
 import { softDeleteVariant } from "@/lib/categoryDelete";
+import { readBody, nameSchema } from "@/lib/schemas";
 
 // Rename a variant (the name is the only thing that can change). Past bill lines keep showing the new name.
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   await requireUser();
   const id = parseId(params.id);
-  const name = requiredStr((await readJson(req)).name, "Name");
+  const name = requiredStr((await readBody(req, nameSchema)).name, "Name");
   if (name.length > 60) throw new HttpError(400, "Name is too long");
   const v = await prisma.variant.findFirst({ where: { id, deletedAt: null } });
   if (!v) throw new HttpError(404, "Variant not found");

@@ -1,3 +1,4 @@
+import { cleanText } from "@/lib/textSafe";
 import { prisma } from "@/lib/db";
 import { activeStock } from "@/lib/categoryDelete";
 import { sendWhatsAppDetailed } from "@/lib/whatsappServer";
@@ -58,7 +59,7 @@ export async function checkLowStockAlert(stockItemId: number, previousStock?: nu
     const group = line.subCategory ? `${line.category.name} › ${line.subCategory.name}` : line.category.name;
     const message =
       `${out ? "🚨 OUT OF STOCK" : "⚠️ LOW STOCK"} Alert!\n\n` +
-      `Product: ${line.productName} (${group})\n` +
+      `Product: ${cleanText(line.productName)} (${cleanText(group)})\n` +
       `Current Stock: ${line.currentStock} units\n` +
       `Alert Level: ${line.lowStockAlert} units\n\n` +
       `Please reorder or replenish stock.\n\n` +

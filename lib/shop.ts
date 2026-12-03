@@ -48,7 +48,7 @@ export async function getShop(): Promise<ShopInfo> {
     tagline: r.tagline,
     phone: r.phone,
     address: r.address,
-    email: null,
+    email: r.email,
     gstNumber: r.gstNumber,
     logo: r.logo,
     favicon: r.faviconBase64,

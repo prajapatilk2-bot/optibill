@@ -1,10 +1,11 @@
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, HttpError } from "@/lib/http";
+import { handle, ok, HttpError } from "@/lib/http";
 import { parsePrescriptionBody } from "@/lib/prescriptions";
 import { requireUser } from "@/lib/session";
 import { hideDeletedLink } from "@/lib/softDelete";
+import { readBody, prescriptionSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export const GET = handle(async (req: NextRequest) => {
 
 export const POST = handle(async (req: Request) => {
   await requireUser();
-  const { data } = await parsePrescriptionBody(await readJson(req));
+  const { data } = await parsePrescriptionBody(await readBody(req, prescriptionSchema));
   const created = await prisma.prescription.create({ data: data as Prisma.PrescriptionUncheckedCreateInput });
   return ok(created, 201);
 });

@@ -1,8 +1,9 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { assertNotMorePowerful, needsEmail, parseEmail, parsePassword, parsePermissionsInput, parseRole, parseUsername } from "@/lib/users";
+import { readBody, userCreateSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export const GET = handle(async () => {
 
 export const POST = handle(async (req: Request) => {
   const me = await requirePermission("manage_users");
-  const body = await readJson(req);
+  const body = await readBody(req, userCreateSchema);
   const name = requiredStr(body.name, "Name");
   const username = parseUsername(body.username);
   const password = parsePassword(body.password);

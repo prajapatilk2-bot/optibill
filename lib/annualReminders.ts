@@ -1,3 +1,4 @@
+import { cleanText } from "@/lib/textSafe";
 import { prisma } from "@/lib/db";
 import { DAY_MS } from "@/lib/subscriptionDates";
 import { getWhatsappConfig, isConfigured, sendWhatsAppDetailed } from "@/lib/whatsappServer";
@@ -25,10 +26,10 @@ export function sincePhrase(days: number): string {
 /** The reminder WhatsApp. The time since the visit is worked out from the visit itself (a customer last seen 3 years ago reads "3 years"). */
 export function reminderMessage(customer: { name: string }, lastVisit: Date, s: ReminderSettings, now = new Date()): string {
   const visit = lastVisit.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: process.env.NEXT_PUBLIC_APP_TIMEZONE || "Asia/Kolkata" });
-  const shop = s.shopName || "our store";
+  const shop = cleanText(s.shopName, 80) || "our store";
   const since = sincePhrase(Math.max(0, Math.round((now.getTime() - lastVisit.getTime()) / DAY_MS)));
   return (
-    `Dear ${customer.name}, it has been ${since} since your last eye checkup at ${shop} (${visit}).\n\n` +
+    `Dear ${cleanText(customer.name)}, it has been ${since} since your last eye checkup at ${shop} (${visit}).\n\n` +
     `🕐 Time for your annual eye examination!\n\n` +
     (s.phone ? `📞 Call us: ${s.phone}\n` : "") +
     (s.address ? `📍 Address: ${s.address}\n` : "") +

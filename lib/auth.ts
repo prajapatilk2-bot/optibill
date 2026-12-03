@@ -9,9 +9,10 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export async function signToken(user: { id: number; username: string; role: string; mustChangePassword?: boolean }) {
+export async function signToken(user: { id: number; username: string; role: string; mustChangePassword?: boolean; tokenVersion?: number }) {
   // `mcp` lets the middleware send a user who must change their password straight to /change-password
-  return new SignJWT({ username: user.username, role: user.role, ...(user.mustChangePassword ? { mcp: true } : {}) })
+  // `tv` = the user's tokenVersion: a password change / reset raises it, which ends every older login
+  return new SignJWT({ username: user.username, role: user.role, tv: user.tokenVersion ?? 0, ...(user.mustChangePassword ? { mcp: true } : {}) })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(user.id))
     .setIssuedAt()
@@ -29,9 +30,22 @@ export async function verifyToken(token: string | undefined) {
   }
 }
 
+/** "tampered" when the token is not one this app signed (a bad signature or garbage), as opposed to merely expired. */
+export async function tokenProblem(token: string | undefined): Promise<"tampered" | null> {
+  if (!token) return null;
+  try {
+    await jwtVerify(token, secret());
+    return null;
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    return code === "ERR_JWT_EXPIRED" ? null : "tampered";
+  }
+}
+
+/** The login cookie: not readable by scripts (HttpOnly), only over https (Secure, when the request was https) and never sent on requests started by another site (SameSite=Strict). */
 export const cookieOptions = (secure: boolean) => ({
   httpOnly: true,
-  sameSite: "lax" as const,
+  sameSite: "strict" as const,
   secure,
   path: "/",
   maxAge: MAX_AGE_SECONDS,

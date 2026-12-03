@@ -5,6 +5,8 @@ import { logClient, sendRenewalReminder } from "@/lib/clients";
 import { WARN_DAYS, daysLeftUntil } from "@/lib/subscriptionDates";
 import { expireQuotations } from "@/lib/quotations";
 import { purgeExpired } from "@/lib/recycleBin";
+import { purgeSecurityLogs } from "@/lib/securityLog";
+import { retryUnsyncedTickets } from "@/lib/supportTicket";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +33,19 @@ export const GET = handle(async (req: Request) => {
     console.log(`[recycle-bin] purged ${p.done} record(s) older than 30 days:`, JSON.stringify(p.byType), p.skipped.length ? `(${p.skipped.length} kept: still in use)` : "");
   } catch (e) {
     console.error("[recycle-bin] purge failed:", e instanceof Error ? e.message : e);
+  }
+  // Support tickets the vendor's master panel has not received yet are sent again
+  try {
+    const sent = await retryUnsyncedTickets();
+    if (sent > 0) console.log(`[support] ${sent} ticket(s) sent to the master panel`);
+  } catch (e) {
+    console.error("[support] retry failed:", e instanceof Error ? e.message : e);
+  }
+  // Security log: entries older than 90 days are removed (every deployment has one)
+  try {
+    console.log(`[security-log] purged ${await purgeSecurityLogs()} entr(ies) older than 90 days`);
+  } catch (e) {
+    console.error("[security-log] purge failed:", e instanceof Error ? e.message : e);
   }
   const now = new Date();
   const clients = await prisma.client.findMany({ where: { status: { in: ["ACTIVE", "TRIAL"] } } });

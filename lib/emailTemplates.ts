@@ -22,9 +22,9 @@ export function passwordResetEmail(o: { shopName: string; userName: string; link
     `<tr><td style="font-size:16px;font-weight:bold;padding-bottom:8px">Reset your password</td></tr>
     <tr><td style="font-size:14px;line-height:1.5;color:#374151;padding-bottom:20px">Hi ${esc(o.userName)}, we received a request to reset your password. Click the button below to choose a new one.</td></tr>
     ${button(o.link, "Reset password")}
-    <tr><td style="font-size:12px;line-height:1.5;color:#6b7280">This link expires in <b>1 hour</b> and can be used once. If you didn't ask for this, you can ignore this email: your password won't change.<br><br>Button not working? Copy this address into your browser:<br><span style="word-break:break-all;color:#4f46e5">${esc(o.link)}</span></td></tr>`
+    <tr><td style="font-size:12px;line-height:1.5;color:#6b7280">This link expires in <b>10 minutes</b> and can be used once. If you didn't ask for this, you can ignore this email: your password won't change.<br><br>Button not working? Copy this address into your browser:<br><span style="word-break:break-all;color:#4f46e5">${esc(o.link)}</span></td></tr>`
   );
-  const text = `Hi ${o.userName},\n\nWe received a request to reset your ${o.shopName} password. Open this link to choose a new one (valid for 1 hour, single use):\n\n${o.link}\n\nIf you didn't ask for this, ignore this email: your password won't change.`;
+  const text = `Hi ${o.userName},\n\nWe received a request to reset your ${o.shopName} password. Open this link to choose a new one (valid for 10 minutes, single use):\n\n${o.link}\n\nIf you didn't ask for this, ignore this email: your password won't change.`;
   return { html, text, logText: text.replace(o.link, "[reset link hidden]") };
 }
 

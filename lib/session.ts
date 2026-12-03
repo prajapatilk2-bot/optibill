@@ -1,5 +1,8 @@
 import { cookies } from "next/headers";
-import { COOKIE_NAME, verifyToken } from "@/lib/auth";
+import { headers } from "next/headers";
+import { COOKIE_NAME, tokenProblem, verifyToken } from "@/lib/auth";
+import { clientIp } from "@/lib/rateLimit";
+import { logSecurity } from "@/lib/securityLog";
 import { prisma } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import { isRole, type Role } from "@/lib/roles";
@@ -9,16 +12,46 @@ import type { SessionUser } from "@/lib/session-types";
 
 export type { SessionUser };
 
+/** The caller's address, for the security log (route handlers only; "unknown" elsewhere). */
+function callerIp(): string {
+  try {
+    return clientIp({ headers: headers() } as unknown as Request);
+  } catch {
+    return "unknown";
+  }
+}
+/** What was asked (set by the middleware), for the security log. */
+function callerPath(): string {
+  try {
+    return headers().get("x-op-path") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** A refused request: logged (who, what, from where) and turned into the 403 the caller sees. */
+function denied(user: { id: number; role: string }, why: string): HttpError {
+  logSecurity("PERMISSION_DENIED", { ip: callerIp(), userId: String(user.id), details: `${user.role} ${callerPath()} ${why}`.trim(), onceKey: `${user.id}:${callerPath()}:${why}` });
+  return new HttpError(403, "You don't have permission to do this");
+}
+
 /**
  * The logged-in user, re-checked against the database on every call, so a deactivated user
  * or a changed role takes effect immediately (not only after the cookie expires).
  */
 export async function getSessionUser(): Promise<SessionUser | null> {
-  const payload = await verifyToken(cookies().get(COOKIE_NAME)?.value);
+  const token = cookies().get(COOKIE_NAME)?.value;
+  const payload = await verifyToken(token);
   const id = Number(payload?.sub);
-  if (!payload || !Number.isInteger(id)) return null;
+  if (!payload || !Number.isInteger(id)) {
+    if (token && (await tokenProblem(token)) === "tampered") logSecurity("SUSPICIOUS_REQUEST", { ip: callerIp(), details: "a login cookie that this app did not sign was presented", onceKey: callerIp() });
+    return null;
+  }
   const u = await prisma.user.findUnique({ where: { id } });
   if (!u || !u.isActive || !isRole(u.role)) return null;
+  // The token must be for THIS user (id and username) and the current session generation; a locked account is refused at once
+  if (payload.username !== u.username || (Number(payload.tv) || 0) !== u.tokenVersion) return null;
+  if (u.lockedUntil && u.lockedUntil.getTime() > Date.now()) return null;
   // A password reset / change signs the user out of every older login
   if (u.passwordChangedAt && (Number(payload.iat) || 0) < Math.floor(u.passwordChangedAt.getTime() / 1000)) return null;
   return {
@@ -41,14 +74,14 @@ export async function requireUser(...roles: Role[]): Promise<SessionUser> {
 /** For API routes: the user, or 401 / 403 unless they have at least one of the permissions (custom overrides first, then the role's defaults). */
 export async function requirePermission(...keys: PermissionKey[]): Promise<SessionUser> {
   const user = await requireUser();
-  if (!hasAnyPermission(user, ...keys)) throw new HttpError(403, "You don't have permission to do this");
+  if (!hasAnyPermission(user, ...keys)) throw denied(user, `needs ${keys.join(" or ")}`);
   return user;
 }
 
 /** Settings screens: needs the Change Settings permission, or the Manager role (who always reach the limited part: Tax / GST, alerts, WhatsApp). */
 export async function requireSettingsAccess(): Promise<SessionUser> {
   const user = await requireUser();
-  if (settingsAccess(user) === "none") throw new HttpError(403, "You don't have permission to do this");
+  if (settingsAccess(user) === "none") throw denied(user, "needs settings access");
   return user;
 }
 
@@ -65,7 +98,7 @@ async function requireUserWith(opts: { allowPasswordChange: boolean }, roles: Ro
   if (user.mustChangePassword && !opts.allowPasswordChange) throw new HttpError(403, "Please set a new password first", PASSWORD_CHANGE_REQUIRED);
   // A Master Admin can do everything a Super Admin can
   const allowed = roles.length === 0 || roles.includes(user.role) || (user.role === "MASTER_ADMIN" && roles.includes("SUPER_ADMIN"));
-  if (!allowed) throw new HttpError(403, "You don't have permission to do this");
+  if (!allowed) throw denied(user, `needs role ${roles.join(" or ")}`);
   // A suspended / expired subscription locks the whole app (the Master Admin is never locked out)
   if (user.role !== "MASTER_ADMIN" && sub.blocked) throw new HttpError(402, "Your subscription has expired. Contact your vendor to renew.");
   return user;

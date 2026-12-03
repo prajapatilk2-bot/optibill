@@ -7,6 +7,7 @@ import { billHasGst, gstBreakdown } from "@/lib/gst";
 import { quotationExpiry } from "@/lib/quotationDates";
 import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
 import { pathUnderDescription } from "@/lib/categoryPath";
+import { cleanText } from "@/lib/textSafe";
 
 // Country code added to 10-digit local numbers (India by default).
 const DEFAULT_COUNTRY_CODE = process.env.NEXT_PUBLIC_DEFAULT_COUNTRY_CODE || "91";
@@ -43,10 +44,10 @@ function paymentLine(payments: PaymentEntry[]): string {
 /** The quotation as WhatsApp text: items with prices, the total, how long it is valid and who to call. */
 export function buildQuotationMessage(bill: Bill, mainShop: ShopInfo): string {
   const shop = mainShop;
-  const items = orderWithOffers(bill.items ?? []).map((it) => (isOfferItem(it) ? `   → ${offerLabel(it)}: ${it.description}${it.quantity > 1 ? ` × ${it.quantity}` : ""}${it.total > 0 ? ` — ${rupees(it.total)}` : ""}` : `- ${it.description || it.categoryName || "Item"} × ${it.quantity} — ${rupees(it.total)}${pathUnderDescription(it) ? `\n   ${pathUnderDescription(it)}` : ""}`));
+  const items = orderWithOffers(bill.items ?? []).map((it) => (isOfferItem(it) ? `   → ${offerLabel(it)}: ${cleanText(it.description, 200)}${it.quantity > 1 ? ` × ${it.quantity}` : ""}${it.total > 0 ? ` — ${rupees(it.total)}` : ""}` : `- ${cleanText(it.description || it.categoryName || "Item", 200)} × ${it.quantity} — ${rupees(it.total)}${pathUnderDescription(it) ? `\n   ${pathUnderDescription(it)}` : ""}`));
   const until = quotationExpiry(bill);
   return [
-    `Dear ${bill.customerName?.trim() || "Customer"}, your quotation from ${shop.shopName}:`,
+    `Dear ${cleanText(bill.customerName) || "Customer"}, your quotation from ${cleanText(shop.shopName, 80)}:`,
     "",
     ...items,
     "",
@@ -62,8 +63,8 @@ export function buildWhatsAppMessage(bill: Bill, mainShop: ShopInfo): string {
   if (bill.type === "QUOTATION") return buildQuotationMessage(bill, mainShop);
   const shop = mainShop;
   const items = orderWithOffers(bill.items ?? []).map((it) => {
-    if (isOfferItem(it)) return `   → ${offerLabel(it)}: ${it.description}${it.quantity > 1 ? ` × ${it.quantity}` : ""}${it.total > 0 ? ` — ${rupees(it.total)}` : ""}`;
-    const name = it.description || it.categoryName || "Item";
+    if (isOfferItem(it)) return `   → ${offerLabel(it)}: ${cleanText(it.description, 200)}${it.quantity > 1 ? ` × ${it.quantity}` : ""}${it.total > 0 ? ` — ${rupees(it.total)}` : ""}`;
+    const name = cleanText(it.description || it.categoryName || "Item", 200);
     const off = it.itemDiscount > 0 ? ` (${rupees(it.itemDiscount)} off)` : "";
     const path = pathUnderDescription(it); // "Category › Sub › Variant" under the item (not repeated when the description already is the path)
     return `- ${name} × ${it.quantity} — ${rupees(it.total)}${off}${path ? `\n   ${path}` : ""}`;
@@ -71,7 +72,7 @@ export function buildWhatsAppMessage(bill: Bill, mainShop: ShopInfo): string {
   const a = billAmounts(bill);
 
   return [
-    `*${shop.shopName}*`,
+    `*${cleanText(shop.shopName, 80)}*`,
     `Bill No: ${bill.billNo}`,
     `Date: ${formatDate(bill.date)}`,
     "",

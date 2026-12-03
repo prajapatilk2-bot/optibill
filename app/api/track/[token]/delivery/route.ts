@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, round2, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, round2, HttpError } from "@/lib/http";
 import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { deliveryChargeFor, deliveryOffered, isDeliveryPaymentMethod } from "@/lib/delivery";
@@ -9,6 +9,7 @@ import { balanceToCollect, upiReference } from "@/lib/balance";
 import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyShopOwner } from "@/lib/whatsappNotify";
 import { shopCombinedMessage, shopDeliveryRequestMessage } from "@/lib/whatsappTemplates";
+import { readBody, trackDeliverySchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 // taken from the browser, and the shop's minimum order is only checked here, never revealed.
 export const POST = handle(async (req: Request, { params }: { params: { token: string } }) => {
   if (!isTrackingToken(params.token)) throw new HttpError(404, "Order not found");
-  const body = await readJson(req);
+  const body = await readBody(req, trackDeliverySchema);
   const address = requiredStr(body.address, "Address");
   if (address.length > 500) throw new HttpError(400, "Address is too long");
   if (!isDeliveryPaymentMethod(body.paymentMethod)) throw new HttpError(400, "Choose how you will pay: cash on delivery or UPI");

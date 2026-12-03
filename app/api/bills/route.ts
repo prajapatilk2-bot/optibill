@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { handle, ok, okCached, readJson, str, round2, HttpError } from "@/lib/http";
+import { handle, ok, okCached, str, round2, HttpError } from "@/lib/http";
 import { buildBillWhere, nextBillNo } from "@/lib/bills";
 import { expireQuotations } from "@/lib/quotations";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
@@ -23,6 +23,7 @@ import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyNewBill } from "@/lib/whatsappNotify";
 import { knownDisconnected } from "@/lib/whatsappAlerts";
 import { currentWhatsappState } from "@/lib/whatsappState";
+import { readBody, billSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,7 @@ export const GET = handle(async (req: NextRequest) => {
 
 export const POST = handle(async (req: Request) => {
   const user = await requirePermission("create_bills");
-  const body = await readJson(req);
+  const body = await readBody(req, billSchema);
   // A quotation (estimate): same document, but no payments, no stock change, its own numbering and a validity period.
   const isQuotation = body.type === "QUOTATION";
   const isWalkin = !isQuotation && body.isWalkin === true; // walk-in / items ready now: no automatic WhatsApp for this bill

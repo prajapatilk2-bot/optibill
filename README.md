@@ -75,6 +75,24 @@ npm run dev              # http://localhost:3000
   `/api/master/customers/{id}/bills`. Only id, name, phone, email (always null: customers have no email), city (taken from the
   address), gender, dob, totals, bill count, last bill date and joined date leave a shop; no prescriptions, bill items or notes.
   Client addresses must be https (set `MASTER_ALLOW_HTTP_CLIENTS=1` only for local testing).
+  **Security (audit pass):** login: 5 failed attempts per IP per 15 min -> 429 + Retry-After; 3 failures in a row on a login name
+  -> next answers wait 2 / 4 / 8 s; 10 failures in an hour lock that account for 30 min (`User.lockedUntil`, an existing session is
+  refused at once); every event goes to `SecurityLog` (LOGIN_SUCCESS / LOGIN_FAIL / ACCOUNT_LOCKED / PASSWORD_CHANGED /
+  PASSWORD_RESET / PERMISSION_DENIED / SUSPICIOUS_REQUEST; 90 days, purged by the daily cron; the master's *Security Logs* page merges
+  its own and every live shop's via `/api/master/security-logs`). Password change / reset raises `User.tokenVersion` (old JWTs die);
+  the JWT carries it plus the username. Cookie: HttpOnly, SameSite=Strict, Secure on https. OTP: 3 wrong codes burn it, 10 minutes,
+  single use (claimed atomically); reset links also last 10 minutes. In-memory sliding-window limits (`lib/rateLimit.ts`) on
+  forgot / reset / verify-password / change-password / OTP send / support tickets. Every mutating API route validates its body with
+  a strict Zod schema first (`lib/schemas.ts`: max lengths, number bounds, 10-digit phones, no unknown fields). Uploaded images are
+  checked by their bytes (PNG / JPEG / WebP only, 5 MB), and their metadata (EXIF etc.) is stripped (`lib/imageInput.ts`). Security
+  headers + CSP in `next.config.mjs` (`WHATSAPP_SERVER_URL` / `LICENSE_SERVER_URL` are read at BUILD time for `connect-src`). All raw SQL
+  is tagged-template / `Prisma.sql` (parameterised); there is no `$queryRawUnsafe`. Set `DISABLE_LOGIN_THROTTLE=1` only for automated
+  tests (ignored on Vercel).
+  **Public legal pages:** `/terms`, `/privacy`, `/contact` speak for the shop (name, logo, address, phone, email from Settings → Shop,
+  "[Contact your shop]" when empty; the delivery clause appears when delivery is on; jurisdiction = the shop's city).
+  **Help & support:** *Help* (above Settings) has 10 FAQ answers and a ticket form -> `SupportTicket` (OB-YYYY-NNNN), sent to the master
+  (`POST <LICENSE_SERVER_URL>/api/master/support-ticket`, `X-License-Key`); the master lists / filters them under *Support Tickets*,
+  changes status (told back to the shop) and keeps an internal note (never sent). Unsent tickets are retried by the daily cron.
   **Permissions:** Settings → Users → Add / Edit User has a *Permissions* section: *Use Role Defaults* or *Customize* (22 grouped
   switches, pre-ticked from the role). Stored in `User.permissions` (JSON, null = role defaults; Super Admin is always full).
   Every check goes through `hasPermission(user, "view_bills")` (`lib/permissions.ts`; API routes use `requirePermission(...)`,

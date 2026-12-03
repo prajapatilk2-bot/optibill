@@ -48,10 +48,10 @@ function baseUrl(raw: string): string | null {
   }
 }
 
-async function call(client: { deploymentUrl: string; licenseKey: string }, path: string): Promise<Response> {
+export async function callClient(client: { deploymentUrl: string; licenseKey: string }, path: string, init: { method?: string; body?: string } = {}): Promise<Response> {
   const base = baseUrl(client.deploymentUrl);
   if (!base) throw new Error("The deployment address is not a valid https address");
-  return fetch(`${base}${path}`, { headers: { "X-Master-Key": client.licenseKey }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+  return fetch(`${base}${path}`, { method: init.method ?? "GET", body: init.body, headers: { "X-Master-Key": client.licenseKey, ...(init.body ? { "Content-Type": "application/json" } : {}) }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
 }
 
 /** The LIVE client deployments (the only ones asked). */
@@ -68,7 +68,7 @@ export async function fetchAllCustomers(refresh = false): Promise<{ customers: M
       const tag = (list: MasterCustomer[]) => list.map((x) => ({ ...x, clientId: c.id, clientName: c.shopName }));
       if (hit && (!refresh || now - hit.at < CACHE_MS)) return { status: { id: c.id, shopName: c.shopName, state: "ok", count: hit.data.length, cached: true }, rows: tag(hit.data) };
       try {
-        const res = await call(c, "/api/master/customers");
+        const res = await callClient(c, "/api/master/customers");
         if (res.status === 429) {
           const stale = cache.get(c.id);
           return { status: { id: c.id, shopName: c.shopName, state: "rate_limited", error: "Asked too recently: showing the last answer", count: stale?.data.length ?? 0, cached: !!stale }, rows: stale ? tag(stale.data) : [] };
@@ -92,7 +92,7 @@ export async function fetchAllCustomers(refresh = false): Promise<{ customers: M
 export async function fetchCustomerBills(clientId: string, customerId: number): Promise<MasterBill[]> {
   const c = await prisma.client.findFirst({ where: { id: clientId, deploymentStatus: "LIVE" }, select: { deploymentUrl: true, licenseKey: true } });
   if (!c || !c.deploymentUrl) throw new Error("That shop is not live");
-  const res = await call(c, `/api/master/customers/${customerId}/bills`);
+  const res = await callClient(c, `/api/master/customers/${customerId}/bills`);
   if (!res.ok) throw new Error(res.status === 429 ? "Too many requests: try again in a moment" : `The shop answered ${res.status}`);
   return (await res.json()) as MasterBill[];
 }

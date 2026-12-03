@@ -104,6 +104,8 @@ export default function LoginForm({ shopName, tagline, logo }: { shopName: strin
         <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Terms of Service</a>
         {" · "}
         <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Privacy Policy</a>
+        {" · "}
+        <a href="/contact" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Contact</a>
       </div>
       </div>
     </main>

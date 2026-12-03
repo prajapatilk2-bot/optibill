@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson } from "@/lib/http";
+import { handle, ok } from "@/lib/http";
 import { requireUser } from "@/lib/session";
 import { clientView, logClient, newLicenseKey, parseNewClient } from "@/lib/clients";
+import { readBody, clientCreateSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export const GET = handle(async () => {
 // deployment's environment (LICENSE_KEY, LICENSE_SERVER_URL).
 export const POST = handle(async (req: Request) => {
   await requireUser("MASTER_ADMIN");
-  const data = parseNewClient(await readJson(req));
+  const data = parseNewClient(await readBody(req, clientCreateSchema));
   const client = await prisma.$transaction(async (tx) => {
     const c = await tx.client.create({ data: { ...data, licenseKey: newLicenseKey() } });
     await logClient(c.id, "CREATED", "Client created", tx);

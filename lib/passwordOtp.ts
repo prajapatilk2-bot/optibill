@@ -7,15 +7,13 @@ import { passwordOtpEmail } from "@/lib/emailTemplates";
 
 // Email confirmation of a password change: a 6-digit code (valid 10 minutes, a new one at most once a minute). It lives in a
 // PasswordResetToken row with otpType "OTP"; only an HMAC of the code (keyed with the app secret and the user's id) is stored.
-// 3 wrong codes lock the user out of this for 10 minutes.
+// 3 wrong codes burn the code completely: the user has to ask for a new one (a new one is at most one a minute).
 export const OTP_TTL_MS = 10 * 60_000;
 export const OTP_COOLDOWN_MS = 60_000;
 export const OTP_MAX_ATTEMPTS = 3;
-export const OTP_LOCK_MS = 10 * 60_000;
 const OTP = "OTP";
 
 const hashOtp = (userId: number, code: string) => createHmac("sha256", process.env.JWT_SECRET ?? "").update(`password-change-otp:${userId}:${code}`).digest("hex");
-const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000));
 
 /** j***@gmail.com: the address the code went to, without giving all of it away on screen. */
 export function maskEmail(email: string): string {
@@ -26,7 +24,6 @@ export function maskEmail(email: string): string {
 export type OtpSendResult =
   | { status: "sent"; resendInSec: number; expiresInSec: number }
   | { status: "cooldown"; resendInSec: number; expiresInSec: number } // a code was sent less than a minute ago: it is still the one to use
-  | { status: "locked"; minutes: number }
   | { status: "failed"; error: string };
 
 const latestOtp = (userId: number) => prisma.passwordResetToken.findFirst({ where: { userId, otpType: OTP }, orderBy: { id: "desc" } });
@@ -35,17 +32,14 @@ const latestOtp = (userId: number) => prisma.passwordResetToken.findFirst({ wher
 export async function sendPasswordOtp(user: { id: number; name: string; email: string }): Promise<OtpSendResult> {
   const now = Date.now();
   const last = await latestOtp(user.id);
-  if (last?.lockedUntil && last.lockedUntil.getTime() > now) return { status: "locked", minutes: minutes(last.lockedUntil.getTime() - now) };
   const live = !!last && !last.usedAt && last.expiresAt.getTime() > now;
   if (last && live && now - last.createdAt.getTime() < OTP_COOLDOWN_MS) {
     return { status: "cooldown", resendInSec: Math.ceil((OTP_COOLDOWN_MS - (now - last.createdAt.getTime())) / 1000), expiresInSec: Math.ceil((last.expiresAt.getTime() - now) / 1000) };
   }
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  // asking for a new code does not give back the wrong guesses already made on the old one
-  const attempts = live ? last!.attempts : 0;
   const row = await prisma.$transaction(async (tx) => {
     await tx.passwordResetToken.deleteMany({ where: { userId: user.id, otpType: OTP } });
-    return tx.passwordResetToken.create({ data: { userId: user.id, otpType: OTP, token: hashOtp(user.id, code), expiresAt: new Date(now + OTP_TTL_MS), attempts } });
+    return tx.passwordResetToken.create({ data: { userId: user.id, otpType: OTP, token: hashOtp(user.id, code), expiresAt: new Date(now + OTP_TTL_MS) } });
   });
   const shop = await getShop();
   const mail = passwordOtpEmail({ shopName: shop.shopName, userName: user.name, code });
@@ -61,8 +55,7 @@ export async function sendPasswordOtp(user: { id: number; name: string; email: s
 export async function checkPasswordOtp(userId: number, raw: unknown): Promise<number> {
   const now = Date.now();
   const last = await latestOtp(userId);
-  if (last?.lockedUntil && last.lockedUntil.getTime() > now) throw new HttpError(429, `Too many wrong codes. Try again in ${minutes(last.lockedUntil.getTime() - now)} minute${minutes(last.lockedUntil.getTime() - now) === 1 ? "" : "s"}.`);
-  if (!last || last.usedAt || last.expiresAt.getTime() <= now) throw new HttpError(400, "That code has expired. Click Resend to get a new one.");
+  if (!last || last.usedAt || last.expiresAt.getTime() <= now) throw new HttpError(400, "That code has expired or is no longer valid. Click Resend to get a new one.");
   const code = typeof raw === "string" ? raw.replace(/\s+/g, "") : "";
   const given = Buffer.from(hashOtp(userId, /^\d{6}$/.test(code) ? code : "invalid"));
   const stored = Buffer.from(last.token);
@@ -70,8 +63,9 @@ export async function checkPasswordOtp(userId: number, raw: unknown): Promise<nu
 
   const attempts = last.attempts + 1;
   if (attempts >= OTP_MAX_ATTEMPTS) {
-    await prisma.passwordResetToken.update({ where: { id: last.id }, data: { attempts, lockedUntil: new Date(now + OTP_LOCK_MS) } });
-    throw new HttpError(429, "Too many wrong codes. This is locked for 10 minutes.");
+    // the code is dead for good: whoever typed the guesses needs a brand new one
+    await prisma.passwordResetToken.update({ where: { id: last.id }, data: { attempts, usedAt: new Date() } });
+    throw new HttpError(400, "Too many wrong codes. That code is no longer valid: click Resend to get a new one.");
   }
   await prisma.passwordResetToken.update({ where: { id: last.id }, data: { attempts } });
   const left = OTP_MAX_ATTEMPTS - attempts;

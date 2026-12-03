@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, round2, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, round2, HttpError } from "@/lib/http";
 import { requireSettingsAccess, requireUser } from "@/lib/session";
 import { settingsAccess } from "@/lib/permissions";
 import { isSuperAdmin } from "@/lib/roles";
@@ -10,6 +10,7 @@ import { isValidUpiId } from "@/lib/upi";
 import { checkTiers, isDeliveryChargeType, parseTiers } from "@/lib/delivery";
 import { readSlabs, type GstSlab } from "@/lib/gst";
 import { checkOwnPassword } from "@/lib/passwordGuard";
+import { readBody, settingsSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,7 @@ function parseSlabs(raw: unknown): GstSlab[] {
 // Super Admin: everything. Manager: only the Tax / GST fields and the low-stock and annual-reminder settings.
 export const PUT = handle(async (req: Request) => {
   const user = await requireSettingsAccess(); // Change Settings (everything) or the Manager role (the limited part)
-  const body = await readJson(req);
+  const body = await readBody(req, settingsSchema);
   if (!isSuperAdmin(user.role) && QR_KEYS.some((k) => k in body)) throw new HttpError(403, "Only the shop owner can change UPI QR codes.");
   if (settingsAccess(user) !== "full" && Object.keys(body).some((k) => !GST_KEYS.includes(k))) {
     throw new HttpError(403, "Managers can only change the Tax / GST, low-stock alert and reminder settings");
@@ -71,6 +72,11 @@ export const PUT = handle(async (req: Request) => {
     data.shopName = name;
   }
   if ("tagline" in body) data.tagline = optionalText(body.tagline, 120, "Tagline");
+  if ("email" in body) {
+    const e = optionalText(body.email, 120, "Email")?.toLowerCase() ?? null;
+    if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) throw new HttpError(400, "Enter a valid email address");
+    data.email = e;
+  }
   if ("phone" in body) data.phone = optionalText(body.phone, 30, "Phone");
   if ("address" in body) data.address = optionalText(body.address, 500, "Address");
   if ("logo" in body) data.logo = parseImageDataUrl(body.logo, "Logo", MAX_LOGO_CHARS);

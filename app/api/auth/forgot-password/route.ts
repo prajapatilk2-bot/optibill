@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { sendResetEmail } from "@/lib/passwordReset";
 import { needsEmail } from "@/lib/users";
+import { rateLimit } from "@/lib/rateLimit";
+import { forgotPasswordSchema } from "@/lib/schemas";
+import { HttpError } from "@/lib/http";
 
 export const runtime = "nodejs";
 
@@ -11,10 +14,18 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // PUBLIC. Always answers the same way, so nobody can find out which emails are registered.
 // Only Super Admins / Managers can reset by email; staff passwords are reset by an admin in Settings → Users.
 export async function POST(req: NextRequest) {
+  // 5 requests per IP per 15 minutes (the same answer for everyone, so nothing is revealed, but nobody can flood a mailbox)
+  try {
+    rateLimit(req, "forgot-password", 5, 15 * 60_000);
+  } catch (e) {
+    if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status, headers: e.headers });
+    throw e;
+  }
   let email = "";
   try {
     const body = await req.json();
-    if (typeof body?.email === "string") email = body.email.trim().toLowerCase();
+    const parsed = forgotPasswordSchema.safeParse(body);
+    if (parsed.success) email = parsed.data.email.trim().toLowerCase();
   } catch {}
 
   const started = Date.now();

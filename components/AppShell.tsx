@@ -50,10 +50,13 @@ const NAV: NavItem[] = [
     ],
   },
   { href: "/recycle-bin", label: "Recycle Bin", icon: "🗑️", allow: (u) => hasPermission(u, "manage_recycle_bin") },
+  { href: "/help", label: "Help", icon: "❓", allow: (u) => !isMasterAdmin(u.role) },
   { href: "/settings", label: "Settings", icon: "⚙️", allow: canSettings },
   { href: "/settings?tab=whatsapp", label: "WhatsApp", icon: "💬", allow: (u) => settingsAccess(u) !== "none", badge: "whatsapp" },
   { href: "/admin/clients", label: "Clients", icon: "🏢", allow: (u) => isMasterAdmin(u.role) },
   { href: "/admin/customers", label: "All Customers", icon: "📇", allow: (u) => isMasterAdmin(u.role) },
+  { href: "/admin/tickets", label: "Support Tickets", icon: "🎫", allow: (u) => isMasterAdmin(u.role) },
+  { href: "/admin/security", label: "Security Logs", icon: "🛡️", allow: (u) => isMasterAdmin(u.role) },
 ];
 
 export default function AppShell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; children: React.ReactNode }) {
@@ -75,7 +78,7 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
 
   // The master deployment has no shop of its own: its menu is the dashboard, the client panel and settings (no billing, customers, stock...)
   const master = isMasterAdmin(user.role);
-  const nav = NAV.filter((n) => !master || ["/dashboard", "/admin/clients", "/admin/customers", "/settings"].includes(n.href)).filter((n) => !n.allow || n.allow(user)).map((n) => {
+  const nav = NAV.filter((n) => !master || ["/dashboard", "/admin/clients", "/admin/customers", "/admin/tickets", "/admin/security", "/settings"].includes(n.href)).filter((n) => !n.allow || n.allow(user)).map((n) => {
     if (!n.children) return n;
     const kids = n.children.filter((c) => !c.allow || c.allow(user));
     return kids.length === 1 ? { ...n, href: kids[0].href, children: undefined } : { ...n, children: kids }; // a group of one is just a link
@@ -202,6 +205,8 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
             <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Terms</a>
             {" · "}
             <a href="/privacy" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Privacy</a>
+            {" · "}
+            <a href="/contact" target="_blank" rel="noopener noreferrer" className="hover:text-gray-600">Contact</a>
             <div className="mt-1">OptiBill v1.0</div>
           </div>
         </aside>
@@ -278,6 +283,8 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
                   <a href="/terms" target="_blank" rel="noopener noreferrer">Terms</a>
                   {" · "}
                   <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy</a>
+                  {" · "}
+                  <a href="/contact" target="_blank" rel="noopener noreferrer">Contact</a>
                   {" · OptiBill v1.0"}
                 </p>
               </div>

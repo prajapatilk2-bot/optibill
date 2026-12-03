@@ -1,12 +1,13 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, parseId, HttpError } from "@/lib/http";
 import { requireUser, requirePermission } from "@/lib/session";
 import { softDeleteSubCategory } from "@/lib/categoryDelete";
+import { readBody, subCategoryUpdateSchema } from "@/lib/schemas";
 
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   await requireUser();
   const id = parseId(params.id);
-  const name = requiredStr((await readJson(req)).name, "Name");
+  const name = requiredStr((await readBody(req, subCategoryUpdateSchema)).name, "Name");
   if (name.length > 60) throw new HttpError(400, "Name is too long");
   const sub = await prisma.subCategory.findFirst({ where: { id, deletedAt: null } });
   if (!sub) throw new HttpError(404, "Sub-category not found");

@@ -6,8 +6,10 @@ const isPublic = (p: string) =>
   p === "/login" ||
   p === "/api/auth/login" ||
   p === "/api/auth/logout" ||
+  p === "/api/auth/invalid-session" ||
   p === "/terms" || // legal pages: readable by anyone
   p === "/privacy" ||
+  p === "/contact" ||
   p === "/tos" ||
   p === "/pp" ||
   p === "/subscription-expired" || // shown to a locked-out shop (no navigation on it)
@@ -44,6 +46,12 @@ const matches = (p: string, prefixes: string[]) => prefixes.some((x) => p === x 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const isApi = pathname.startsWith("/api/");
+  // the route handlers read this to say WHAT was asked in the security log (never trusted for access decisions)
+  const pass = () => {
+    const h = new Headers(req.headers);
+    h.set("x-op-path", `${req.method} ${pathname}`);
+    return NextResponse.next({ request: { headers: h } });
+  };
 
   const payload = await verifyToken(req.cookies.get(COOKIE_NAME)?.value);
   // Tokens issued before multi-user support carry no role: treat them as logged out.
@@ -52,12 +60,13 @@ export async function middleware(req: NextRequest) {
   if (pathname === "/login") {
     // ?expired=1 is set when the account was deactivated, to avoid a redirect loop.
     if (role && !req.nextUrl.searchParams.has("expired")) return NextResponse.redirect(new URL(payload?.mcp === true ? "/change-password" : "/dashboard", req.url));
-    return NextResponse.next();
+    return pass();
   }
-  if (isPublic(pathname)) return NextResponse.next();
+  if (isPublic(pathname)) return pass();
 
   if (!role) {
-    if (isApi) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    // A cookie that is present but not valid goes to a route that logs forged ones; no cookie at all is a plain 401
+    if (isApi) return req.cookies.get(COOKIE_NAME)?.value ? NextResponse.rewrite(new URL("/api/auth/invalid-session", req.url)) : NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     return NextResponse.redirect(new URL("/login", req.url));
   }
 
@@ -75,7 +84,7 @@ export async function middleware(req: NextRequest) {
     if (isApi) return NextResponse.json({ error: "You don't have permission to do this" }, { status: 403 });
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
-  return NextResponse.next();
+  return pass();
 }
 
 export const config = {

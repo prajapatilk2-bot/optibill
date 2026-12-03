@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { HttpError } from "@/lib/http";
+import { clientIp } from "@/lib/rateLimit";
+import { logSecurity } from "@/lib/securityLog";
 
 // Access for the vendor's master deployment to a CLIENT deployment (see app/api/master/*). The credential is this deployment's own
 // LICENSE_KEY, sent in the X-Master-Key header. Only a few customer fields leave the shop through these routes (no prescriptions,
@@ -11,7 +13,11 @@ export function requireMasterKey(req: Request): void {
   const given = (req.headers.get("x-master-key") ?? "").trim();
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
-  if (!expected || a.length !== b.length || !timingSafeEqual(a, b)) throw new HttpError(403, "Forbidden");
+  if (!expected || a.length !== b.length || !timingSafeEqual(a, b)) {
+    // Only the key opens these routes: a login cookie or JWT is never looked at (and never helps). Wrong attempts are logged.
+    logSecurity("SUSPICIOUS_REQUEST", { ip: clientIp(req), details: `${new URL(req.url).pathname} called with a ${given ? "wrong" : "missing"} X-Master-Key`, onceKey: clientIp(req) });
+    throw new HttpError(403, "Forbidden");
+  }
 }
 
 const hits = new Map<string, number[]>();

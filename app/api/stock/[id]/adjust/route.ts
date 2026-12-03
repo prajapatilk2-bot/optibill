@@ -1,10 +1,11 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, parseId, str, HttpError } from "@/lib/http";
+import { handle, ok, parseId, str, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { STOCK_REASONS } from "@/lib/stock";
 import { stockInclude } from "@/lib/stockApi";
 import { waitUntil } from "@vercel/functions";
 import { checkLowStockAlert } from "@/lib/stockAlerts";
+import { readBody, stockAdjustSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const user = await requirePermission("edit_stock");
   const id = parseId(params.id);
-  const body = await readJson(req);
+  const body = await readBody(req, stockAdjustSchema);
   const current = await prisma.stockItem.findUnique({ where: { id } });
   if (!current) throw new HttpError(404, "Stock line not found");
   const previousStock = current.currentStock;

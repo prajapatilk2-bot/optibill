@@ -1,88 +1,95 @@
 import type { Metadata } from "next";
-import { Contact, List, Meta, P, Page, Section } from "@/components/legal";
+import { List, Meta, P, Page, Section, ShopContact, shopFacts } from "@/components/legal";
 
-export const metadata: Metadata = { title: "Privacy Policy — OptiBill", description: "How OptiBill handles your data." };
+export const dynamic = "force-dynamic";
+export async function generateMetadata(): Promise<Metadata> {
+  const { name } = await shopFacts();
+  return { title: `Privacy Policy — ${name}`, description: `How ${name} handles your information.` };
+}
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const f = await shopFacts();
+  let n = 0;
   return (
     <Page title="Privacy Policy">
-      <Meta>
-        Last Updated: December 2026
-        <br />
-        Effective Date: December 2026
-      </Meta>
+      <Meta>{f.name} · Last updated: December 2026</Meta>
 
-      <Section n={1} title="Information We Collect">
-        <P>We collect:</P>
+      <Section n={++n} title="Who We Are">
+        <P>
+          {f.name} (&quot;the Shop&quot;, &quot;we&quot;) is an optical shop. We keep our customer records, bills and prescriptions in OptiBill, a billing software service
+          that stores the data for us. This policy explains what we collect and what we do with it.
+        </P>
+      </Section>
+
+      <Section n={++n} title="What Information We Collect">
         <List
           items={[
-            "Account information: name, email, phone number, business name",
-            "Business data: customer records, bills, products, inventory",
-            "Usage data: login times, features used (no keystroke logging)",
-            "Technical data: IP address, browser type (for security)",
+            "Your name, mobile number, and (if you give them) gender, date of birth and address",
+            "Your eye-test details: prescriptions, the date of the test and notes made for your glasses or lenses",
+            "Your bills: what you bought, the amounts, discounts, GST and how and when you paid (cash, UPI, card)",
+            "Delivery details when you ask for home delivery: your address and how you will pay",
+            "Messages we send you and the status of your orders",
           ]}
         />
       </Section>
 
-      <Section n={2} title="How We Use Your Information">
+      <Section n={++n} title="How We Use It">
         <List
           items={[
-            "To provide and improve the Service",
-            "To send subscription renewal reminders",
-            "To send technical support communications",
-            "To generate anonymized usage statistics (never tied to your business data)",
+            "To prepare and bill your order, and to show you your bill and order status",
+            "To remember your prescription so we can make your next pair correctly",
+            "To send reminders: an unpaid balance, your order being ready, and your yearly eye checkup",
+            "To deliver your order to your address when you ask for delivery",
+            "To keep our accounts and meet tax and legal requirements (GST and record keeping)",
           ]}
         />
       </Section>
 
-      <Section n={3} title="Data Storage and Security">
+      <Section n={++n} title="WhatsApp and Messages">
         <P>
-          Your data is stored in secure PostgreSQL databases hosted on Neon.tech (enterprise-grade cloud database) and served through Vercel&apos;s global network.
-          We use encryption in transit (HTTPS) and at rest.
+          If you gave us your mobile number and agreed to it, we use WhatsApp to send you your bill link, order updates, delivery updates and reminders. You can tell
+          us at any time that you do not want these messages and we will stop.
         </P>
       </Section>
 
-      <Section n={4} title="WhatsApp Integration">
+      <Section n={++n} title="We Do Not Sell Your Data">
         <P>
-          OptiBill can send WhatsApp messages to your customers on your behalf using your WhatsApp Business connection. We do not store message content after
-          delivery. You are responsible for obtaining consent from customers before sending them messages.
+          We do not sell your personal information to anyone and we do not share it with third parties for their own marketing. It is shared only with the service
+          providers needed to run our business (the software and hosting service that stores our records, and the messaging service that delivers our WhatsApp
+          messages), or when the law requires it.
         </P>
       </Section>
 
-      <Section n={5} title="Data Sharing">
-        <P>We do not sell, rent, or share your business data with third parties.</P>
-        <P>Exceptions: legal obligations, fraud prevention, service providers under strict confidentiality agreements (e.g., hosting providers).</P>
-      </Section>
-
-      <Section n={6} title="Data Retention">
+      <Section n={++n} title="The OptiBill Platform">
         <P>
-          Your data is retained for the duration of your subscription plus 90 days after expiration. You can export all your data at any time from Settings →
-          Export Data. After 90 days post-expiration, data may be permanently deleted.
+          Our records are kept on the OptiBill platform. OptiBill and its operator may access anonymized or aggregated data (for example, how many customers or bills a
+          shop has) for platform operation, support, security and improving the service. They treat the data as confidential and use it only for those purposes.
         </P>
       </Section>
 
-      <Section n={7} title="Your Rights">
-        <P>You have the right to:</P>
-        <List
-          items={[
-            "Access all your data (via Data Export feature)",
-            "Request correction of inaccurate data",
-            "Request deletion of your account and data",
-            "Port your data to another service",
-          ]}
-        />
+      <Section n={++n} title="How Long We Keep It and How We Protect It">
+        <P>
+          We keep your records for as long as needed to serve you and to meet legal and tax requirements. Access to our system needs a password, and different staff
+          can see different things. Deleted records stay in a recycle bin for 30 days before they are removed for good.
+        </P>
       </Section>
 
-      <Section n={8} title="Cookies">
-        <P>We use minimal cookies for authentication (secure, httpOnly). No advertising cookies or cross-site tracking.</P>
+      <Section n={++n} title="Your Rights and Deleting Your Data">
+        <P>
+          You can ask us to show you the information we hold about you, to correct it, or to delete it. To make a request, contact the Shop using the details below.
+          We will act on it within a reasonable time, except where the law requires us to keep a record (for example, a tax invoice).
+        </P>
       </Section>
 
-      <Section n={9} title="Changes to This Policy">
-        <P>We will notify you of significant changes via email or in-app notification at least 7 days before they take effect.</P>
+      <Section n={++n} title="Governing Law">
+        <P>
+          This policy is governed by the laws of India, including the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023.
+        </P>
       </Section>
 
-      <Section n={10} title="Contact">
-        <Contact intro="For privacy concerns or data requests:" />
+      <Section n={++n} title="Contact">
+        <P>For questions or requests about your data:</P>
+        <ShopContact f={f} />
       </Section>
     </Page>
   );

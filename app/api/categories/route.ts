@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
+import { readBody, nameSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,7 @@ export const GET = handle(async () => {
 
 export const POST = handle(async (req: Request) => {
   await requireUser();
-  const body = await readJson(req);
+  const body = await readBody(req, nameSchema);
   const name = requiredStr(body.name, "Name");
   const exists = await prisma.category.findFirst({ where: { name: { equals: name, mode: "insensitive" } } });
   if (exists) throw new HttpError(409, "Category already exists");

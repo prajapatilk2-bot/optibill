@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, HttpError } from "@/lib/http";
+import { handle, ok, HttpError } from "@/lib/http";
 import { requireSettingsAccess, type SessionUser } from "@/lib/session";
 import { isSuperAdmin } from "@/lib/roles";
 import { getWhatsappSettings, isConfigured, regenerateSessionId } from "@/lib/whatsappServer";
+import { readBody, whatsappSettingsSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export const GET = handle(async () => {
 // The server address, API key and Session ID can no longer be typed in: they are environment variables / generated.
 export const PUT = handle(async (req: Request) => {
   const user = await requireSettingsAccess();
-  const body = await readJson(req);
+  const body = await readBody(req, whatsappSettingsSchema);
   const data: Record<string, unknown> = {};
 
   if (body.regenerateSessionId === true) {

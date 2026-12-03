@@ -1,12 +1,13 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, parseId, HttpError } from "@/lib/http";
 import { requireUser, requirePermission } from "@/lib/session";
 import { softDeleteCategory } from "@/lib/categoryDelete";
+import { readBody, nameSchema } from "@/lib/schemas";
 
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   await requireUser();
   const id = parseId(params.id);
-  const name = requiredStr((await readJson(req)).name, "Name");
+  const name = requiredStr((await readBody(req, nameSchema)).name, "Name");
   const dup = await prisma.category.findFirst({ where: { name: { equals: name, mode: "insensitive" }, NOT: { id } } });
   if (dup) throw new HttpError(409, "Category already exists");
   const existing = await prisma.category.findFirst({ where: { id, deletedAt: null } });

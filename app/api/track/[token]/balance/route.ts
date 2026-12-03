@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, HttpError } from "@/lib/http";
+import { handle, ok, HttpError } from "@/lib/http";
 import { isTrackingToken } from "@/lib/tracking";
 import { getShop } from "@/lib/shop";
 import { paymentUpi } from "@/lib/upi";
@@ -8,6 +8,7 @@ import { balanceToCollect, upiReference } from "@/lib/balance";
 import { waitUntil } from "@vercel/functions";
 import { appBaseUrl, notifyShopOwner } from "@/lib/whatsappNotify";
 import { shopBalanceAtStoreMessage, shopBalanceClaimMessage } from "@/lib/whatsappTemplates";
+import { readBody, trackBalanceSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 // (Paying the balance together with a home delivery goes through /delivery instead, as one combined payment.)
 export const POST = handle(async (req: Request, { params }: { params: { token: string } }) => {
   if (!isTrackingToken(params.token)) throw new HttpError(404, "Order not found");
-  const { method } = await readJson(req);
+  const { method } = await readBody(req, trackBalanceSchema);
   if (method !== "UPI" && method !== "STORE") throw new HttpError(400, "Choose how you will pay: UPI or at the shop");
 
   const [bill, shop] = await Promise.all([prisma.bill.findUnique({ where: { trackingToken: params.token.toLowerCase() } }), getShop()]);

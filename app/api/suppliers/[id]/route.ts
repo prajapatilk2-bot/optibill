@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, round2, HttpError } from "@/lib/http";
+import { handle, ok, round2, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { parseSupplierBody } from "@/lib/purchases";
+import { readBody, supplierSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export const GET = handle(async (_req: Request, { params }: { params: { id: stri
 // Edit the details, or { isActive } alone to deactivate / reactivate (suppliers are never deleted, to keep the purchase history).
 export const PUT = handle(async (req: Request, { params }: { params: { id: string } }) => {
   await requirePermission("edit_purchases");
-  const body = await readJson(req);
+  const body = await readBody(req, supplierSchema.partial());
   if (!(await prisma.supplier.findUnique({ where: { id: params.id } }))) throw new HttpError(404, "Supplier not found");
   const data = "name" in body ? parseSupplierBody(body) : {};
   const supplier = await prisma.supplier.update({

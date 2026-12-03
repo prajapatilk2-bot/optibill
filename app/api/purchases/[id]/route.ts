@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, HttpError } from "@/lib/http";
+import { handle, ok, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { addPurchaseStock, parsePurchaseBody, undoPurchaseStock } from "@/lib/purchases";
+import { readBody, purchaseSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const user = await requirePermission("edit_purchases");
   const existing = await prisma.purchase.findUnique({ where: { id: params.id }, include: { items: true } });
   if (!existing) throw new HttpError(404, "Purchase not found");
-  const { header, items } = await parsePurchaseBody(await readJson(req));
+  const { header, items } = await parsePurchaseBody(await readBody(req, purchaseSchema));
   const result = await prisma.$transaction(async (tx) => {
     if (existing.status === "RECEIVED") await undoPurchaseStock(tx, existing, user);
     await tx.purchaseItem.deleteMany({ where: { purchaseId: existing.id } });

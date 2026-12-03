@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
-import { handle, ok, readJson, requiredStr, parseId, HttpError } from "@/lib/http";
+import { handle, ok, requiredStr, parseId, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
+import { readBody, subCategoryCreateSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export const GET = handle(async (req: NextRequest) => {
 // Add a sub-category: { categoryId, name }
 export const POST = handle(async (req: Request) => {
   await requireUser();
-  const body = await readJson(req);
+  const body = await readBody(req, subCategoryCreateSchema);
   const categoryId = parseId(String(body.categoryId ?? ""));
   const name = requiredStr(body.name, "Name");
   if (name.length > 60) throw new HttpError(400, "Name is too long");

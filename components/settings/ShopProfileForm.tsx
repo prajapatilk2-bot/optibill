@@ -17,6 +17,7 @@ export default function ShopProfileForm() {
   const [form, setForm] = useState({
     shopName: shop.shopName,
     tagline: shop.tagline ?? "",
+    email: shop.email ?? "",
     phone: shop.phone ?? "",
     address: shop.address ?? "",
     gstNumber: shop.gstNumber ?? "",
@@ -77,6 +78,10 @@ export default function ShopProfileForm() {
       <div>
         <label className="label" htmlFor="s-tag">Tagline</label>
         <input id="s-tag" className="input" value={form.tagline} onChange={set("tagline")} maxLength={120} placeholder="Optional, e.g. Clear vision, clear choice" />
+      </div>
+      <div>
+        <label className="label" htmlFor="s-email">Contact email</label>
+        <input id="s-email" className="input" type="email" autoCapitalize="none" value={form.email} onChange={set("email")} maxLength={120} placeholder="Optional — shown on the Contact page" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>

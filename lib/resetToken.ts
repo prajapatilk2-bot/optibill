@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 
-export const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
+export const RESET_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const RESET_COOLDOWN_MS = 60 * 1000; // at most one email per minute per user
 
 /** The emailed token is 32 random bytes (64 hex characters); only its SHA-256 hash is stored, so a database leak can't be used to reset passwords. */

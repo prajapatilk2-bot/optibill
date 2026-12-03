@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/db";
-import { handle, ok, parseId, readJson, HttpError } from "@/lib/http";
+import { handle, ok, parseId, HttpError } from "@/lib/http";
 import { requirePermission } from "@/lib/session";
 import { sendWhatsAppDetailed } from "@/lib/whatsappServer";
+import { readBody, billWhatsappSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const POST = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const user = await requirePermission("edit_bills", "create_bills");
   const id = parseId(params.id);
-  const body = await readJson(req);
+  const body = await readBody(req, billWhatsappSchema);
   const bill = await prisma.bill.findFirst({ where: { id }, select: { id: true } });
   if (!bill) throw new HttpError(404, "Bill not found");
 
