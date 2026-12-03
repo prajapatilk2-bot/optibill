@@ -30,6 +30,7 @@ const isPublic = (p: string) =>
   p === "/api/auth/reset-password" ||
   p.startsWith("/reset-password/") ||
   p.startsWith("/track/") ||
+  /^\/bills\/\d+\/thermal$/.test(p) || // the narrow receipt: opens without a login but the page itself needs the bill's secret ?token=
   p.startsWith("/api/track/") ||
   p.startsWith("/api/master/"); // the vendor's master panel (X-Master-Key = this deployment's licence key, checked in the route)
 
@@ -73,9 +74,12 @@ export async function middleware(req: NextRequest) {
 
   // A new account with a temporary password can only reach the change-password page and its endpoint
   // (the pages and APIs also re-check this against the database)
-  if (payload?.mcp === true && pathname !== "/change-password" && pathname !== "/api/auth/change-password") {
+  // (/api/auth/refresh-session re-issues a cookie whose flag is out of date, see that route)
+  if (payload?.mcp === true && pathname !== "/change-password" && pathname !== "/api/auth/change-password" && pathname !== "/api/auth/refresh-session") {
     if (isApi) return NextResponse.json({ error: "Please set a new password first", code: "PASSWORD_CHANGE_REQUIRED" }, { status: 403 });
-    return NextResponse.redirect(new URL("/change-password", req.url));
+    // Only a page being OPENED (GET / HEAD) is redirected. A form posted to a page is never answered with a redirect to /change-password
+    // (that turns a POST into a GET and loses the submission): the page's own database check still refuses it.
+    if (req.method === "GET" || req.method === "HEAD") return NextResponse.redirect(new URL("/change-password", req.url));
   }
 
   const forbidden =

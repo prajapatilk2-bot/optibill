@@ -22,6 +22,7 @@ import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
 import { categoryPath } from "@/lib/categoryPath";
 import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
 import CollectPayment from "@/components/CollectPayment";
+import UpiCustomerPanel from "@/components/UpiCustomerPanel";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import SendWhatsAppModal from "@/components/SendWhatsAppModal";
@@ -183,6 +184,11 @@ function BillView() {
     }
   }
 
+  // the balance got paid (e.g. the customer's UPI claim was just confirmed) while the Record Payment dialog was open: nothing left to record
+  useEffect(() => {
+    if (paying && bill && bill.amountDue <= 0.004) setPaying(false);
+  }, [paying, bill]);
+
   if (missing)
     return (
       <div className="card">
@@ -207,10 +213,15 @@ function BillView() {
     <>
       <PageHeader title={`${quotation ? "Quotation" : "Bill"} ${bill.billNo}`}>
         <Link href="/billing" className="btn-secondary">← Back</Link>
-        <button className="btn-primary" onClick={pdf}>🖨️ Print PDF</button>
+        <button className="btn-primary" onClick={pdf}>🖨 Print A4</button>
         {!quotation && (
-          <a href={`/receipt/${bill.id}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">
-            🧾 Print Receipt
+          <a href={`/bills/${bill.id}/thermal?token=${encodeURIComponent(bill.trackingToken)}`} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+            🧾 Thermal Receipt
+          </a>
+        )}
+        {!quotation && shop.printerWidth === "58mm" && (
+          <a href={`/bills/${bill.id}/thermal?token=${encodeURIComponent(bill.trackingToken)}&w=58`} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+            🧾 58mm Receipt
           </a>
         )}
         {canEdit && qState?.status !== "CONVERTED" && (
@@ -785,6 +796,22 @@ function BillView() {
                 ))}
               </div>
             </div>
+            {payForm.mode === "UPI" && (
+              <UpiCustomerPanel
+                bill={bill}
+                shop={shop}
+                busy={busy}
+                onConfirmClaim={() => answerBalance("confirm")}
+                onRejectClaim={() => answerBalance("reject")}
+                onPaid={async () => {
+                  setPaying(false);
+                  try {
+                    setBill(await api<Bill>(`/api/bills/${bill.id}`));
+                  } catch {}
+                  toast.success("✅ Payment confirmed by customer!");
+                }}
+              />
+            )}
             <div>
               <label className="label" htmlFor="pay-amount">Amount</label>
               <input

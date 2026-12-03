@@ -200,6 +200,7 @@ export interface ShopInfo {
   phone: string | null;
   address: string | null;
   email?: string | null;
+  printerWidth?: string | null; // "58mm" for a narrow thermal roll (a setting to add later: until it exists the 58mm button is simply not shown)
   shopLat?: number | null; // the shop's position (Settings → Shop), for the GPS delivery distance
   shopLng?: number | null;
   gstNumber: string | null;

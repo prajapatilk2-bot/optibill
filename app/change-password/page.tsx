@@ -11,7 +11,9 @@ export const metadata: Metadata = { title: "Set a new password", robots: { index
 export default async function ChangePasswordPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
-  if (!user.mustChangePassword) redirect("/dashboard");
+  // Already has their own password: the login cookie may still carry the old "must change" flag (which makes every page come back here), so
+  // it is re-issued first, on the way to the dashboard
+  if (!user.mustChangePassword) redirect("/api/auth/refresh-session");
   const shop = await getShop();
   return (
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-50 to-white px-4">

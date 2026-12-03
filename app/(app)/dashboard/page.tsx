@@ -16,7 +16,9 @@ import MasterDashboard from "@/components/MasterDashboard";
 import { useAppState } from "@/lib/useAppState";
 
 interface Dashboard {
-  today: { sales: number; bills: number };
+  today: { sales: number; bills: number; collected: number };
+  balanceToday: { total: number; count: number; byMode: { mode: string; total: number; count: number }[] };
+  collectedToday: number;
   month: { sales: number; bills: number; expenses: number | null };
   outstanding: { amount: number; bills: number };
   lowStock: { id: number; name: string; group: string; quantity: number; minimumStock: number; unit: string; status: "OUT" | "LOW" }[];
@@ -53,6 +55,8 @@ function ShopDashboard() {
   const stats = [
     { label: "Today's Sales", value: formatMoney(d.today.sales), icon: "💰", tone: "text-indigo-700" },
     { label: "Today's Bills", value: String(d.today.bills), icon: "🧾", tone: "text-gray-900" },
+    // everything that came in today: what today's bills collected + old bills paid off today
+    { label: "Collected Today", value: formatMoney(d.collectedToday), icon: "🏦", tone: "text-emerald-700", sub: `${formatMoney(d.today.collected)} new bills + ${formatMoney(d.balanceToday.total)} balance` },
     { label: "This Month's Sales", value: formatMoney(d.month.sales), icon: "📈", tone: "text-green-700" },
     ...(d.month.expenses !== null
       ? [{ label: "This Month's Expenses", value: formatMoney(d.month.expenses), icon: "💸", tone: "text-red-600" }]
@@ -66,14 +70,27 @@ function ShopDashboard() {
         <Link href="/billing/new" className="btn-primary">+ New Bill</Link>
       </PageHeader>
 
-      <div className={`mb-4 grid grid-cols-2 gap-3 ${stats.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+      <div className={`mb-4 grid grid-cols-2 gap-3 ${stats.length >= 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         {stats.map((s) => (
           <div key={s.label} className="card p-4">
             <p className="text-xs font-medium text-gray-500 sm:text-sm">{s.icon} {s.label}</p>
             <p className={`mt-1 text-xl font-bold sm:text-2xl ${s.tone}`}>{s.value}</p>
+            {"sub" in s && s.sub && <p className="mt-0.5 text-[11px] leading-tight text-gray-500">{s.sub}</p>}
           </div>
         ))}
       </div>
+
+      {/* Money received TODAY on bills made on earlier days: it never shows in "Today's Sales" (those are today's bills only) */}
+      <section className="card mb-4 border-emerald-200 bg-emerald-50/50 p-4" aria-label="Balance collections today">
+        <h2 className="font-semibold text-gray-800">💰 Balance Collections Today</h2>
+        <p className="mt-1 text-3xl font-extrabold text-emerald-700">{formatMoney(d.balanceToday.total)}</p>
+        <p className="text-sm text-gray-600">{d.balanceToday.count} payment{d.balanceToday.count === 1 ? "" : "s"}</p>
+        <p className="mt-1 text-sm text-gray-800">
+          {d.balanceToday.count === 0
+            ? "No balance collected yet today."
+            : d.balanceToday.byMode.filter((m) => m.total > 0).map((m) => `${m.mode} ${formatMoney(m.total)}`).join(" | ")}
+        </p>
+      </section>
 
       {/* Money still owed on partial + unpaid bills (all dates) */}
       <div className={`card mb-4 flex items-center justify-between gap-3 p-4 ${d.outstanding.bills > 0 ? "border-red-200 bg-red-50" : ""}`}>

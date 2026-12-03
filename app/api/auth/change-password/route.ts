@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { COOKIE_NAME, cookieOptions, signToken } from "@/lib/auth";
 import { handle, ok, HttpError } from "@/lib/http";
 import { requireUserAllowingPasswordChange } from "@/lib/session";
+import { isSuperAdmin } from "@/lib/roles";
 import { checkOwnPassword } from "@/lib/passwordGuard";
 import { parsePassword } from "@/lib/users";
 import { EMAIL_NOT_CONFIGURED, emailConfigured } from "@/lib/email";
@@ -14,13 +15,17 @@ import { readBody, changePasswordSchema } from "@/lib/schemas";
 
 export const dynamic = "force-dynamic";
 
+const EMAIL_UNAVAILABLE = "Email not configured. Please contact OptiBill support to set up email for your account.";
+
 // Change your own password.
 //  - a new account (mustChangePassword): no current password is needed, and the new one must differ from the temporary one
 //  - everyone else (Settings → Account): the current password is required
-// Email check: a user with an email address (and email sending set up) must also enter a 6-digit code emailed to them.
+// Email check: ONLY a Super Admin (their account guards the whole shop) must also enter a 6-digit code emailed to them. Managers and staff change
+//   their password with just the current one: their email may not even be set up, and they cannot do the critical things anyway.
 //   first call (no `otp`): everything is checked, then the code is emailed and { requiresOtp: true, email, expiresInSec, resendInSec } comes back
 //   second call (with `otp`): the code is checked (3 wrong = locked for 10 minutes) and then the password changes
-//   Without an email address (or without email sending) the password changes straight away, as before.
+//   A Super Admin on a deployment without email sending (no RESEND_API_KEY) gets a clear 503 instead (no code can be sent). A Super Admin with no
+//   email address saved changes it straight away (there is nowhere to send a code).
 // Every older login stops working; this one is re-issued so you stay signed in.
 export const POST = handle(async (req: Request) => {
   const user = await requireUserAllowingPasswordChange();
@@ -36,17 +41,20 @@ export const POST = handle(async (req: Request) => {
   }
   if (await bcrypt.compare(password, row.passwordHash)) throw new HttpError(400, "Choose a password different from the current one");
 
-  // Email check
-  // The first-login change (a new account with a temporary password) never needs a code: the temporary password is the proof. Only an existing
-  // user changing their own password in Settings → Account is asked for the emailed code.
-  const mustVerify = !!row.email && emailConfigured() && !user.mustChangePassword;
+  // Email check: Super Admin only (MANAGER / STAFF skip the code entirely: the current password is their proof).
+  // The first-login change (a new account with a temporary password) never needs a code either.
+  const mustVerify = isSuperAdmin(user.role) && !!row.email && !user.mustChangePassword;
+  if (mustVerify && !emailConfigured() && process.env.NODE_ENV === "production") {
+    console.error("RESEND_API_KEY not set: a Super Admin password change needs an emailed code, so it cannot proceed");
+    throw new HttpError(503, EMAIL_UNAVAILABLE);
+  }
   const hasCode = body.otp !== undefined && body.otp !== null && body.otp !== "";
   if (mustVerify && !hasCode) {
     rateLimit(req, "otp-send", 5, 60 * 60_000, user.id); // at most 5 codes an hour
     const sent = await sendPasswordOtp({ id: user.id, name: row.name, email: row.email! });
     if (sent.status === "failed") {
       throw sent.error === EMAIL_NOT_CONFIGURED
-        ? new HttpError(503, "Email service not configured for this shop. Please contact support.")
+        ? new HttpError(503, EMAIL_UNAVAILABLE)
         : new HttpError(502, "We could not email the verification code. Please try again in a moment.");
     }
     return ok({ requiresOtp: true, sent: sent.status === "sent", email: maskEmail(row.email!), expiresInSec: sent.expiresInSec, resendInSec: sent.resendInSec });

@@ -42,6 +42,28 @@ export async function salesBetween(from: string, to: string) {
   };
 }
 
+/**
+ * Balance payments RECEIVED in an inclusive YYYY-MM-DD range on bills that were made BEFORE the range (a customer paying off an old bill):
+ * each payment entry on a bill carries its own paidAt, so money counts on the day it came in, whatever day the bill is from. (Payments on a bill
+ * made inside the range are already part of that bill's `collected`, so they are not counted twice.) Same rule as "dues collected" in the daily report.
+ *  - total / count: money and number of payments; byMode: per payment mode
+ */
+export async function balanceCollectedBetween(from: string, to: string) {
+  const start = dayStart(from);
+  const end = dayEndExclusive(to);
+  const rows = await prisma.$queryRaw<{ mode: string; total: number; count: bigint }[]>(Prisma.sql`
+    SELECT p->>'mode' AS mode, SUM((p->>'amount')::double precision) AS total, COUNT(*) AS count
+    FROM "Bill" b, jsonb_array_elements(b."payments") AS p
+    WHERE b."type" = 'BILL' AND b."deletedAt" IS NULL AND b."date" < ${start}
+      AND p->>'paidAt' IS NOT NULL AND (p->>'paidAt')::timestamptz >= ${start} AND (p->>'paidAt')::timestamptz < ${end}
+    GROUP BY 1`);
+  const byMode = PAYMENT_MODE_LIST.map((mode) => {
+    const r = rows.find((x) => x.mode === mode);
+    return { mode, total: round2(Number(r?.total ?? 0)), count: Number(r?.count ?? 0) };
+  });
+  return { total: round2(byMode.reduce((a, m) => a + m.total, 0)), count: byMode.reduce((a, m) => a + m.count, 0), byMode };
+}
+
 /** Everything still owed across ALL partial + unpaid bills (not limited to a date range). */
 export async function outstandingDues() {
   const agg = await prisma.bill.aggregate({

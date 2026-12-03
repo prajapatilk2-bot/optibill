@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useToast } from "@/components/Toast";
 
@@ -25,7 +24,6 @@ interface Reply {
  * (valid 10 minutes, "Resend" once a minute); the password only changes once the code is entered. No email: it changes straight away.
  */
 export default function ChangePasswordForm({ first = false }: { first?: boolean }) {
-  const router = useRouter();
   const toast = useToast();
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
@@ -57,8 +55,9 @@ export default function ChangePasswordForm({ first = false }: { first?: boolean 
     setCode("");
     setStep(null);
     if (first) {
-      router.replace("/dashboard");
-      router.refresh();
+      // a full page load, not a client-side navigation: the browser sends the new login cookie, and no cached page from before
+      // the change (which would redirect back here) can be shown
+      window.location.assign("/dashboard");
     } else toast.success("Password changed");
   }
 
