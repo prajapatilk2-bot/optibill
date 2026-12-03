@@ -7,7 +7,9 @@ advance-payment request and marks it `shop_verified` (the new-bill screen then s
 It never touches a bill: the payment only becomes part of a bill when the shop saves the bill.
 
 ## Build the APK
-No Play Store is needed. Needs JDK 17 and the Android SDK (platform 34).
+**Easiest: GitHub Actions.** Push (or open the repository's *Actions* tab → *Build OptiBill Companion APK* → *Run workflow*), wait for the green tick, open the run and download the **OptiBillCompanion** artifact (it contains `OptiBillCompanion.apk`, a debug-signed APK that installs on any phone; kept 30 days).
+
+Or build it yourself. No Play Store is needed. Needs JDK 17 and the Android SDK (platform 34).
 
 1. Open this folder (`android/OptiBillCompanion`) in **Android Studio** and choose *Build → Build APK(s)*, or run `gradle :app:assembleRelease`
    (generate a wrapper first with `gradle wrapper` if you like).
