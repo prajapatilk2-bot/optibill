@@ -43,6 +43,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const token = cookies().get(COOKIE_NAME)?.value;
   const payload = await verifyToken(token);
   const id = Number(payload?.sub);
+  if (payload?.scope) return null; // a companion-app token is not a login
   if (!payload || !Number.isInteger(id)) {
     if (token && (await tokenProblem(token)) === "tampered") logSecurity("SUSPICIOUS_REQUEST", { ip: callerIp(), details: "a login cookie that this app did not sign was presented", onceKey: callerIp() });
     return null;

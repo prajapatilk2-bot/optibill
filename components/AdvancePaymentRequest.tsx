@@ -5,14 +5,18 @@ import { api } from "@/lib/api";
 import { rupees } from "@/lib/whatsapp";
 import { useToast } from "@/components/Toast";
 
-type Phase = "idle" | "pending" | "verified";
+type Phase = "idle" | "pending" | "verified" | "auto";
+const APP_LABEL: Record<string, string> = { phonepe: "PhonePe", gpay: "Google Pay", paytm: "Paytm", bhim: "BHIM", amazonpay: "Amazon Pay", cred: "CRED" };
+const POLL_MS = 3_000;
 const TTL_MS = 30 * 60_000;
 
 /**
  * New-bill screen, under the UPI amount: "💬 Request Payment" asks the customer for an ADVANCE on WhatsApp before the bill is saved. It sends the
  * request and nothing else: it never opens the QR (that is the separate "Show QR" button).
- * Nothing the customer does is trusted or even looked for. The money is counted only when the SHOP owner has seen it in their own UPI app and taps
- * "✅ I checked my UPI app … Confirm" (POST /api/pending-payment/<id>/shop-verify).
+ * Nothing the customer does is trusted or even looked for. The money is counted only when the SHOP says so:
+ *  - automatically, when the shop's OWN phone (the OptiBill Companion app) reports a "money received" notification for exactly this amount: this screen
+ *    asks the server every 3 seconds and shows "auto-detected from <app> notification", or
+ *  - by hand: the shop owner has seen it in their UPI app and taps "✅ I checked my UPI app … Confirm" (POST /api/pending-payment/<id>/shop-verify).
  */
 export default function AdvancePaymentRequest({ phone, name, amount, sessionKey, whatsappConnected, onSent, onVerified }: {
   sessionKey: string;
@@ -30,6 +34,7 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
   const [sentTo, setSentTo] = useState("");
   const [asked, setAsked] = useState<{ id: string; amount: number } | null>(null);
   const [expired, setExpired] = useState(false);
+  const [autoApp, setAutoApp] = useState("");
 
   // the request link works for 30 minutes: say so when that is over (the shop can still confirm money that arrived)
   useEffect(() => {
@@ -38,6 +43,30 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
     const t = setTimeout(() => setExpired(true), TTL_MS);
     return () => clearTimeout(t);
   }, [phase, asked]);
+
+  // while waiting: is it verified yet? (by the Companion app on the shop's phone, or by the shop in another tab)
+  useEffect(() => {
+    if (phase !== "pending") return;
+    let stop = false;
+    const tick = async () => {
+      try {
+        const r = await api<{ status: string; amount: number; paymentApp: string | null }>(`/api/pending-payment/status?sessionKey=${encodeURIComponent(sessionKey)}`);
+        if (stop || (r.status !== "shop_verified" && r.status !== "linked")) return;
+        const auto = r.paymentApp?.startsWith("auto_") ? r.paymentApp.slice(5) : "";
+        setAutoApp(auto ? APP_LABEL[auto] ?? "UPI app" : "");
+        setPhase(auto ? "auto" : "verified");
+        onVerified(r.amount);
+      } catch {
+        /* tried again at the next tick */
+      }
+    };
+    const t = setInterval(() => void tick(), POLL_MS);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, sessionKey]);
 
   const digits = phone.replace(/\D/g, "");
 
@@ -77,7 +106,7 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
 
   return (
     <div className="mt-2" aria-label="Advance payment request">
-      {phase !== "verified" && (
+      {phase !== "verified" && phase !== "auto" && (
         <button
           type="button"
           className="btn min-h-0 h-9 bg-indigo-600 px-3 text-sm text-white hover:bg-indigo-700"
@@ -102,6 +131,11 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
             {verifying ? "Confirming…" : `✅ I checked my UPI app — ${rupees(asked.amount)} received — Confirm`}
           </button>
         </div>
+      )}
+      {phase === "auto" && asked && (
+        <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800" role="status">
+          ✅ {rupees(asked.amount)} auto-detected from {autoApp || "UPI app"} notification. Proceed to save bill.
+        </p>
       )}
       {phase === "verified" && asked && (
         <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800" role="status">

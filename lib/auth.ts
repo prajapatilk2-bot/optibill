@@ -20,6 +20,20 @@ export async function signToken(user: { id: number; username: string; role: stri
     .sign(secret());
 }
 
+/**
+ * The OptiBill Companion app's token (a shop owner's Android phone that reads its own payment notifications). It is NOT a login: it carries
+ * scope "companion" and no role, so the middleware and getSessionUser refuse it everywhere, and the one endpoint that accepts it
+ * (/api/shop/payment-notification) checks the scope itself. `tv` is the user's tokenVersion: a password change ends it.
+ */
+export async function signCompanionToken(user: { id: number; username: string; tokenVersion: number }) {
+  return new SignJWT({ username: user.username, tv: user.tokenVersion, scope: "companion" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(String(user.id))
+    .setIssuedAt()
+    .setExpirationTime("365d")
+    .sign(secret());
+}
+
 export async function verifyToken(token: string | undefined) {
   if (!token) return null;
   try {

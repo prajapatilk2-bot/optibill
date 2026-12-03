@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- INTERNET: to tell the OptiBill server about a payment. Nothing else is asked for: reading notifications is the user-granted
+         "Notification access", and the system starts the listener by itself (no boot receiver or foreground service is needed). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
+    <application
+        android:label="OptiBill Companion"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:theme="@android:style/Theme.DeviceDefault.Light">
+
+        <service
+            android:name=".PaymentNotificationListener"
+            android:label="OptiBill Payment Listener"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
+
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

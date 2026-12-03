@@ -137,6 +137,7 @@ export const trackBalanceSchema = strict({ method: str(10) });
 // advance payment asked for before the bill is saved (see PendingPayment)
 export const pendingPaymentCreateSchema = strict({ customerPhone: str(LIMITS.phone), customerName: optStr(LIMITS.name), amount: numeric(1, MAX_AMOUNT), sessionKey: str(40), shopId: optStr(40), sendWhatsapp: bool.optional() });
 export const pendingPaymentLinkSchema = strict({ sessionKey: str(40), billId: numeric(1, 2_000_000_000, { int: true }) });
+export const paymentNotificationSchema = strict({ amount: numeric(0.01, MAX_AMOUNT), sourceApp: str(120), notificationText: optStr(400), detectedAt: numeric(0, 4_102_444_800_000, { blank: true }).optional() });
 export const whatsappSettingsSchema = strict({ autoSend: bool.optional(), autoSendStatus: bool.optional(), regenerateSessionId: bool.optional(), whatsappAutoSend: bool.optional(), whatsappAutoSendStatus: bool.optional() });
 
 // ---------------------------------------------------------------- settings (one object, every key optional)

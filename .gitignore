@@ -7,3 +7,7 @@ out
 *.db-journal
 next-env.d.ts
 *.tsbuildinfo
+android/**/build/
+android/**/.gradle/
+android/**/local.properties
+*.apk

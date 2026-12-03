@@ -31,6 +31,8 @@ const isPublic = (p: string) =>
   p === "/api/auth/reset-password" ||
   p.startsWith("/reset-password/") ||
   p.startsWith("/track/") ||
+  p === "/api/companion/login" || // the Android companion app signs in here (brute-force protection is the login route's own)
+  p === "/api/shop/payment-notification" || // the companion app reports a payment notification (Bearer token, checked in the route)
   p.startsWith("/pay/") || // an advance-payment link sent on WhatsApp (a random id is the key)
   /^\/api\/pending-payment\/[^/]+\/opened$/.test(p) || // "the customer opened the link" (records nothing; every other pending-payment route needs a login)
   /^\/bills\/\d+\/thermal$/.test(p) || // the narrow receipt: opens without a login but the page itself needs the bill's secret ?token=
