@@ -42,6 +42,7 @@ export default async function PayPage({ params }: { params: { id: string } }) {
           amount={row?.amount ?? 0}
           upi={upi ? { id: upi.id, qrImage: upi.qrImage } : null}
           shopWhatsapp={whatsappNumber(shop.phone)}
+          upiReference={row?.upiReference ?? null}
         />
       </div>
     </main>

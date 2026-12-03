@@ -26,7 +26,7 @@ export function detectPlatform(): UpiPlatform {
  * Nothing here ever tells the shop that money arrived: no "I have paid", no timer, no detection of coming back. A payment is recorded only when the
  * SHOP checks its own UPI / bank app and confirms it in OptiBill.
  */
-export default function UpiPaymentButtons({ upiId, shopName, amount, refNote }: { upiId: string; shopName: string; amount: number; refNote: string }) {
+export default function UpiPaymentButtons({ upiId, shopName, amount, refNote, tr }: { upiId: string; shopName: string; amount: number; refNote: string; tr?: string | null }) {
   const [platform, setPlatform] = useState<UpiPlatform | null>(null); // null until known: nothing is shown meanwhile
   useEffect(() => setPlatform(detectPlatform()), []);
   const [anyId, setAnyId] = useState("");
@@ -35,7 +35,7 @@ export default function UpiPaymentButtons({ upiId, shopName, amount, refNote }: 
 
   // Real links (<a href>), not scripted navigations: a tap on a link is the most reliable way to open another app, on iPhones above all.
   // `customer` = the UPI ID the customer typed (goes into the note only; the shop stays the recipient).
-  const hrefFor = (app: UpiApp, customer?: string) => upiLinkFor(buildUpiLinks(upiId, shopName, amount, refNote, customer), app, platform ?? "desktop");
+  const hrefFor = (app: UpiApp, customer?: string) => upiLinkFor(buildUpiLinks(upiId, shopName, amount, refNote, customer, tr), app, platform ?? "desktop");
   const typed = anyId.trim();
   const typedOk = typed === "" || isValidUpiId(typed);
   const typedTap = (e: React.MouseEvent) => {

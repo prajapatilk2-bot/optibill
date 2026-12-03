@@ -7,7 +7,7 @@ import { getWhatsappConfig, isConfigured, sendWhatsAppDetailed } from "@/lib/wha
 import { appBaseUrl } from "@/lib/whatsappNotify";
 import { pendingPaymentMessage } from "@/lib/whatsappTemplates";
 import { getShop } from "@/lib/shop";
-import { paymentUpi } from "@/lib/upi";
+import { newPaymentReference, paymentUpi } from "@/lib/upi";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +33,8 @@ export const POST = handle(async (req: Request) => {
   if (send && !isConfigured(await getWhatsappConfig())) throw new HttpError(400, "WhatsApp not connected. Please check Settings.");
 
   const name = typeof body.customerName === "string" && body.customerName.trim() ? body.customerName.trim().slice(0, 100) : null;
-  const pending = await prisma.pendingPayment.create({ data: { customerPhone: phone, customerName: name, amount, sessionKey, expiresAt: new Date(Date.now() + PENDING_TTL_MS) } });
+  let pending = await prisma.pendingPayment.create({ data: { customerPhone: phone, customerName: name, amount, sessionKey, expiresAt: new Date(Date.now() + PENDING_TTL_MS) } });
+  pending = await prisma.pendingPayment.update({ where: { id: pending.id }, data: { upiReference: newPaymentReference(pending.id) } }); // the tr= of its QR and links
   const url = `${appBaseUrl(req)}/pay/${pending.id}`;
   const sent = !send ? { ok: true as const } : await sendWhatsAppDetailed(phone, pendingPaymentMessage({ customerName: name, shopName: shop.shopName, amount, payUrl: url }));
   if (!sent.ok) {
@@ -42,5 +43,5 @@ export const POST = handle(async (req: Request) => {
   }
   // only now does an older, still-waiting request of this screen stop counting (a failed send leaves it as it was)
   await prisma.pendingPayment.updateMany({ where: { sessionKey, status: "pending", id: { not: pending.id } }, data: { status: "expired" } });
-  return ok({ id: pending.id, url, expiresAt: pending.expiresAt }, 201);
+  return ok({ id: pending.id, url, expiresAt: pending.expiresAt, upiReference: pending.upiReference }, 201);
 });

@@ -17,13 +17,17 @@ export interface UpiPayProps {
   /** the parts of the amount, shown as a breakdown when there is more than one */
   rows?: { label: string; amount: number }[];
   shopWhatsapp: string | null;
+  /** the QR is an <img> of this address: the SERVER draws it fresh on every load (never stored, never cached, 410 once it is paid or expired). Without it the QR is drawn in the browser from the link (delivery form only: its amount depends on what the customer types) */
+  qrSrc?: string;
+  /** the payment's own transaction reference, sent to the UPI app as tr= */
+  tr?: string | null;
 }
 
 /**
  * The UPI payment screen: WHO is being paid first (shop name + UPI ID, so the customer can check it before paying), then the amount
  * breakdown, one QR and one deep link for that exact amount, and how the shop confirms it (they check their own UPI app; no screenshot).
  */
-export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, rows, shopWhatsapp }: UpiPayProps) {
+export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, rows, shopWhatsapp, qrSrc, tr }: UpiPayProps) {
   const [qr, setQr] = useState<string | null>(null);
   const link = upiId && amount != null ? upiLink({ upiId, upiName: shopName, amount, note }) : null;
   // iPhone / iPad: the QR gets a "Scan to Pay" caption (the buttons themselves are in UpiPaymentButtons)
@@ -31,7 +35,7 @@ export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, ro
   useEffect(() => setIos(/iPhone|iPad|iPod/i.test(navigator.userAgent)), []);
   useEffect(() => {
     let cancelled = false;
-    if (!link) return setQr(null);
+    if (!link || qrSrc) return setQr(null); // a server-drawn QR needs no browser copy
     import("qrcode").then((m) => (m.default ?? m).toDataURL(link, { margin: 1, width: 416 })).then((url) => !cancelled && setQr(url)).catch(() => !cancelled && setQr(null));
     return () => {
       cancelled = true;
@@ -39,7 +43,8 @@ export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, ro
   }, [link]);
 
   const wa = shopWhatsapp ? `https://wa.me/${shopWhatsapp}` : null;
-  const img = link ? qr || qrImage : qrImage;
+  const [qrGone, setQrGone] = useState(false); // the server said 410 / error: no QR (the payment is over)
+  const img = qrSrc ? (qrGone ? null : qrSrc) : link ? qr || qrImage : qrImage;
   return (
     <div className="rounded-xl border border-gray-200 p-3 text-center">
       {amount == null ? (
@@ -69,12 +74,12 @@ export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, ro
           {img && (
             // eslint-disable-next-line @next/next/no-img-element
             <div className="mb-3">
-              <img src={img} alt="UPI QR code" width={200} height={200} className="mx-auto h-[200px] w-[200px] rounded-lg border border-gray-200 bg-white object-contain" />
+              <img src={img} onError={qrSrc ? () => setQrGone(true) : undefined} alt="UPI QR code" width={200} height={200} className="mx-auto h-[200px] w-[200px] rounded-lg border border-gray-200 bg-white object-contain" />
               {ios && <p className="mt-1 text-sm font-semibold text-gray-800">Scan to Pay</p>}
             </div>
           )}
           {upiId && link && (
-            <UpiPaymentButtons upiId={upiId} shopName={shopName} amount={amount} refNote={note} />
+            <UpiPaymentButtons upiId={upiId} shopName={shopName} amount={amount} refNote={note} tr={tr} />
           )}
           {/* The page only shows HOW to pay. It never asks "did you pay?" and never reports anything: the shop sees the money in its own UPI app and confirms it. */}
           <div className="rounded-lg bg-gray-50 px-3 py-2 text-left text-sm text-gray-800" aria-label="After you pay">

@@ -35,6 +35,7 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
   const [asked, setAsked] = useState<{ id: string; amount: number } | null>(null);
   const [expired, setExpired] = useState(false);
   const [autoApp, setAutoApp] = useState("");
+  const [qrGone, setQrGone] = useState(false);
 
   // the request link works for 30 minutes: say so when that is over (the shop can still confirm money that arrived)
   useEffect(() => {
@@ -76,6 +77,7 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
     setSending(true);
     try {
       const r = await api<{ id: string }>("/api/pending-payment", { method: "POST", json: { customerPhone: digits, customerName: name.trim() || undefined, amount, sessionKey } });
+      setQrGone(false);
       setAsked({ id: r.id, amount });
       setSentTo(digits);
       setPhase("pending");
@@ -126,6 +128,14 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
           <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
             ⏳ Payment request sent{sentTo ? ` to ${sentTo}` : ""}. When customer pays, you will get a notification on your PhonePe/GPay app. Then tap below to confirm.
           </p>
+          {/* the customer can scan this straight from the screen. It is drawn by the server on every load: nothing is stored, and it stops working (410) once the payment is confirmed or expired */}
+          {!expired && !qrGone && (
+            <div className="rounded-lg border border-gray-200 bg-white p-2 text-center sm:inline-block">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/pending-payment/${asked.id}/qr`} onError={() => setQrGone(true)} alt="Payment QR for this request" width={180} height={180} className="mx-auto h-[180px] w-[180px]" />
+              <p className="text-xs text-gray-600">Scan to pay {rupees(asked.amount)}</p>
+            </div>
+          )}
           {expired && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">⚠ The payment link has expired (30 minutes). If the money reached your UPI app anyway, you can still confirm it below.</p>}
           <button type="button" className="btn w-full bg-green-700 px-3 text-sm font-semibold text-white hover:bg-green-800 sm:w-auto" onClick={verify} disabled={verifying}>
             {verifying ? "Confirming…" : `✅ I checked my UPI app — ${rupees(asked.amount)} received — Confirm`}

@@ -99,7 +99,7 @@ export default function BalancePaymentCard(p: BalanceCardProps) {
       ) : (
         p.upi && (
           <div className="mt-3 space-y-3">
-            <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={p.upi.qrImage} amount={p.balance} note={upiReference(p.billNo, { balance: true, delivery: false })} shopWhatsapp={p.shopWhatsapp} />
+            <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={null} qrSrc={`/api/track/${p.token}/qr`} amount={p.balance} note={upiReference(p.billNo, { balance: true, delivery: false })} shopWhatsapp={p.shopWhatsapp} />
             <button type="button" className="w-full text-center text-sm text-gray-500 underline" onClick={() => setMode("choose")} disabled={busy}>Back</button>
           </div>
         )

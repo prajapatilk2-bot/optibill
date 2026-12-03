@@ -77,9 +77,10 @@ export function paymentUpi(shop: UpiShop & { upiQrPrimary?: 1 | 2; upiQr1Label?:
  *  - iOS: the apps' own schemes (phonepe://, tez://, paytmmp://), which Safari opens directly
  *  - upi: the universal link (the phone's own app chooser); the QR code uses it too
  */
-export function buildUpiLinks(upiId: string, shopName: string, amount: number, ref: string, customerUpiId?: string | null) {
+export function buildUpiLinks(upiId: string, shopName: string, amount: number, ref: string, customerUpiId?: string | null, tr?: string | null) {
   const note = customerUpiId ? `From:${customerUpiId}-Bill-${ref}` : ref;
-  const base = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName || upiId)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+  // tr= is this payment's own transaction reference (an advance payment request has one); it shows in the UPI app / bank statement
+  const base = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName || upiId)}&am=${amount.toFixed(2)}&cu=INR${tr ? `&tr=${encodeURIComponent(tr)}` : ""}&tn=${encodeURIComponent(note)}`;
   return {
     phonePeAndroid: `intent://pay?${base}#Intent;scheme=upi;package=com.phonepe.app;end`,
     gpayAndroid: `intent://upi/pay?${base}#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end`,
@@ -99,4 +100,19 @@ export function upiLinkFor(links: ReturnType<typeof buildUpiLinks>, app: UpiApp,
   if (app === "other" || platform === "desktop") return links.upi;
   const ios = platform === "ios";
   return app === "phonepe" ? (ios ? links.phonePeIOS : links.phonePeAndroid) : app === "gpay" ? (ios ? links.gpayIOS : links.gpayAndroid) : ios ? links.paytmIOS : links.paytmAndroid;
+}
+
+/**
+ * The link inside a payment QR drawn by the server (GET /api/pending-payment/<id>/qr, /api/track/<code>/qr): the shop's UPI ID, the amount, and the
+ * payment's own reference in tr=. Nothing here is stored anywhere: the QR is made from live data each time it is asked for.
+ */
+export function paymentQrLink(o: { upiId: string; shopName: string; amount: number; reference: string }): string {
+  return `upi://pay?pa=${encodeURIComponent(o.upiId)}&pn=${encodeURIComponent(o.shopName || o.upiId)}&am=${o.amount.toFixed(2)}&cu=INR&tr=${encodeURIComponent(o.reference)}&tn=OptiBill`;
+}
+
+/** A new advance-payment reference: OB-<last 10 characters of the request id>-<6 random>, upper case (a UPI tr= is at most 35 characters, letters and digits). */
+export function newPaymentReference(id: string): string {
+  const tail = id.replace(/[^a-z0-9]/gi, "").slice(-10).toUpperCase();
+  const rand = Array.from({ length: 6 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
+  return `OB-${tail}-${rand}`;
 }

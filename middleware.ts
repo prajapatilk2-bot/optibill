@@ -34,7 +34,7 @@ const isPublic = (p: string) =>
   p === "/api/companion/login" || // the Android companion app signs in here (brute-force protection is the login route's own)
   p === "/api/shop/payment-notification" || // the companion app reports a payment notification (Bearer token, checked in the route)
   p.startsWith("/pay/") || // an advance-payment link sent on WhatsApp (a random id is the key)
-  /^\/api\/pending-payment\/[^/]+\/opened$/.test(p) || // "the customer opened the link" (records nothing; every other pending-payment route needs a login)
+  /^\/api\/pending-payment\/[^/]+\/(opened|qr)$/.test(p) || // the QR is drawn fresh from the request (410 once it is paid or expired); "opened" records nothing
   /^\/bills\/\d+\/thermal$/.test(p) || // the narrow receipt: opens without a login but the page itself needs the bill's secret ?token=
   p.startsWith("/api/track/") ||
   p.startsWith("/api/master/"); // the vendor's master panel (X-Master-Key = this deployment's licence key, checked in the route)
