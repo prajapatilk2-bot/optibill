@@ -19,7 +19,7 @@ export default async function PayPage({ params }: { params: { id: string } }) {
   const [row, shop] = await Promise.all([/^[a-z0-9]{20,40}$/i.test(params.id) ? prisma.pendingPayment.findUnique({ where: { id: params.id } }) : null, getShop()]);
   const upi = paymentUpi(shop);
   const expired = !!row && row.status === "pending" && row.expiresAt.getTime() < Date.now();
-  const state = !row ? "missing" : row.status === "confirmed" || row.status === "linked" ? "paid" : expired || row.status === "expired" ? "expired" : "open";
+  const state = !row ? "missing" : row.status === "shop_verified" || row.status === "linked" ? "paid" : expired || row.status === "expired" ? "expired" : "open";
   return (
     <main className="min-h-screen bg-gradient-to-b from-indigo-50 to-white px-4 py-6">
       <div className="mx-auto max-w-md">

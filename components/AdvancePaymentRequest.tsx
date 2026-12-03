@@ -1,70 +1,53 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { rupees } from "@/lib/whatsapp";
 import { useToast } from "@/components/Toast";
-import { useAppState } from "@/lib/useAppState";
 
-type Phase = "idle" | "pending" | "confirmed" | "expired";
-interface Status { status: "pending" | "confirmed" | "expired" | "linked"; amount: number; customerName: string | null }
-
-const POLL_MS = 4_000;
+type Phase = "idle" | "pending" | "verified";
+const TTL_MS = 30 * 60_000;
 
 /**
- * New-bill screen, next to the UPI amount: "💬 Request Payment" asks the customer for an ADVANCE on WhatsApp before the bill is saved. The customer pays
- * from /pay/<id>; this asks the server every 4 seconds and shows what happened. (30 minutes, then it expires.)
+ * New-bill screen, under the UPI amount: "💬 Request Payment" asks the customer for an ADVANCE on WhatsApp before the bill is saved. It sends the
+ * request and nothing else: it never opens the QR (that is the separate "Show QR" button).
+ * Nothing the customer does is trusted or even looked for. The money is counted only when the SHOP owner has seen it in their own UPI app and taps
+ * "✅ I checked my UPI app … Confirm" (POST /api/pending-payment/<id>/shop-verify).
  */
-export default function AdvancePaymentRequest({ sessionKey, phone, name, amount, whatsappConnected, onSent, onConfirmed }: {
+export default function AdvancePaymentRequest({ phone, name, amount, sessionKey, whatsappConnected, onSent, onVerified }: {
   sessionKey: string;
   phone: string;
   name: string;
   amount: number;
   whatsappConnected: boolean;
   onSent: () => void;
-  onConfirmed: (amount: number) => void;
+  onVerified: (amount: number) => void;
 }) {
   const toast = useToast();
-  const app = useAppState();
   const [phase, setPhase] = useState<Phase>("idle");
   const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [sentTo, setSentTo] = useState("");
-  const [paid, setPaid] = useState(0);
-  const callback = useRef(onConfirmed);
-  callback.current = onConfirmed;
+  const [asked, setAsked] = useState<{ id: string; amount: number } | null>(null);
+  const [expired, setExpired] = useState(false);
 
+  // the request link works for 30 minutes: say so when that is over (the shop can still confirm money that arrived)
   useEffect(() => {
     if (phase !== "pending") return;
-    let stop = false;
-    const tick = async () => {
-      try {
-        const r = await api<Status>(`/api/pending-payment/status?sessionKey=${encodeURIComponent(sessionKey)}`);
-        if (stop) return;
-        if (r.status === "confirmed" || r.status === "linked") {
-          setPaid(r.amount);
-          setPhase("confirmed");
-          callback.current(r.amount);
-          void app.mutate(); // the bell shows "Payment of ₹… received" at once
-        } else if (r.status === "expired") setPhase("expired");
-      } catch {
-        /* tried again at the next tick */
-      }
-    };
-    const t = setInterval(() => void tick(), POLL_MS);
-    return () => {
-      stop = true;
-      clearInterval(t);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, sessionKey]);
+    setExpired(false);
+    const t = setTimeout(() => setExpired(true), TTL_MS);
+    return () => clearTimeout(t);
+  }, [phase, asked]);
 
   const digits = phone.replace(/\D/g, "");
-  if (!(amount > 0) || digits.length < 10) return null;
 
   async function request() {
+    if (digits.length < 10) return toast.error("Enter the customer's 10-digit mobile number");
+    if (!(amount > 0)) return toast.error("Enter the UPI amount first");
     setSending(true);
     try {
-      await api("/api/pending-payment", { method: "POST", json: { customerPhone: digits, customerName: name.trim() || undefined, amount, sessionKey } });
+      const r = await api<{ id: string }>("/api/pending-payment", { method: "POST", json: { customerPhone: digits, customerName: name.trim() || undefined, amount, sessionKey } });
+      setAsked({ id: r.id, amount });
       setSentTo(digits);
       setPhase("pending");
       onSent();
@@ -75,30 +58,55 @@ export default function AdvancePaymentRequest({ sessionKey, phone, name, amount,
     }
   }
 
+  async function verify() {
+    if (!asked) return;
+    setVerifying(true);
+    try {
+      await api(`/api/pending-payment/${asked.id}/shop-verify`, { method: "POST" });
+      setPhase("verified");
+      onVerified(asked.amount);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  if (!(amount > 0) && phase === "idle") return null;
+  if (digits.length < 10 && phase === "idle") return null;
+
   return (
     <div className="mt-2" aria-label="Advance payment request">
-      <button
-        type="button"
-        className="btn min-h-0 h-9 bg-indigo-600 px-3 text-sm text-white hover:bg-indigo-700"
-        onClick={request}
-        disabled={sending || phase === "confirmed" || !whatsappConnected}
-        title={whatsappConnected ? "Send the customer a WhatsApp message to pay this amount now" : "WhatsApp is not connected (Settings → WhatsApp)"}
-      >
-        {sending ? "Sending…" : "💬 Request Payment"}
-      </button>
-      {phase === "pending" && (
-        <p className="mt-2 flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900" role="status">
-          <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-indigo-300 border-t-indigo-700" aria-hidden />
-          ⏳ Payment request sent to {sentTo}. Waiting for payment...
-        </p>
+      {phase !== "verified" && (
+        <button
+          type="button"
+          className="btn min-h-0 h-9 bg-indigo-600 px-3 text-sm text-white hover:bg-indigo-700"
+          onClick={request}
+          disabled={sending || !whatsappConnected}
+          title={whatsappConnected ? "Send the customer a WhatsApp message to pay this amount now" : "WhatsApp is not connected (Settings → WhatsApp)"}
+        >
+          {sending ? (
+            <span className="inline-flex items-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/60 border-t-white" aria-hidden />Sending…</span>
+          ) : (
+            "💬 Request Payment"
+          )}
+        </button>
       )}
-      {phase === "confirmed" && (
+      {phase === "pending" && asked && (
+        <div className="mt-2 space-y-2" role="status">
+          <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
+            ⏳ Payment request sent{sentTo ? ` to ${sentTo}` : ""}. When customer pays, you will get a notification on your PhonePe/GPay app. Then tap below to confirm.
+          </p>
+          {expired && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">⚠ The payment link has expired (30 minutes). If the money reached your UPI app anyway, you can still confirm it below.</p>}
+          <button type="button" className="btn w-full bg-green-700 px-3 text-sm font-semibold text-white hover:bg-green-800 sm:w-auto" onClick={verify} disabled={verifying}>
+            {verifying ? "Confirming…" : `✅ I checked my UPI app — ${rupees(asked.amount)} received — Confirm`}
+          </button>
+        </div>
+      )}
+      {phase === "verified" && asked && (
         <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800" role="status">
-          ✅ {rupees(paid)} received! Proceed to save bill.
+          ✅ {rupees(asked.amount)} confirmed by you. Proceed to save bill.
         </p>
-      )}
-      {phase === "expired" && (
-        <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" role="status">⚠ Payment request expired. Customer did not pay.</p>
       )}
     </div>
   );

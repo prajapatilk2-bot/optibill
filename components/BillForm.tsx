@@ -187,6 +187,12 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
       setQrOpen(false); // moved away from UPI: close it
     }
   }, [upiAmount]);
+  // The UPI box opens the QR when it loses focus. Tapping "Request Payment" is not a request to see the QR: that tap marks this for a moment
+  const qrSuppressed = useRef(false);
+  const suppressQrAutoShow = () => {
+    qrSuppressed.current = true;
+    setTimeout(() => { qrSuppressed.current = false; }, 800);
+  };
   const showUpiQr = () => {
     if (qrOptions.length === 0 || upiAmount <= 0) return;
     qrAutoShown.current = true;
@@ -817,7 +823,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
               <div key={label} className="flex items-center gap-3">
                 <label className="w-14 shrink-0 text-sm font-medium text-gray-700" htmlFor={`pay-${label}`}>{label}</label>
                 <div className="relative flex-1">
-                  <input id={`pay-${label}`} className="input-sm pl-6 text-right" type="number" inputMode="decimal" min="0" step="any" placeholder="0" aria-label={`${label} amount`} value={value} onFocus={selectAll} onChange={(e) => setter(e.target.value)} onBlur={label === "UPI" ? () => { if (!qrAutoShown.current) showUpiQr(); } : undefined} />
+                  <input id={`pay-${label}`} className="input-sm pl-6 text-right" type="number" inputMode="decimal" min="0" step="any" placeholder="0" aria-label={`${label} amount`} value={value} onFocus={selectAll} onChange={(e) => setter(e.target.value)} onBlur={label === "UPI" ? () => { if (!qrAutoShown.current && !qrSuppressed.current) showUpiQr(); } : undefined} />
                   <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-sm text-gray-400">₹</span>
                 </div>
                 {label === "UPI" && qrOptions.length > 0 && (
@@ -826,15 +832,18 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
               </div>
             ))}
           </div>
-          <AdvancePaymentRequest
-            sessionKey={pendingKey}
-            phone={cust.mobile}
-            name={cust.name}
-            amount={upiAmount}
-            whatsappConnected={waStatus === "connected"}
-            onSent={() => { advanceAsked.current = true; }}
-            onConfirmed={(a) => setUpiIn((cur) => (Number(cur) > 0 ? cur : String(a)))}
-          />
+          {/* the pointer-down note keeps the UPI box's "leave the field -> show the QR" from firing when this button is what was tapped */}
+          <div onPointerDownCapture={suppressQrAutoShow}>
+            <AdvancePaymentRequest
+              sessionKey={pendingKey}
+              phone={cust.mobile}
+              name={cust.name}
+              amount={upiAmount}
+              whatsappConnected={waStatus === "connected"}
+              onSent={() => { advanceAsked.current = true; }}
+              onVerified={(a) => setUpiIn((cur) => (Number(cur) > 0 ? cur : String(a)))}
+            />
+          </div>
           <div className="mt-3 grid max-w-md grid-cols-2 gap-2">
             <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setCashIn(String(total)); setUpiIn(""); setCardIn(""); }}>
               Fully Paid - Cash

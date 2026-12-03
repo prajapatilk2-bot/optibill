@@ -17,17 +17,13 @@ export interface UpiPayProps {
   /** the parts of the amount, shown as a breakdown when there is more than one */
   rows?: { label: string; amount: number }[];
   shopWhatsapp: string | null;
-  /** called when the customer says "Yes, I paid" after coming back from their UPI app (submits their payment note to the shop) */
-  onConfirmPaid?: () => void;
-  /** called when a pay button is tapped, with which app (the /pay page remembers it for the shop) */
-  onPayTap?: (app: "phonepe" | "gpay" | "paytm" | "other") => void;
 }
 
 /**
  * The UPI payment screen: WHO is being paid first (shop name + UPI ID, so the customer can check it before paying), then the amount
  * breakdown, one QR and one deep link for that exact amount, and how the shop confirms it (they check their own UPI app; no screenshot).
  */
-export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, rows, shopWhatsapp, onConfirmPaid, onPayTap }: UpiPayProps) {
+export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, rows, shopWhatsapp }: UpiPayProps) {
   const [qr, setQr] = useState<string | null>(null);
   const link = upiId && amount != null ? upiLink({ upiId, upiName: shopName, amount, note }) : null;
   // iPhone / iPad: the QR gets a "Scan to Pay" caption (the buttons themselves are in UpiPaymentButtons)
@@ -78,10 +74,14 @@ export default function UpiPayPanel({ shopName, upiId, qrImage, amount, note, ro
             </div>
           )}
           {upiId && link && (
-            <UpiPaymentButtons upiId={upiId} shopName={shopName} amount={amount} refNote={note} onConfirmPaid={onConfirmPaid} onPayTap={onPayTap} />
+            <UpiPaymentButtons upiId={upiId} shopName={shopName} amount={amount} refNote={note} />
           )}
-          <p className="text-sm font-medium text-gray-800">Scan QR or click to pay {formatMoney(amount)} via UPI</p>
-          <p className="mt-1 text-xs text-gray-600">The shop will verify your payment automatically in their UPI app.</p>
+          {/* The page only shows HOW to pay. It never asks "did you pay?" and never reports anything: the shop sees the money in its own UPI app and confirms it. */}
+          <div className="rounded-lg bg-gray-50 px-3 py-2 text-left text-sm text-gray-800" aria-label="After you pay">
+            <p className="font-bold">Pay {formatMoney(amount)} to {shopName}</p>
+            {upiId && <p className="font-semibold">UPI ID: <span className="break-all">{upiId}</span></p>}
+            <p className="mt-1 text-gray-700">After paying, your payment will appear in the shop&apos;s UPI app. The shop will confirm and update your bill.</p>
+          </div>
           {wa && (
             <a href={wa} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-semibold text-green-700 underline">
               💬 Questions? WhatsApp the shop{shopWhatsapp ? ` (+${shopWhatsapp})` : ""}

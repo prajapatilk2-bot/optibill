@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMoney } from "@/lib/format";
 import { upiReference } from "@/lib/balance";
@@ -29,7 +29,20 @@ export default function BalancePaymentCard(p: BalanceCardProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function send(method: "UPI" | "STORE") {
+  // Tells the shop the payment options were opened (a bell message: "watch your UPI app"). It records no payment; at most once per visit.
+  useEffect(() => {
+    if (!p.upi || p.status === "PENDING") return;
+    try {
+      if (sessionStorage.getItem(`optibill-opened:${p.token}`)) return;
+      sessionStorage.setItem(`optibill-opened:${p.token}`, "1");
+    } catch {
+      /* private mode: it may be sent again, the server only keeps one per half hour */
+    }
+    void fetch(`/api/track/${p.token}/opened`, { method: "POST" }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function send(method: "STORE") {
     setBusy(true);
     setError("");
     try {
@@ -86,11 +99,7 @@ export default function BalancePaymentCard(p: BalanceCardProps) {
       ) : (
         p.upi && (
           <div className="mt-3 space-y-3">
-            <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={p.upi.qrImage} amount={p.balance} note={upiReference(p.billNo, { balance: true, delivery: false })} shopWhatsapp={p.shopWhatsapp} onConfirmPaid={() => send("UPI")} />
-            <p className="text-center text-xs text-gray-500">After you pay, come back to this page: it confirms by itself. Already paid?</p>
-            <button type="button" className="btn-secondary min-h-[44px] w-full" onClick={() => send("UPI")} disabled={busy}>
-              {busy ? "Sending…" : "✅ Yes, I've paid"}
-            </button>
+            <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={p.upi.qrImage} amount={p.balance} note={upiReference(p.billNo, { balance: true, delivery: false })} shopWhatsapp={p.shopWhatsapp} />
             <button type="button" className="w-full text-center text-sm text-gray-500 underline" onClick={() => setMode("choose")} disabled={busy}>Back</button>
           </div>
         )

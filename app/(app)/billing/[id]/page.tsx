@@ -23,6 +23,7 @@ import { categoryPath } from "@/lib/categoryPath";
 import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
 import CollectPayment from "@/components/CollectPayment";
 import UpiCustomerPanel from "@/components/UpiCustomerPanel";
+import { rupees } from "@/lib/whatsapp";
 import { ConfirmDialog, EmptyState, Modal, PageHeader, PaymentStatusBadge, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import SendWhatsAppModal from "@/components/SendWhatsAppModal";
@@ -146,9 +147,9 @@ function BillView() {
     }
   }
 
-  function openPayDialog() {
+  function openPayDialog(mode: PaymentMode = "Cash") {
     if (!bill) return;
-    setPayForm({ mode: "Cash", amount: String(round2(bill.amountDue)), note: "", paidAt: todayStr() });
+    setPayForm({ mode, amount: String(round2(bill.amountDue)), note: "", paidAt: todayStr() });
     setPaying(true);
   }
 
@@ -183,11 +184,6 @@ function BillView() {
       toast.error("Could not copy — long-press the link instead");
     }
   }
-
-  // the balance got paid (e.g. the customer's UPI claim was just confirmed) while the Record Payment dialog was open: nothing left to record
-  useEffect(() => {
-    if (paying && bill && bill.amountDue <= 0.004) setPaying(false);
-  }, [paying, bill]);
 
   if (missing)
     return (
@@ -673,9 +669,15 @@ function BillView() {
               <p className="text-sm font-semibold text-amber-900">⚠️ Outstanding balance</p>
               <p className="text-3xl font-extrabold tabular-nums text-orange-600">{formatMoney(bill.amountDue)}</p>
               <p className="mt-1 text-sm text-amber-900">For payments made in-store, use this form.</p>
-              <button type="button" className="btn-primary mt-3 w-full sm:w-auto" onClick={openPayDialog}>
-                💰 Record Payment
-              </button>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <button type="button" className="btn-primary w-full sm:w-auto" onClick={() => openPayDialog()}>
+                  💰 Record Payment
+                </button>
+                {/* the customer's UPI payment shows in the shop's own UPI app: the shop checks it there, then confirms here */}
+                <button type="button" className="btn w-full bg-green-700 text-white hover:bg-green-800 sm:w-auto" onClick={() => openPayDialog("UPI")}>
+                  ✅ Confirm {formatMoney(bill.amountDue)} received (UPI)
+                </button>
+              </div>
             </div>
           )}
 
@@ -800,15 +802,13 @@ function BillView() {
               <UpiCustomerPanel
                 bill={bill}
                 shop={shop}
-                busy={busy}
-                onConfirmClaim={() => answerBalance("confirm")}
-                onRejectClaim={() => answerBalance("reject")}
-                onPaid={async () => {
+                amount={Number(payForm.amount) || 0}
+                onPaid={async (paid) => {
                   setPaying(false);
                   try {
                     setBill(await api<Bill>(`/api/bills/${bill.id}`));
                   } catch {}
-                  toast.success("✅ Payment confirmed by customer!");
+                  toast.success(`✅ ${rupees(paid)} confirmed by you.`);
                 }}
               />
             )}

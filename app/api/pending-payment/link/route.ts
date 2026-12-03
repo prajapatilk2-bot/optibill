@@ -14,6 +14,6 @@ export const POST = handle(async (req: Request) => {
   if (!/^[A-Za-z0-9]{6,40}$/.test(key)) throw new HttpError(400, "Invalid session key");
   const billId = Number(body.billId);
   if (!(await prisma.bill.findFirst({ where: { id: billId }, select: { id: true } }))) throw new HttpError(404, "Bill not found");
-  const r = await prisma.pendingPayment.updateMany({ where: { sessionKey: key, billId: null, status: { in: ["pending", "confirmed"] } }, data: { billId, status: "linked" } });
+  const r = await prisma.pendingPayment.updateMany({ where: { sessionKey: key, billId: null, status: { in: ["pending", "shop_verified"] } }, data: { billId, status: "linked" } });
   return ok({ linked: r.count });
 });

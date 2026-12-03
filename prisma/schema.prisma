@@ -577,11 +577,11 @@ model PendingPayment {
   customerPhone String
   customerName  String?
   amount        Float
-  status        String    @default("pending") // pending | confirmed | expired | linked
+  status        String    @default("pending") // pending | shop_verified (the SHOP checked its own UPI app and confirmed) | expired | linked. Never set by a customer.
   billId        Int? // set after the bill is saved and linked
   sessionKey    String // random key of one billing session
-  paidAt        DateTime?
-  paymentApp    String? // phonepe | gpay | paytm | other
+  paidAt        DateTime? // when the shop confirmed it
+  paymentApp    String? // (no longer filled: the customer's page reports nothing)
   expiresAt     DateTime // 30 minutes after it was asked for
   createdAt     DateTime  @default(now())
 

@@ -32,7 +32,7 @@ const isPublic = (p: string) =>
   p.startsWith("/reset-password/") ||
   p.startsWith("/track/") ||
   p.startsWith("/pay/") || // an advance-payment link sent on WhatsApp (a random id is the key)
-  /^\/api\/pending-payment\/[^/]+\/confirm$/.test(p) || // its "Yes, I've paid" (the other pending-payment routes need a login)
+  /^\/api\/pending-payment\/[^/]+\/opened$/.test(p) || // "the customer opened the link" (records nothing; every other pending-payment route needs a login)
   /^\/bills\/\d+\/thermal$/.test(p) || // the narrow receipt: opens without a login but the page itself needs the bill's secret ?token=
   p.startsWith("/api/track/") ||
   p.startsWith("/api/master/"); // the vendor's master panel (X-Master-Key = this deployment's licence key, checked in the route)

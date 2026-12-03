@@ -1,35 +1,27 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect } from "react";
 import { formatMoney } from "@/lib/format";
 import UpiPayPanel from "@/app/track/[token]/UpiPayPanel";
 
 type State = "missing" | "paid" | "expired" | "open";
 
-/** "Payment Request from <shop>": the UPI options for an advance payment (same panel as the tracking page), then "Yes, I've paid". */
+/**
+ * "Payment Request from <shop>": the ways to pay an advance (same panel as the tracking page). There is NO "I have paid" here and nothing the customer
+ * does can record a payment: the shop sees the money in its own UPI app and confirms it in OptiBill.
+ */
 export default function PayClient(p: { id: string; state: State; shopName: string; shopPhone: string | null; customerName: string | null; amount: number; upi: { id: string | null; qrImage: string | null } | null; shopWhatsapp: string | null }) {
-  const [done, setDone] = useState(p.state === "paid");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const app = useRef<string | null>(null);
-
-  async function confirm() {
-    setBusy(true);
-    setError("");
+  // tells the shop the link was opened (a bell message: "watch your UPI app"); records nothing
+  useEffect(() => {
+    if (p.state !== "open") return;
     try {
-      const res = await fetch(`/api/pending-payment/${p.id}/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(app.current ? { paymentApp: app.current } : {}) });
-      if (!res.ok) {
-        const data = await res.json().catch(() => null);
-        setError(data?.error || "Something went wrong. Please try again.");
-        return;
-      }
-      setDone(true);
+      if (sessionStorage.getItem(`optibill-opened:${p.id}`)) return;
+      sessionStorage.setItem(`optibill-opened:${p.id}`, "1");
     } catch {
-      setError("Could not reach the server. Please try again.");
-    } finally {
-      setBusy(false);
+      /* private mode: the server keeps one message per half hour anyway */
     }
-  }
+    void fetch(`/api/pending-payment/${p.id}/opened`, { method: "POST" }).catch(() => {});
+  }, [p.id, p.state]);
 
   if (p.state === "missing")
     return (
@@ -40,12 +32,12 @@ export default function PayClient(p: { id: string; state: State; shopName: strin
         {p.shopPhone && <p className="mt-3 text-sm">📞 {p.shopPhone}</p>}
       </div>
     );
-  if (done)
+  if (p.state === "paid")
     return (
-      <section className="rounded-2xl border-2 border-green-400 bg-green-50 p-5 text-center" aria-label="Payment noted">
+      <section className="rounded-2xl border-2 border-green-400 bg-green-50 p-5 text-center" aria-label="Payment confirmed by the shop">
         <div className="text-4xl">✅</div>
         <p className="mt-1 text-lg font-bold text-green-900">Thank you!</p>
-        <p className="mt-1 text-sm text-green-900">{p.shopName} has been told about your payment of {formatMoney(p.amount)}. The shop will check it in their UPI app.</p>
+        <p className="mt-1 text-sm text-green-900">{p.shopName} has confirmed your payment of {formatMoney(p.amount)}.</p>
       </section>
     );
   if (p.state === "expired")
@@ -63,15 +55,12 @@ export default function PayClient(p: { id: string; state: State; shopName: strin
       <p className="mt-1 text-4xl font-extrabold text-indigo-700">{formatMoney(p.amount)}</p>
       <p className="text-sm text-gray-700">Advance payment for your order</p>
       {p.upi ? (
-        <div className="mt-3 space-y-3">
-          <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={p.upi.qrImage} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} onConfirmPaid={confirm} onPayTap={(a) => { app.current = a; }} />
-          <p className="text-center text-xs text-gray-500">After you pay, come back to this page: it confirms by itself. Already paid?</p>
-          <button type="button" className="btn-secondary min-h-[44px] w-full" onClick={confirm} disabled={busy}>{busy ? "Sending…" : "✅ Yes, I've paid"}</button>
+        <div className="mt-3">
+          <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrImage={p.upi.qrImage} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} />
         </div>
       ) : (
         <p className="mt-3 rounded-lg bg-white/70 px-3 py-2 text-sm text-gray-700">UPI payment is not set up at the shop. Please pay at the shop{p.shopPhone ? ` or call ${p.shopPhone}` : ""}.</p>
       )}
-      {error && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
     </section>
   );
 }
