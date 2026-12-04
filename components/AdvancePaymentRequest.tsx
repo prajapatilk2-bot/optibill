@@ -130,14 +130,18 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
       {phase === "pending" && asked && (
         <div className="mt-2 space-y-2" role="status">
           <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900">
-            ⏳ Payment request sent{sentTo ? ` to ${sentTo}` : ""}. When customer pays, you will get a notification on your PhonePe/GPay app. Then tap below to confirm.
+            ⏳ Payment request sent{sentTo ? ` to ${sentTo}` : ""}. Ask the customer to scan the QR below or open the WhatsApp link. After they pay, they tap &quot;✅ I Paid&quot; and you get a bell notification — then confirm here.
           </p>
-          {/* the customer can scan this straight from the screen. It is drawn by the server on every load: nothing is stored, and it stops working (410) once the payment is confirmed or expired */}
+          {/* URL QR — scanning this opens the /pay/<id> page in the customer's browser (NOT a UPI app directly).
+              The /pay page shows PhonePe / GPay / Paytm buttons and — after paying — a "✅ I Paid" confirm button.
+              When the customer taps confirm, the shop gets an instant bell notification.
+              This is how the confirmation is internally linked to this exact payment request. */}
           {!expired && !qrGone && (
-            <div className="rounded-lg border border-gray-200 bg-white p-2 text-center sm:inline-block">
+            <div className="rounded-lg border-2 border-indigo-200 bg-white p-3 text-center sm:inline-block">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/api/pending-payment/${asked.id}/qr`} onError={() => setQrGone(true)} alt="Payment QR for this request" width={180} height={180} className="mx-auto h-[180px] w-[180px]" />
-              <p className="text-xs text-gray-600">Scan to pay {rupees(asked.amount)}</p>
+              <img src={`/api/pending-payment/${asked.id}/qr`} onError={() => setQrGone(true)} alt="Payment page QR for this request" width={180} height={180} className="mx-auto h-[180px] w-[180px]" />
+              <p className="mt-1 text-xs font-semibold text-indigo-700">📱 Customer scans this → opens payment page → pays → taps confirm</p>
+              <p className="text-xs text-gray-500">or send the WhatsApp link (above)</p>
             </div>
           )}
           {appReturned && (

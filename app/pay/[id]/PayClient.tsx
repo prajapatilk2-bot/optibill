@@ -84,10 +84,15 @@ export default function PayClient(p: { id: string; state: State; shopName: strin
       <p className="text-sm text-gray-700">Advance payment for your order</p>
       {p.upi ? (
         <div className="mt-3">
-          <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrSrc={`/api/pending-payment/${p.id}/qr`} tr={p.upiReference} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} />
-          <button type="button" className="btn mt-3 min-h-[56px] w-full bg-green-600 text-lg font-extrabold text-white hover:bg-green-700" onClick={confirmPaid} disabled={busy}>
-            {busy ? "Sending…" : `✅ Paid ${formatMoney(p.amount)}? Tap to confirm`}
+          {/* qrSrc is intentionally omitted: the customer is already on this page (they arrived by opening the WhatsApp link or scanning
+              the shop's URL QR). Showing another QR here would just re-open this same page. The app buttons below are what they need. */}
+          <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} tr={p.upiReference} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} />
+          {/* The confirm button: after tapping a UPI app button and paying, the customer comes back to this page and taps this.
+              This is the internally-linked confirmation: one specific payment request → one /pay page → one confirm call. */}
+          <button type="button" className="btn mt-4 min-h-[60px] w-full bg-green-600 text-xl font-extrabold text-white hover:bg-green-700 active:scale-95" onClick={confirmPaid} disabled={busy}>
+            {busy ? "Sending…" : `✅ I paid ${formatMoney(p.amount)} — tap to confirm`}
           </button>
+          <p className="mt-1 text-center text-xs text-gray-500">Tap after you have paid. The shop will be notified instantly.</p>
           {error && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         </div>
       ) : (
