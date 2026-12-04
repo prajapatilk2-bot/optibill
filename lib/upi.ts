@@ -74,10 +74,12 @@ export function paymentUpi(shop: UpiShop & { upiQrPrimary?: 1 | 2 }): { id: stri
  *  - iOS: the apps' own schemes (phonepe://, tez://, paytmmp://), which Safari opens directly
  *  - upi: the universal link (the phone's own app chooser); the QR code uses it too
  */
-export function buildUpiLinks(upiId: string, shopName: string, amount: number, ref: string, customerUpiId?: string | null, tr?: string | null, callbackBase?: string | null) {
-  const note = customerUpiId ? `From:${customerUpiId}-Bill-${ref}` : ref;
-  // tr= is this payment's own transaction reference (an advance payment request has one); it shows in the UPI app / bank statement
-  const base = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName || upiId)}&am=${amount.toFixed(2)}&cu=INR${tr ? `&tr=${encodeURIComponent(tr)}` : ""}&tn=${encodeURIComponent(note)}${tr && callbackBase ? `&url=${encodeURIComponent(callbackUrl(callbackBase, tr))}` : ""}`;
+export function buildUpiLinks(upiId: string, shopName: string, amount: number, ref: string, customerUpiId?: string | null, tr?: string | null) {
+  // The payment reference travels in the NOTE (tn=), not in tr= or url=: a tr= makes UPI apps treat the payment as a merchant one, and an ordinary (non-merchant)
+  // UPI ID is then refused ("merchant can not receive payments at this time"). The note shows in the bank's credit message, so matching still works.
+  const note = customerUpiId ? `From:${customerUpiId}-Bill-${tr || ref}` : tr || ref;
+  // (`tr` is this payment's reference; it travels in the note)
+  const base = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName || upiId)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
   return {
     phonePeAndroid: `intent://pay?${base}#Intent;scheme=upi;package=com.phonepe.app;end`,
     gpayAndroid: `intent://upi/pay?${base}#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end`,
@@ -101,10 +103,10 @@ export function upiLinkFor(links: ReturnType<typeof buildUpiLinks>, app: UpiApp,
 
 /**
  * The link inside a payment QR drawn by the server (GET /api/pending-payment/<id>/qr, /api/track/<code>/qr): the shop's UPI ID, the amount, and the
- * payment's own reference in tr=. Nothing here is stored anywhere: the QR is made from live data each time it is asked for.
+ * payment's own reference in the note (tn=: no tr= and no url=, which UPI apps only accept for registered merchants). Nothing here is stored anywhere: the QR is made from live data each time it is asked for.
  */
-export function paymentQrLink(o: { upiId: string; shopName: string; amount: number; reference: string; callbackBase?: string | null }): string {
-  return `upi://pay?pa=${encodeURIComponent(o.upiId)}&pn=${encodeURIComponent(o.shopName || o.upiId)}&am=${o.amount.toFixed(2)}&cu=INR&tr=${encodeURIComponent(o.reference)}&tn=OptiBill${o.callbackBase ? `&url=${encodeURIComponent(callbackUrl(o.callbackBase, o.reference))}` : ""}`;
+export function paymentQrLink(o: { upiId: string; shopName: string; amount: number; reference: string }): string {
+  return `upi://pay?pa=${encodeURIComponent(o.upiId)}&pn=${encodeURIComponent(o.shopName || o.upiId)}&am=${o.amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(o.reference)}`;
 }
 
 /** A new advance-payment reference: OB-<last 10 characters of the request id>-<6 random>, upper case (a UPI tr= is at most 35 characters, letters and digits). */
@@ -114,8 +116,3 @@ export function newPaymentReference(id: string): string {
   return `OB-${tail}-${rand}`;
 }
 
-/**
- * The url= of a payment QR / link: where a UPI app MAY open after paying (the UPI format calls it an info link; whether an app opens it is up to the app).
- * It is only an ALERT for the shop ("check your UPI app"): anyone who has the link can open it, so it can never confirm a payment.
- */
-export const callbackUrl = (base: string, reference: string) => `${base.replace(/\/+$/, "")}/api/upi/callback?ref=${encodeURIComponent(reference)}`;
