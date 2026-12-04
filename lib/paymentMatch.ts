@@ -46,7 +46,7 @@ export async function reportPayment(r: PaymentReport): Promise<{ matched: boolea
   const amount = Math.round(r.amount * 100) / 100;
   const now = Date.now();
   const detectedAt = r.detectedAt && r.detectedAt > 0 ? r.detectedAt : now;
-  const verify = (id: string) => prisma.pendingPayment.updateMany({ where: { id, status: "pending" }, data: { status: "shop_verified", paidAt: new Date(), paymentApp: `auto_${r.paymentKey}` } });
+  const verify = (id: string) => prisma.pendingPayment.updateMany({ where: { id, status: "pending" }, data: { status: "shop_verified", paidAt: new Date(), paymentApp: `auto_${r.paymentKey}`, confirmedVia: r.paymentKey === "whatsapp" ? "whatsapp" : "companion" } });
 
   if (r.reference) {
     const byRef = await prisma.pendingPayment.findUnique({ where: { upiReference: r.reference } });

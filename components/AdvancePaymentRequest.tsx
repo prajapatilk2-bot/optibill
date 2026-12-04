@@ -6,8 +6,9 @@ import { rupees } from "@/lib/whatsapp";
 import { useToast } from "@/components/Toast";
 
 type Phase = "idle" | "pending" | "verified" | "auto";
-const APP_LABEL: Record<string, string> = { phonepe: "PhonePe notification", gpay: "Google Pay notification", paytm: "Paytm notification", bhim: "BHIM notification", amazonpay: "Amazon Pay notification", cred: "CRED notification", whatsapp: "bank alert on WhatsApp" };
 const POLL_MS = 3_000;
+/** what the shop is told, by who confirmed it (the server decides; a customer can never set it) */
+const HOW: Record<string, string> = { whatsapp: "detected from bank alert on WhatsApp", companion: "detected from app notification" };
 const TTL_MS = 30 * 60_000;
 
 /**
@@ -34,7 +35,8 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
   const [sentTo, setSentTo] = useState("");
   const [asked, setAsked] = useState<{ id: string; amount: number } | null>(null);
   const [expired, setExpired] = useState(false);
-  const [autoApp, setAutoApp] = useState("");
+  const [how, setHow] = useState<string>("");
+  const [appReturned, setAppReturned] = useState(false); // a UPI app opened the url= callback: only a hint, nothing is confirmed
   const [qrGone, setQrGone] = useState(false);
 
   // the request link works for 30 minutes: say so when that is over (the shop can still confirm money that arrived)
@@ -51,10 +53,12 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
     let stop = false;
     const tick = async () => {
       try {
-        const r = await api<{ status: string; amount: number; paymentApp: string | null }>(`/api/pending-payment/status?sessionKey=${encodeURIComponent(sessionKey)}`);
-        if (stop || (r.status !== "shop_verified" && r.status !== "linked")) return;
-        const auto = r.paymentApp?.startsWith("auto_") ? r.paymentApp.slice(5) : "";
-        setAutoApp(auto ? APP_LABEL[auto] ?? "UPI app notification" : "");
+        const r = await api<{ status: string; amount: number; confirmedVia: string | null; appReturned: boolean }>(`/api/pending-payment/status?sessionKey=${encodeURIComponent(sessionKey)}`);
+        if (stop) return;
+        if (r.appReturned) setAppReturned(true);
+        if (r.status !== "shop_verified" && r.status !== "linked") return;
+        const auto = r.confirmedVia === "whatsapp" || r.confirmedVia === "companion" ? r.confirmedVia : "";
+        setHow(auto ? HOW[auto] : "");
         setPhase(auto ? "auto" : "verified");
         onVerified(r.amount);
       } catch {
@@ -136,20 +140,25 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
               <p className="text-xs text-gray-600">Scan to pay {rupees(asked.amount)}</p>
             </div>
           )}
+          {appReturned && (
+            <p className="rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" role="alert">
+              👀 Customer&apos;s UPI app may have returned — check your UPI app and confirm
+            </p>
+          )}
           {expired && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">⚠ The payment link has expired (30 minutes). If the money reached your UPI app anyway, you can still confirm it below.</p>}
-          <button type="button" className="btn w-full bg-green-700 px-3 text-sm font-semibold text-white hover:bg-green-800 sm:w-auto" onClick={verify} disabled={verifying}>
+          <button type="button" className={`btn w-full bg-green-700 px-3 text-sm font-semibold text-white hover:bg-green-800 sm:w-auto ${appReturned ? "animate-pulse ring-4 ring-amber-400" : ""}`} onClick={verify} disabled={verifying}>
             {verifying ? "Confirming…" : `✅ I checked my UPI app — ${rupees(asked.amount)} received — Confirm`}
           </button>
         </div>
       )}
       {phase === "auto" && asked && (
         <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800" role="status">
-          ✅ {rupees(asked.amount)} auto-detected from {autoApp || "UPI app notification"}. Proceed to save bill.
+          ✅ {rupees(asked.amount)} {how || "detected automatically"}. Proceed to save bill.
         </p>
       )}
       {phase === "verified" && asked && (
         <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800" role="status">
-          ✅ {rupees(asked.amount)} confirmed by you. Proceed to save bill.
+          ✅ Confirmed manually. Proceed to save bill.
         </p>
       )}
     </div>

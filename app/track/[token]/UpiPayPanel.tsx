@@ -20,13 +20,15 @@ export interface UpiPayProps {
   qrSrc?: string;
   /** the payment's own transaction reference, sent to the UPI app as tr= */
   tr?: string | null;
+  /** this site's address: with tr it adds the url= alert callback to the app links */
+  callbackBase?: string | null;
 }
 
 /**
  * The UPI payment screen: WHO is being paid first (shop name + UPI ID, so the customer can check it before paying), then the amount
  * breakdown, one QR and one deep link for that exact amount, and how the shop confirms it (they check their own UPI app; no screenshot).
  */
-export default function UpiPayPanel({ shopName, upiId, amount, note, rows, shopWhatsapp, qrSrc, tr }: UpiPayProps) {
+export default function UpiPayPanel({ shopName, upiId, amount, note, rows, shopWhatsapp, qrSrc, tr, callbackBase }: UpiPayProps) {
   const [qr, setQr] = useState<string | null>(null);
   const link = upiId && amount != null ? upiLink({ upiId, upiName: shopName, amount, note }) : null;
   // iPhone / iPad: the QR gets a "Scan to Pay" caption (the buttons themselves are in UpiPaymentButtons)
@@ -78,7 +80,7 @@ export default function UpiPayPanel({ shopName, upiId, amount, note, rows, shopW
             </div>
           )}
           {upiId && link && (
-            <UpiPaymentButtons upiId={upiId} shopName={shopName} amount={amount} refNote={note} tr={tr} />
+            <UpiPaymentButtons upiId={upiId} shopName={shopName} amount={amount} refNote={note} tr={tr} callbackBase={callbackBase} />
           )}
           {/* The page only shows HOW to pay. It never asks "did you pay?" and never reports anything: the shop sees the money in its own UPI app and confirms it. */}
           <div className="rounded-lg bg-gray-50 px-3 py-2 text-left text-sm text-gray-800" aria-label="After you pay">

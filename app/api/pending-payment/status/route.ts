@@ -16,5 +16,5 @@ export const GET = handle(async (req: NextRequest) => {
   let row = await prisma.pendingPayment.findFirst({ where: { sessionKey: key }, orderBy: { createdAt: "desc" } });
   if (!row) throw new HttpError(404, "No payment request for this bill");
   if (row.status === "pending" && row.expiresAt.getTime() < Date.now()) row = await prisma.pendingPayment.update({ where: { id: row.id }, data: { status: "expired" } });
-  return ok({ status: row.status, amount: row.amount, customerName: row.customerName, paidAt: row.paidAt, paymentApp: row.paymentApp });
+  return ok({ status: row.status, amount: row.amount, customerName: row.customerName, paidAt: row.paidAt, paymentApp: row.paymentApp, confirmedVia: row.confirmedVia, appReturned: row.status === "pending" && !!row.returnedAt });
 });

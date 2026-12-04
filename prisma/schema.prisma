@@ -579,6 +579,8 @@ model PendingPayment {
   status        String    @default("pending") // pending | shop_verified (the SHOP checked its own UPI app and confirmed) | expired | linked. Never set by a customer.
   billId        Int? // set after the bill is saved and linked
   sessionKey    String // random key of one billing session
+  confirmedVia  String? // who said it arrived: whatsapp (bank alert) | companion (Android app notification) | manual (the shop tapped Confirm). Never set by a customer.
+  returnedAt    DateTime? // a UPI app opened the url= callback: only a HINT to the shop ("check your UPI app"), it changes no status
   upiReference  String?   @unique // the tr= reference in this payment's UPI QR / links: OB-<id tail>-<random>. Only this text is stored: the QR image is never saved, it is drawn from it on every request
   paidAt        DateTime? // when the shop confirmed it
   paymentApp    String? // (no longer filled: the customer's page reports nothing)

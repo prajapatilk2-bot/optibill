@@ -34,6 +34,7 @@ const isPublic = (p: string) =>
   p === "/api/companion/login" || // the Android companion app signs in here (brute-force protection is the login route's own)
   p === "/api/shop/payment-notification" || // the companion app reports a payment notification (Bearer token, checked in the route)
   p.startsWith("/pay/") || // an advance-payment link sent on WhatsApp (a random id is the key)
+  p === "/api/upi/callback" || // a UPI app may open this after paying: it only raises a hint for the shop, it never confirms anything
   /^\/api\/shop\/1\/qr$/.test(p) || // the shop's counter QR, drawn from its UPI ID each time (nothing stored)
   /^\/api\/pending-payment\/[^/]+\/(opened|qr)$/.test(p) || // the QR is drawn fresh from the request (410 once it is paid or expired); "opened" records nothing
   /^\/bills\/\d+\/thermal$/.test(p) || // the narrow receipt: opens without a login but the page itself needs the bill's secret ?token=

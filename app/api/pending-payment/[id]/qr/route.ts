@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getShop } from "@/lib/shop";
 import { paymentQrLink, paymentUpi } from "@/lib/upi";
 import { rateLimit } from "@/lib/rateLimit";
+import { appBaseUrl } from "@/lib/whatsappNotify";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,6 +26,6 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const shop = await getShop();
   const upi = paymentUpi(shop);
   if (!upi?.id || !row.upiReference) return new Response("This shop has no UPI ID set up", { status: 404, headers: NO_STORE });
-  const png = await QRCode.toBuffer(paymentQrLink({ upiId: upi.id, shopName: upi.name || shop.shopName, amount: row.amount, reference: row.upiReference }), { type: "png", margin: 1, width: 416, errorCorrectionLevel: "M" });
+  const png = await QRCode.toBuffer(paymentQrLink({ upiId: upi.id, shopName: upi.name || shop.shopName, amount: row.amount, reference: row.upiReference, callbackBase: appBaseUrl(req) }), { type: "png", margin: 1, width: 416, errorCorrectionLevel: "M" });
   return new Response(new Uint8Array(png), { headers: { ...NO_STORE, "Content-Type": "image/png" } });
 }

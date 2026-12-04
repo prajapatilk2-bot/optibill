@@ -36,7 +36,7 @@ export default function PayClient(p: { id: string; state: State; shopName: strin
     return (
       <section className="rounded-2xl border-2 border-green-400 bg-green-50 p-5 text-center" aria-label="Payment confirmed by the shop">
         <div className="text-4xl">✅</div>
-        <p className="mt-1 text-lg font-bold text-green-900">Thank you!</p>
+        <p className="mt-1 text-lg font-bold text-green-900">Payment received. Thank you!</p>
         <p className="mt-1 text-sm text-green-900">{p.shopName} has confirmed your payment of {formatMoney(p.amount)}.</p>
       </section>
     );
@@ -56,7 +56,7 @@ export default function PayClient(p: { id: string; state: State; shopName: strin
       <p className="text-sm text-gray-700">Advance payment for your order</p>
       {p.upi ? (
         <div className="mt-3">
-          <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrSrc={`/api/pending-payment/${p.id}/qr`} tr={p.upiReference} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} />
+          <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrSrc={`/api/pending-payment/${p.id}/qr`} tr={p.upiReference} callbackBase={typeof window !== "undefined" ? window.location.origin : null} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} />
         </div>
       ) : (
         <p className="mt-3 rounded-lg bg-white/70 px-3 py-2 text-sm text-gray-700">UPI payment is not set up at the shop. Please pay at the shop{p.shopPhone ? ` or call ${p.shopPhone}` : ""}.</p>
