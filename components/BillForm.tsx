@@ -15,10 +15,8 @@ import { categoryOptionLabel, stockFor, stockState, subCategoryOptionLabel } fro
 import { gstBreakdown, halfRate } from "@/lib/gst";
 import BillCustomer, { EMPTY_BILL_CUSTOMER, type BillCustomerState } from "@/components/BillCustomer";
 import CollectPayment from "@/components/CollectPayment";
-import UpiQrModal from "@/components/UpiQrModal";
 import ProductPicker, { resetProductCache } from "@/components/ProductPicker";
 import CategoryCascade, { cascadeText, type CascadeValue } from "@/components/CategoryCascade";
-import { staticQrOptions } from "@/lib/upi";
 import { orderWithOffers } from "@/lib/offerItems";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
@@ -175,29 +173,8 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const [cashIn, setCashIn] = useState("");
   const [upiIn, setUpiIn] = useState("");
   const [cardIn, setCardIn] = useState("");
-  // UPI QR pop-up (new bills): opens when UPI money is entered, closes when it is cleared. Only if a UPI ID is set in Settings.
-  const qrOptions = staticQrOptions(shop);
   const upiAmount = Number(upiIn) || 0;
-  const [qrOpen, setQrOpen] = useState(false);
   useEffect(() => resetProductCache(), []); // product lists (and their stock counts) are fetched fresh for each new form
-  const qrAutoShown = useRef(false); // already popped up for this UPI entry (reset when the UPI amount goes back to 0)
-  useEffect(() => {
-    if (upiAmount <= 0) {
-      qrAutoShown.current = false;
-      setQrOpen(false); // moved away from UPI: close it
-    }
-  }, [upiAmount]);
-  // The UPI box opens the QR when it loses focus. Tapping "Request Payment" is not a request to see the QR: that tap marks this for a moment
-  const qrSuppressed = useRef(false);
-  const suppressQrAutoShow = () => {
-    qrSuppressed.current = true;
-    setTimeout(() => { qrSuppressed.current = false; }, 800);
-  };
-  const showUpiQr = () => {
-    if (qrOptions.length === 0 || upiAmount <= 0) return;
-    qrAutoShown.current = true;
-    setQrOpen(true);
-  };
   // "Request Payment" (advance asked for on WhatsApp before the bill is saved): one random key per billing screen, tied to the bill when it is saved
   const [pendingKey] = useState(() => Array.from({ length: 8 }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join(""));
   const advanceAsked = useRef(false);
@@ -823,17 +800,13 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
               <div key={label} className="flex items-center gap-3">
                 <label className="w-14 shrink-0 text-sm font-medium text-gray-700" htmlFor={`pay-${label}`}>{label}</label>
                 <div className="relative flex-1">
-                  <input id={`pay-${label}`} className="input-sm pl-6 text-right" type="number" inputMode="decimal" min="0" step="any" placeholder="0" aria-label={`${label} amount`} value={value} onFocus={selectAll} onChange={(e) => setter(e.target.value)} onBlur={label === "UPI" ? () => { if (!qrAutoShown.current && !qrSuppressed.current) showUpiQr(); } : undefined} />
+                  <input id={`pay-${label}`} className="input-sm pl-6 text-right" type="number" inputMode="decimal" min="0" step="any" placeholder="0" aria-label={`${label} amount`} value={value} onFocus={selectAll} onChange={(e) => setter(e.target.value)} />
                   <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-sm text-gray-400">₹</span>
                 </div>
-                {label === "UPI" && qrOptions.length > 0 && (
-                  <button type="button" className="btn-secondary min-h-0 h-9 shrink-0 px-2 text-xs" disabled={upiAmount <= 0} onClick={showUpiQr} aria-label="Show UPI QR">Show QR</button>
-                )}
               </div>
             ))}
           </div>
-          {/* the pointer-down note keeps the UPI box's "leave the field -> show the QR" from firing when this button is what was tapped */}
-          <div onPointerDownCapture={suppressQrAutoShow}>
+          <div>
             <AdvancePaymentRequest
               sessionKey={pendingKey}
               phone={cust.mobile}
@@ -848,7 +821,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
             <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setCashIn(String(total)); setUpiIn(""); setCardIn(""); }}>
               Fully Paid - Cash
             </button>
-            <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setUpiIn(String(total)); setCashIn(""); setCardIn(""); if (qrOptions.length > 0 && total > 0) { qrAutoShown.current = true; setQrOpen(true); } }}>
+            <button type="button" className="btn-secondary min-h-0 h-10 px-2 text-sm" onClick={() => { setUpiIn(String(total)); setCashIn(""); setCardIn(""); }}>
               Fully Paid - UPI
             </button>
           </div>
@@ -1048,7 +1021,6 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
       </section>
       )}
 
-      {qrOpen && !editing && !quotation && <UpiQrModal options={qrOptions} amount={upiAmount} onClose={() => setQrOpen(false)} />}
 
       {/* ---------------- Collect payment: the shop's UPI QR(s) to show the customer ---------------- */}
       {!quotation && total > 0 && (
