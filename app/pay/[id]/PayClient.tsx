@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { formatMoney } from "@/lib/format";
 import UpiPayPanel from "@/app/track/[token]/UpiPayPanel";
 
@@ -10,7 +10,27 @@ type State = "missing" | "paid" | "expired" | "open";
  * "Payment Request from <shop>": the ways to pay an advance (same panel as the tracking page). There is NO "I have paid" here and nothing the customer
  * does can record a payment: the shop sees the money in its own UPI app and confirms it in OptiBill.
  */
-export default function PayClient(p: { id: string; state: State; shopName: string; shopPhone: string | null; customerName: string | null; amount: number; upi: { id: string | null } | null; shopWhatsapp: string | null; upiReference: string | null }) {
+export default function PayClient(p: { id: string; state: State; shopName: string; shopPhone: string | null; customerName: string | null; amount: number; upi: { id: string | null } | null; shopWhatsapp: string | null; upiReference: string | null; confirmedVia?: string | null }) {
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function confirmPaid() {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/pending-payment/${p.id}/customer-confirm`, { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setError(data?.error || "Something went wrong. Please try again.");
+        return;
+      }
+      setDone(true);
+    } catch {
+      setError("Could not reach the server. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
   // tells the shop the link was opened (a bell message: "watch your UPI app"); records nothing
   useEffect(() => {
     if (p.state !== "open") return;
@@ -32,12 +52,20 @@ export default function PayClient(p: { id: string; state: State; shopName: strin
         {p.shopPhone && <p className="mt-3 text-sm">📞 {p.shopPhone}</p>}
       </div>
     );
+  if (done)
+    return (
+      <section className="rounded-2xl border-2 border-green-400 bg-green-50 p-5 text-center" aria-label="Payment noted">
+        <div className="text-4xl">✅</div>
+        <p className="mt-1 text-lg font-bold text-green-900">Payment received. Thank you!</p>
+        <p className="mt-1 text-sm text-green-900">{p.shopName} has been told you paid {formatMoney(p.amount)} and will check it in their UPI app.</p>
+      </section>
+    );
   if (p.state === "paid")
     return (
       <section className="rounded-2xl border-2 border-green-400 bg-green-50 p-5 text-center" aria-label="Payment confirmed by the shop">
         <div className="text-4xl">✅</div>
         <p className="mt-1 text-lg font-bold text-green-900">Payment received. Thank you!</p>
-        <p className="mt-1 text-sm text-green-900">{p.shopName} has confirmed your payment of {formatMoney(p.amount)}.</p>
+        <p className="mt-1 text-sm text-green-900">{p.confirmedVia === "customer" ? `${p.shopName} has been told you paid ${formatMoney(p.amount)}.` : `${p.shopName} has confirmed your payment of ${formatMoney(p.amount)}.`}</p>
       </section>
     );
   if (p.state === "expired")
@@ -57,6 +85,10 @@ export default function PayClient(p: { id: string; state: State; shopName: strin
       {p.upi ? (
         <div className="mt-3">
           <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrSrc={`/api/pending-payment/${p.id}/qr`} tr={p.upiReference} amount={p.amount} note={`OPTIBILL-ADV-${p.id.slice(-6).toUpperCase()}`} shopWhatsapp={p.shopWhatsapp} />
+          <button type="button" className="btn mt-3 min-h-[56px] w-full bg-green-600 text-lg font-extrabold text-white hover:bg-green-700" onClick={confirmPaid} disabled={busy}>
+            {busy ? "Sending…" : `✅ Paid ${formatMoney(p.amount)}? Tap to confirm`}
+          </button>
+          {error && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         </div>
       ) : (
         <p className="mt-3 rounded-lg bg-white/70 px-3 py-2 text-sm text-gray-700">UPI payment is not set up at the shop. Please pay at the shop{p.shopPhone ? ` or call ${p.shopPhone}` : ""}.</p>

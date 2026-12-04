@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { buildUpiLinks, isValidUpiId, upiLinkFor, type UpiApp, type UpiPlatform } from "@/lib/upi";
+import { buildUpiLinks, upiLinkFor, type UpiApp, type UpiPlatform } from "@/lib/upi";
 
 const APPS: { app: Exclude<UpiApp, "other">; label: string; short: string; color: string }[] = [
   { app: "phonepe", label: "PhonePe", short: "PhonePe", color: "bg-[#5f259f]" },
@@ -20,31 +20,19 @@ export function detectPlatform(): UpiPlatform {
 /**
  * ONE component for every payment page (the advance /pay/<id>, the balance and delivery payment on /track/<code>): the ways to PAY, and nothing else.
  *  1. [PhonePe] [Google Pay] [Paytm] on Android (intent:// links) and iPhone / iPad (phonepe:// tez:// paytmmp://). A computer has no UPI apps: no buttons there.
- *  2. "Pay with any other UPI app": the customer types THEIR UPI ID, then picks an app. The shop stays the recipient; their ID only goes into the
- *     note (tn=From:<their id>-Bill-<ref>) so the shop can tell who paid.
- *  3. Copy UPI ID.
+ *  2. "Other UPI app" (the phone's own chooser) and Copy UPI ID.
+ * The links are the minimum UPI string (pa, pn, am): see buildUpiLinks.
  * Nothing here ever tells the shop that money arrived: no "I have paid", no timer, no detection of coming back. A payment is recorded only when the
  * SHOP checks its own UPI / bank app and confirms it in OptiBill.
  */
 export default function UpiPaymentButtons({ upiId, shopName, amount, refNote, tr }: { upiId: string; shopName: string; amount: number; refNote: string; tr?: string | null }) {
   const [platform, setPlatform] = useState<UpiPlatform | null>(null); // null until known: nothing is shown meanwhile
   useEffect(() => setPlatform(detectPlatform()), []);
-  const [anyId, setAnyId] = useState("");
-  const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
 
   // Real links (<a href>), not scripted navigations: a tap on a link is the most reliable way to open another app, on iPhones above all.
   // `customer` = the UPI ID the customer typed (goes into the note only; the shop stays the recipient).
-  const hrefFor = (app: UpiApp, customer?: string) => upiLinkFor(buildUpiLinks(upiId, shopName, amount, refNote, customer, tr), app, platform ?? "desktop");
-  const typed = anyId.trim();
-  const typedOk = typed === "" || isValidUpiId(typed);
-  const typedTap = (e: React.MouseEvent) => {
-    if (!typedOk) {
-      e.preventDefault();
-      return setError("Enter a valid UPI ID, like name@upi");
-    }
-    setError("");
-  };
+  const hrefFor = (app: UpiApp) => upiLinkFor(buildUpiLinks(upiId, shopName, amount, refNote, null, tr), app, platform ?? "desktop");
   async function copyId() {
     try {
       await navigator.clipboard.writeText(upiId);
@@ -77,21 +65,7 @@ export default function UpiPaymentButtons({ upiId, shopName, amount, refNote, tr
       )}
 
       {mobile && (
-        <details className="rounded-lg border border-gray-200 text-left" aria-label="Pay with any other UPI app">
-          <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold text-gray-800">Pay with any other UPI app</summary>
-          <div className="space-y-2 border-t border-gray-100 px-3 py-3">
-            <label className="label" htmlFor="any-upi">Your UPI ID (e.g. name@upi)</label>
-            <input id="any-upi" className="input" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={anyId} onChange={(e) => setAnyId(e.target.value)} placeholder="Your UPI ID (e.g. name@upi)" />
-            <p className="text-xs text-gray-600">The payment still goes to {shopName}. Your UPI ID is only added to the note, so the shop knows it was you.</p>
-            {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
-            <div className="grid grid-cols-2 gap-2">
-              {APPS.map((a) => (
-                <a key={a.app} href={typedOk ? hrefFor(a.app, typed || undefined) : "#"} onClick={typedTap} className="btn-secondary min-h-[44px] px-2 text-sm">Open in {a.short}</a>
-              ))}
-              <a href={typedOk ? hrefFor("other", typed || undefined) : "#"} onClick={typedTap} className="btn-primary min-h-[44px] px-2 text-sm">Open any UPI app</a>
-            </div>
-          </div>
-        </details>
+        <a href={hrefFor("other")} className="block text-center text-xs font-semibold text-gray-600 underline" aria-label="Open any UPI app">Other UPI app</a>
       )}
 
       {platform !== null && (

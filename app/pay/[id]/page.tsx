@@ -43,6 +43,7 @@ export default async function PayPage({ params }: { params: { id: string } }) {
           upi={upi ? { id: upi.id } : null}
           shopWhatsapp={whatsappNumber(shop.phone)}
           upiReference={row?.upiReference ?? null}
+          confirmedVia={row?.confirmedVia ?? null}
         />
       </div>
     </main>

@@ -1,7 +1,14 @@
+/**
+ * The pa= (payee address) value. A UPI ID is letters, digits and . - _ then @ then the bank handle, all safe in a URL, and every UPI app's own QR writes it
+ * as-is: name@bank. Percent-encoding the @ (shop%40upi) is valid for URLs, but some UPI apps read pa= without decoding it and then refuse the payment.
+ * Anything that is not a plain UPI ID is encoded as usual.
+ */
+export const upiPa = (id: string) => (/^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]{1,}$/.test(id) ? id : encodeURIComponent(id));
+
 /** UPI deep link used for the QR code: upi://pay?pa=…&pn=…&am=…&tn=Bill%20… (free, no payment gateway needed). */
 export function upiLink(o: { upiId: string; upiName?: string | null; amount: number; billNo?: string; note?: string }): string {
   const params = [
-    `pa=${encodeURIComponent(o.upiId)}`,
+    `pa=${upiPa(o.upiId)}`,
     `pn=${encodeURIComponent(o.upiName || o.upiId)}`,
     `am=${o.amount.toFixed(2)}`,
     "cu=INR",
@@ -79,7 +86,9 @@ export function buildUpiLinks(upiId: string, shopName: string, amount: number, r
   // UPI ID is then refused ("merchant can not receive payments at this time"). The note shows in the bank's credit message, so matching still works.
   const note = customerUpiId ? `From:${customerUpiId}-Bill-${tr || ref}` : tr || ref;
   // (`tr` is this payment's reference; it travels in the note)
-  const base = `pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(shopName || upiId)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}`;
+  // The minimum valid UPI string: pa, pn, am. (No cu= and no tn=: every extra field is something a UPI app can refuse; the reference is no longer carried in the link.)
+  void note;
+  const base = `pa=${upiPa(upiId)}&pn=${encodeURIComponent(shopName || upiId)}&am=${amount.toFixed(2)}`;
   return {
     phonePeAndroid: `intent://pay?${base}#Intent;scheme=upi;package=com.phonepe.app;end`,
     gpayAndroid: `intent://upi/pay?${base}#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end`,
@@ -102,11 +111,11 @@ export function upiLinkFor(links: ReturnType<typeof buildUpiLinks>, app: UpiApp,
 }
 
 /**
- * The link inside a payment QR drawn by the server (GET /api/pending-payment/<id>/qr, /api/track/<code>/qr): the shop's UPI ID, the amount, and the
- * payment's own reference in the note (tn=: no tr= and no url=, which UPI apps only accept for registered merchants). Nothing here is stored anywhere: the QR is made from live data each time it is asked for.
+ * The link inside a payment QR drawn by the server (GET /api/pending-payment/<id>/qr, /api/track/<code>/qr): the shop's UPI ID, the shop name and the amount,
+ * nothing else (no cu=, tn=, tr= or url=: see upiPa and buildUpiLinks). Nothing here is stored anywhere: the QR is made from live data each time it is asked for.
  */
 export function paymentQrLink(o: { upiId: string; shopName: string; amount: number; reference: string }): string {
-  return `upi://pay?pa=${encodeURIComponent(o.upiId)}&pn=${encodeURIComponent(o.shopName || o.upiId)}&am=${o.amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(o.reference)}`;
+  return `upi://pay?pa=${upiPa(o.upiId)}&pn=${encodeURIComponent(o.shopName || o.upiId)}&am=${o.amount.toFixed(2)}`; // minimum string: no cu=, no tn=
 }
 
 /** A new advance-payment reference: OB-<last 10 characters of the request id>-<6 random>, upper case (a UPI tr= is at most 35 characters, letters and digits). */

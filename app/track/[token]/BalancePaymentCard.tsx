@@ -42,7 +42,7 @@ export default function BalancePaymentCard(p: BalanceCardProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function send(method: "STORE") {
+  async function send(method: "UPI" | "STORE") {
     setBusy(true);
     setError("");
     try {
@@ -100,6 +100,9 @@ export default function BalancePaymentCard(p: BalanceCardProps) {
         p.upi && (
           <div className="mt-3 space-y-3">
             <UpiPayPanel shopName={p.shopName} upiId={p.upi.id} qrSrc={`/api/track/${p.token}/qr`} amount={p.balance} note={upiReference(p.billNo, { balance: true, delivery: false })} shopWhatsapp={p.shopWhatsapp} />
+            <button type="button" className="btn mt-1 min-h-[56px] w-full bg-green-600 text-lg font-extrabold text-white hover:bg-green-700" onClick={() => send("UPI")} disabled={busy}>
+              {busy ? "Sending…" : `✅ Paid ${formatMoney(p.balance)}? Tap to confirm`}
+            </button>
             <button type="button" className="w-full text-center text-sm text-gray-500 underline" onClick={() => setMode("choose")} disabled={busy}>Back</button>
           </div>
         )

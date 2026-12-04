@@ -201,7 +201,7 @@ export default function DeliveryRequestForm(p: DeliveryFormProps) {
 
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <button type="submit" className="btn-primary min-h-[48px] w-full" disabled={busy || (method === "UPI" && total == null)}>
-          {busy ? "Sending…" : "Submit delivery request"}
+          {busy ? "Sending…" : method === "UPI" ? "I have paid, submit request" : "Submit delivery request"}
         </button>
         <button type="button" className="w-full text-center text-sm text-gray-500 underline" onClick={() => setOpen(false)} disabled={busy}>Not now</button>
       </form>

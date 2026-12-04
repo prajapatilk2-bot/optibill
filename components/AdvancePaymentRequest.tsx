@@ -8,7 +8,7 @@ import { useToast } from "@/components/Toast";
 type Phase = "idle" | "pending" | "verified" | "auto";
 const POLL_MS = 3_000;
 /** what the shop is told, by who confirmed it (the server decides; a customer can never set it) */
-const HOW: Record<string, string> = { whatsapp: "detected from bank alert on WhatsApp", companion: "detected from app notification" };
+const HOW: Record<string, string> = { whatsapp: "detected from bank alert on WhatsApp", companion: "detected from app notification", customer: "confirmed by customer" };
 const TTL_MS = 30 * 60_000;
 
 /**
@@ -57,7 +57,7 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
         if (stop) return;
         if (r.appReturned) setAppReturned(true);
         if (r.status !== "shop_verified" && r.status !== "linked") return;
-        const auto = r.confirmedVia === "whatsapp" || r.confirmedVia === "companion" ? r.confirmedVia : "";
+        const auto = r.confirmedVia === "whatsapp" || r.confirmedVia === "companion" || r.confirmedVia === "customer" ? r.confirmedVia : "";
         setHow(auto ? HOW[auto] : "");
         setPhase(auto ? "auto" : "verified");
         onVerified(r.amount);

@@ -175,6 +175,22 @@ export default function PaymentsForm() {
         </section>
       )}
 
+      {owner && previews.length > 0 && (
+        <details className="rounded-lg border border-gray-200 p-3 text-sm" aria-label="Test QR codes">
+          <summary className="cursor-pointer font-semibold text-gray-800">Payment failing in PhonePe / GPay / Paytm? Test QR codes</summary>
+          <p className="mt-2 text-xs text-gray-600">Scan each with the app that fails and pay ₹1. They all pay your first UPI ID. Tell the developer which ones work.</p>
+          <div className="mt-2 flex flex-wrap gap-4">
+            {([["bare", "1. Minimal: pa, pn, am"], ["cu", "2. + cu=INR"], ["tn", "3. + cu=INR + tn=test"], ["encoded", "4. Minimal, but @ written as %40 (the old way)"]] as const).map(([k, label]) => (
+              <div key={k} className="w-36 text-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/shop/1/qr?slot=1&test=${k}&t=${stamp}`} alt={`Test QR ${label}`} width={140} height={140} className="mx-auto h-[140px] w-[140px] rounded-md border border-gray-200 bg-white p-1" />
+                <p className="mt-1 text-xs text-gray-700">{label}</p>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+
       <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3">
         <span>
           <span className="block font-medium text-gray-900">Show UPI on bills</span>
