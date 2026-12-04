@@ -36,6 +36,58 @@ const adapter = new SQLiteAdapter({ databasePath: path.join(CREDENTIALS_DIR, "da
 const incoming = new Map();
 const KEEP_MS = 2 * 60 * 60 * 1000;
 const KEEP_MAX = 300;
+
+// ---- payment receipt detection (PhonePe / GPay / bank alerts -> auto-confirm pending payment)
+// These patterns match UPI payment receipt messages that banks and payment apps send via WhatsApp.
+// All major Indian payment apps and banks use one of these formats.
+const PAYMENT_PATTERNS = [
+  // PhonePe: "You received ₹500 from John Doe"
+  /(?:you\s+)?received\s+(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/i,
+  // GPay / many banks: "Payment of ₹500 received"
+  /payment\s+of\s+(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)\s+received/i,
+  // Generic: "₹500 received" / "Rs.500 credited" / "INR 500 credited"
+  /(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)\s+(?:received|credited)/i,
+  // Bank SMS forwarded: "credited to your a/c ... INR 500" or "credit of INR 500"
+  /credit(?:ed)?\s+(?:of\s+)?(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/i,
+  // Axis / ICICI: "INR 500.00 credited"
+  /(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/i,  // broad fallback — only reached after the verb guards above fail
+];
+
+/** Extract payment amount from a WhatsApp message text. Returns null if not a payment receipt. */
+function extractPaymentAmount(text) {
+  // Quick rejection: must contain at least one payment verb
+  if (!/received|credited|credit|payment/i.test(text)) return null;
+  for (const pattern of PAYMENT_PATTERNS) {
+    const m = text.match(pattern);
+    if (m) {
+      const amount = parseFloat(m[1].replace(/,/g, ""));
+      if (amount > 0 && amount < 1_000_000) return amount; // sanity: 1 paisa to 10 lakh
+    }
+  }
+  return null;
+}
+
+// Callback to OptiBill when a payment receipt message arrives. Fire-and-forget: never throws, never retries.
+const CALLBACK_URL = (process.env.OPTIBILL_CALLBACK_URL || "").trim();
+const CALLBACK_SECRET = (process.env.OPTIBILL_CALLBACK_SECRET || "").trim();
+
+function pushPaymentDetected(sessionId, from, name, text, amount, at) {
+  if (!CALLBACK_URL || !CALLBACK_SECRET) return; // not configured — that is fine
+  try {
+    const body = JSON.stringify({ sessionId, from, name: name || null, text, amount, at });
+    // HMAC-SHA256 so OptiBill can verify the call came from this bridge
+    const sig = crypto.createHmac("sha256", CALLBACK_SECRET).update(body).digest("hex");
+    fetch(CALLBACK_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-optibill-signature": `sha256=${sig}` },
+      body,
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => {}); // ignore network errors — OptiBill will confirm on next poll otherwise
+  } catch {
+    /* never throw from here */
+  }
+}
+
 function rememberIncoming(msg) {
   try {
     if (!msg || !msg.key || msg.key.fromMe) return;
@@ -46,11 +98,16 @@ function rememberIncoming(msg) {
     if (!text) return;
     const ts = Number(msg.messageTimestamp);
     const at = ts > 0 ? (ts < 1e12 ? ts * 1000 : ts) : Date.now();
+    const from = jid.replace(/\D/g, "");
     const list = incoming.get(msg.sessionId) || [];
     const now = Date.now();
-    list.push({ id: String((msg.key && msg.key.id) || at), from: jid.replace(/\D/g, ""), name: msg.pushName || null, text: text.slice(0, 1000), at });
+    list.push({ id: String((msg.key && msg.key.id) || at), from, name: msg.pushName || null, text: text.slice(0, 1000), at });
     while (list.length > KEEP_MAX || (list.length && now - list[0].at > KEEP_MS)) list.shift();
     incoming.set(msg.sessionId, list);
+
+    // Payment receipt detection: if a UPI app or bank just told the shop they received money, notify OptiBill.
+    const amount = extractPaymentAmount(text);
+    if (amount !== null) pushPaymentDetected(msg.sessionId, from, msg.pushName || null, text.slice(0, 500), amount, at);
   } catch {
     /* a message that can't be read is skipped */
   }

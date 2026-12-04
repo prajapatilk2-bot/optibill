@@ -12,6 +12,8 @@ export const N_BILL_FAILED = "BILL_WHATSAPP_FAILED";
 export const N_PAYMENT_CLAIM = "PAYMENT_CLAIM";
 export const N_DELIVERY_REQUEST = "DELIVERY_REQUEST";
 export const N_PAYMENT_AND_DELIVERY = "PAYMENT_AND_DELIVERY";
+// WhatsApp bridge detected a UPI payment receipt and auto-confirmed a pending payment
+export const N_PAYMENT_AUTO_CONFIRMED = "PAYMENT_AUTO_CONFIRMED";
 
 export async function createNotification(type: string, message: string): Promise<void> {
   try {
