@@ -98,7 +98,8 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
 
   // Home delivery is offered when the shop has it on and this bill reaches the shop's minimum order. The minimum itself is internal:
   // it is only compared with here and never shown (nor passed to the form).
-  const canRequestDelivery = !bill.deliveryRequested && deliveryOffered(shop, bill.total) && status !== "OUT_FOR_DELIVERY" && status !== "DELIVERED";
+  // Walk-in orders never get a delivery option — the customer already collected their items in store.
+  const canRequestDelivery = !bill.isWalkin && !bill.deliveryRequested && deliveryOffered(shop, bill.total) && status !== "OUT_FOR_DELIVERY" && status !== "DELIVERED";
   const upiForDelivery = paymentUpi(shop); // null = the shop has no UPI ID / QR at all (then only cash options are shown)
   const dStatus = (bill.deliveryStatus ?? "REQUESTED") as DeliveryStatus;
   const combinedPending = bill.balancePaidWithDelivery && bill.balancePaymentStatus === "PENDING"; // balance + delivery asked as one payment
@@ -162,6 +163,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
         />
       )}
 
+      {!bill.isWalkin && (
       <section className="card p-4">
         <h2 className="mb-4 font-semibold text-gray-800">Order status</h2>
         <ol className="grid" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
@@ -196,6 +198,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
         </p>
         <p className="mt-2 text-center text-xs text-gray-500">Last updated: {formatDateTime(bill.statusUpdatedAt)}</p>
       </section>
+      )}
 
       <section className="card p-4">
         <h2 className="mb-2 font-semibold text-gray-800">Items ordered</h2>
@@ -262,6 +265,13 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
         </section>
       )}
 
+      {bill.isWalkin && (
+        <section className="card p-3 text-center text-sm">
+          <p className="font-semibold text-green-700">✅ Collected in store</p>
+          <p className="mt-1 text-gray-500">Your items were ready at the time of billing.</p>
+        </section>
+      )}
+
       <section id="download-bill" className="card scroll-mt-4 p-4">
         <h2 className="mb-2 font-semibold text-gray-800">Your bill</h2>
         <div className="mb-3 flex items-baseline justify-between">
@@ -275,7 +285,7 @@ async function TrackBody({ bill, shop }: { bill: LoadedBill; shop: Awaited<Retur
       </section>
 
       {/* The customer's home-delivery request and where it stands */}
-      {bill.deliveryRequested && (
+      {!bill.isWalkin && bill.deliveryRequested && (
         <section className="card p-4 text-sm" aria-label="Home delivery">
           <h2 className="mb-2 font-semibold text-gray-800">🛵 Home delivery</h2>
           <p className={`mb-2 rounded-lg px-3 py-2 font-semibold ${dStatus === "DELIVERED" ? "bg-green-50 text-green-800" : dStatus === "OUT" ? "bg-purple-50 text-purple-800" : dStatus === "CONFIRMED" ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-900"}`}>
