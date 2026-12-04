@@ -23,6 +23,7 @@ export default function PaymentsForm() {
   const [upiName2, setUpiName2] = useState(shop.upiName2 ?? "");
   const [enabled, setEnabled] = useState(shop.upiQrEnabled);
   const [primary, setPrimary] = useState<1 | 2>(shop.upiQrPrimary === 2 ? 2 : 1);
+  const [bankNumbers, setBankNumbers] = useState(shop.bankAlertNumbers ?? "");
   const [saving, setSaving] = useState(false);
   const [askPassword, setAskPassword] = useState(false); // the "confirm your password" dialog (changing where customers pay)
   const [stamp, setStamp] = useState(0); // makes the preview picture load again after a save
@@ -31,7 +32,7 @@ export default function PaymentsForm() {
   // Changing a UPI ID, or which one is primary, changes where customers send their money: that needs the password
   const saved1 = shop.upiId ?? "";
   const saved2 = shop.upiId2 ?? "";
-  const destinationChanged = upiId.trim() !== saved1 || upiId2.trim() !== saved2 || (shop.upiQrPrimary === 2 ? 2 : 1) !== primary;
+  const destinationChanged = upiId.trim() !== saved1 || upiId2.trim() !== saved2 || bankNumbers.replace(/\s/g, "") !== (shop.bankAlertNumbers ?? "") || (shop.upiQrPrimary === 2 ? 2 : 1) !== primary;
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -50,7 +51,7 @@ export default function PaymentsForm() {
         method: "PUT",
         json: {
           upiId, upiName, upiId2, upiName2, upiQrEnabled: enabled,
-          ...(owner ? { upiQrPrimary: primary } : {}),
+          ...(owner ? { upiQrPrimary: primary, bankAlertNumbers: bankNumbers } : {}),
           ...(confirmPassword ? { confirmPassword } : {}),
         },
       });
@@ -83,6 +84,7 @@ export default function PaymentsForm() {
     setUpiId(shop.upiId ?? "");
     setUpiId2(shop.upiId2 ?? "");
     setPrimary(shop.upiQrPrimary === 2 ? 2 : 1);
+    setBankNumbers(shop.bankAlertNumbers ?? "");
   }
 
   const previews = [
@@ -160,6 +162,18 @@ export default function PaymentsForm() {
         )}
         {owner && <p className="text-xs text-gray-500">Changing a UPI ID asks for your password when you save.</p>}
       </section>
+
+      {owner && (
+        <section className="space-y-2 border-t border-gray-100 pt-4" aria-label="Bank alert numbers">
+          <h3 className="text-sm font-semibold text-gray-800">Bank alerts on WhatsApp (optional)</h3>
+          <p className="text-xs text-gray-500">
+            If your bank sends credit alerts to this shop&apos;s WhatsApp, enter the bank&apos;s WhatsApp number(s) here (with country code, e.g. 919876543210; separate several with commas).
+            A &ldquo;credited&rdquo; alert from one of these numbers, with the amount (or the OB… reference) of a waiting payment request, confirms it automatically.
+            Messages from any other number are ignored: anyone can send you a WhatsApp, so only a number you list here is trusted. Leave empty to switch this off.
+          </p>
+          <input id="p-bank" aria-label="Bank WhatsApp numbers" className="input" value={bankNumbers} onChange={(e) => setBankNumbers(e.target.value)} placeholder="91XXXXXXXXXX" maxLength={120} inputMode="tel" />
+        </section>
+      )}
 
       <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3">
         <span>

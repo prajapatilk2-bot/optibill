@@ -6,7 +6,7 @@ import { rupees } from "@/lib/whatsapp";
 import { useToast } from "@/components/Toast";
 
 type Phase = "idle" | "pending" | "verified" | "auto";
-const APP_LABEL: Record<string, string> = { phonepe: "PhonePe", gpay: "Google Pay", paytm: "Paytm", bhim: "BHIM", amazonpay: "Amazon Pay", cred: "CRED" };
+const APP_LABEL: Record<string, string> = { phonepe: "PhonePe notification", gpay: "Google Pay notification", paytm: "Paytm notification", bhim: "BHIM notification", amazonpay: "Amazon Pay notification", cred: "CRED notification", whatsapp: "bank alert on WhatsApp" };
 const POLL_MS = 3_000;
 const TTL_MS = 30 * 60_000;
 
@@ -54,7 +54,7 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
         const r = await api<{ status: string; amount: number; paymentApp: string | null }>(`/api/pending-payment/status?sessionKey=${encodeURIComponent(sessionKey)}`);
         if (stop || (r.status !== "shop_verified" && r.status !== "linked")) return;
         const auto = r.paymentApp?.startsWith("auto_") ? r.paymentApp.slice(5) : "";
-        setAutoApp(auto ? APP_LABEL[auto] ?? "UPI app" : "");
+        setAutoApp(auto ? APP_LABEL[auto] ?? "UPI app notification" : "");
         setPhase(auto ? "auto" : "verified");
         onVerified(r.amount);
       } catch {
@@ -144,7 +144,7 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
       )}
       {phase === "auto" && asked && (
         <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800" role="status">
-          ✅ {rupees(asked.amount)} auto-detected from {autoApp || "UPI app"} notification. Proceed to save bill.
+          ✅ {rupees(asked.amount)} auto-detected from {autoApp || "UPI app notification"}. Proceed to save bill.
         </p>
       )}
       {phase === "verified" && asked && (

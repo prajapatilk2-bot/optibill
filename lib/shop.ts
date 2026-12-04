@@ -22,6 +22,7 @@ export const DEFAULT_SHOP: ShopInfo = {
   upiId2: null,
   upiName2: null,
   upiQrPrimary: 1,
+  bankAlertNumbers: null,
   gstEnabled: false,
   gstSlabs: DEFAULT_GST_SLABS,
   defaultGstRate: null,
@@ -59,6 +60,7 @@ export async function getShop(): Promise<ShopInfo> {
     upiId2: r.upiId2,
     upiName2: r.upiName2,
     upiQrPrimary: r.upiQrPrimary === 2 ? 2 : 1,
+    bankAlertNumbers: r.bankAlertNumbers,
     gstEnabled: r.gstEnabled,
     gstSlabs: readSlabs(r.gstSlabs),
     defaultGstRate: r.defaultGstRate,
@@ -77,5 +79,5 @@ export async function getShop(): Promise<ShopInfo> {
  * "minimum order for delivery" is internal and must never reach a customer's browser.
  */
 export function publicShop(shop: ShopInfo): ShopInfo {
-  return { ...shop, shopLat: null, shopLng: null, deliveryEnabled: false, deliveryChargeType: "fixed", deliveryChargeTiers: null, deliveryFixedCharge: null, deliveryPerKm: 0, deliveryMinOrder: null, deliveryNote: null };
+  return { ...shop, bankAlertNumbers: null, shopLat: null, shopLng: null, deliveryEnabled: false, deliveryChargeType: "fixed", deliveryChargeTiers: null, deliveryFixedCharge: null, deliveryPerKm: 0, deliveryMinOrder: null, deliveryNote: null };
 }

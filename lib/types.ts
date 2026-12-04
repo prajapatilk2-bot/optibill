@@ -213,6 +213,7 @@ export interface ShopInfo {
   upiId2: string | null; // second UPI slot (optional)
   upiName2: string | null;
   upiQrPrimary?: 1 | 2; // which UPI the bill form QR shows first
+  bankAlertNumbers?: string | null; // bank WhatsApp numbers whose credit alerts auto-confirm payment requests (owner only)
   gstEnabled: boolean;
   gstSlabs: import("@/lib/gst").GstSlab[];
   defaultGstRate: number | null;

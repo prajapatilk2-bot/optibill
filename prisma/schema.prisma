@@ -107,6 +107,9 @@ model ShopSettings {
   upiName2       String?
   // Which of the two UPI IDs the bill form / customer pages use first (1 or 2)
   upiQrPrimary   Int     @default(1)
+  // WhatsApp numbers (digits with country code, comma separated) of the shop's bank(s) whose credit alerts may auto-confirm a payment request. Only a message FROM one of these
+  // numbers counts: a sender's display name can be anything, a number cannot be faked. Empty = the feature is off.
+  bankAlertNumbers String?
 
   // Subscription (managed by the vendor from the master admin's /admin panel; the deployment follows its LICENSE_KEY)
   subscriptionStatus     String    @default("TRIAL") // TRIAL | ACTIVE | EXPIRED | SUSPENDED

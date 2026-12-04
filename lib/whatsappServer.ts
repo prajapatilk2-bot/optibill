@@ -125,6 +125,18 @@ async function call(c: WhatsappConfig, method: string, path: string, body?: unkn
   return { ok: res.ok, status: res.status, data };
 }
 
+/** A read-only call to the WhatsApp server for the bank-alert poller (null when it is not set up / not reachable). */
+export async function bridgeGet(path: string): Promise<Record<string, unknown> | null> {
+  try {
+    const c = await getWhatsappConfig();
+    if (!isConfigured(c) || !c.sessionId) return null;
+    const r = await call(c, "GET", path.replace("{session}", encodeURIComponent(c.sessionId)));
+    return r.ok ? r.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** connection = the message failed because WhatsApp isn't connected / reachable (as opposed to e.g. a bad customer number) */
 export type SendResult = { ok: true } | { ok: false; error: string; connection?: boolean };
 

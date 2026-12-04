@@ -31,8 +31,34 @@ if (!MASTER_API_KEY || MASTER_API_KEY === "change-this-to-a-long-secret-key" || 
 
 // ---------------------------------------------------------------- WhatsApp (multi-session)
 const adapter = new SQLiteAdapter({ databasePath: path.join(CREDENTIALS_DIR, "database.db") });
+// ---- recent INCOMING text messages, kept in memory only (never logged, never sent anywhere by this server): sessionId -> [{ id, from, name, text, at }]
+// OptiBill asks for them (GET /sessions/:id/incoming?from=<numbers>) and only gets the ones from the numbers it names.
+const incoming = new Map();
+const KEEP_MS = 2 * 60 * 60 * 1000;
+const KEEP_MAX = 300;
+function rememberIncoming(msg) {
+  try {
+    if (!msg || !msg.key || msg.key.fromMe) return;
+    const jid = String(msg.key.remoteJidAlt || msg.key.remoteJid || "");
+    if (!/@s\.whatsapp\.net$/.test(jid)) return; // one-to-one chats with a phone number only (not groups, status, channels)
+    const m = msg.message || {};
+    const text = (m.conversation || (m.extendedTextMessage && m.extendedTextMessage.text) || "").toString();
+    if (!text) return;
+    const ts = Number(msg.messageTimestamp);
+    const at = ts > 0 ? (ts < 1e12 ? ts * 1000 : ts) : Date.now();
+    const list = incoming.get(msg.sessionId) || [];
+    const now = Date.now();
+    list.push({ id: String((msg.key && msg.key.id) || at), from: jid.replace(/\D/g, ""), name: msg.pushName || null, text: text.slice(0, 1000), at });
+    while (list.length > KEEP_MAX || (list.length && now - list[0].at > KEEP_MS)) list.shift();
+    incoming.set(msg.sessionId, list);
+  } catch {
+    /* a message that can't be read is skipped */
+  }
+}
+
 const whatsapp = new Whatsapp({
   adapter,
+  onMessageReceived: rememberIncoming,
   autoLoad: false, // sessions are restored by loadSessionsFromStorage() below, so each gets its own QR tracking
   debugLevel: "silent",
 });
@@ -103,6 +129,17 @@ app.get("/health", (req, res) => {
 app.use((req, res, next) => {
   if (!validKey(req.headers["x-api-key"])) return res.status(401).json({ error: "Unauthorized" });
   next();
+});
+
+// Recent incoming text messages from the NUMBERS YOU NAME (?from=919876543210,917070022222&since=<ms>): nothing else is ever returned.
+app.get("/sessions/:sessionId/incoming", (req, res) => {
+  const { sessionId } = req.params;
+  if (!isValidSessionId(sessionId)) return res.status(400).json({ error: "Invalid sessionId" });
+  const from = new Set(String(req.query.from || "").split(",").map((s) => s.replace(/\D/g, "")).filter((s) => s.length >= 10 && s.length <= 15));
+  if (from.size === 0) return res.json({ messages: [] });
+  const since = Number(req.query.since) || 0;
+  const out = (incoming.get(sessionId) || []).filter((m) => from.has(m.from) && m.at > since).slice(-50);
+  res.json({ messages: out });
 });
 
 // Start (or restart) a shop's WhatsApp session; the QR then appears in /status.

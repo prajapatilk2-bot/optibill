@@ -1,3 +1,4 @@
+import { normalizeBankNumbers } from "@/lib/bankAlert";
 import { prisma } from "@/lib/db";
 import { handle, ok, requiredStr, round2, HttpError } from "@/lib/http";
 import { requireSettingsAccess, requireUser } from "@/lib/session";
@@ -29,8 +30,8 @@ const num = (v: unknown, label: string) => {
 // Keys a Manager may change besides the Tax / GST ones: the low-stock WhatsApp alert switch (Managers run WhatsApp too)
 // WHERE CUSTOMERS PAY is the shop owner's money: only a Super Admin changes it, and must confirm their password. Every QR is drawn from the UPI IDs
 // (no QR image is stored), so the UPI IDs and which one is primary are what that protects.
-const QR_KEYS = ["upiId", "upiId2", "upiQrPrimary"];
-const QR_PASSWORD_KEYS = ["upiId", "upiId2", "upiQrPrimary"];
+const QR_KEYS = ["upiId", "upiId2", "upiQrPrimary", "bankAlertNumbers"]; // (the bank numbers decide whose WhatsApp message can confirm a payment: same trust level)
+const QR_PASSWORD_KEYS = ["upiId", "upiId2", "upiQrPrimary", "bankAlertNumbers"];
 
 const GST_KEYS = ["gstEnabled", "gstSlabs", "defaultGstRate", "lowStockAlerts", "annualReminderEnabled", "annualReminderDays"];
 
@@ -110,6 +111,13 @@ export const PUT = handle(async (req: Request) => {
     if (body.upiQrPrimary !== 1 && body.upiQrPrimary !== 2) throw new HttpError(400, "The primary UPI must be 1 or 2");
     data.upiQrPrimary = body.upiQrPrimary;
   }
+  if ("bankAlertNumbers" in body) {
+    const raw = typeof body.bankAlertNumbers === "string" ? body.bankAlertNumbers.trim() : "";
+    const list = normalizeBankNumbers(raw);
+    if (raw && list.length === 0) throw new HttpError(400, "Enter the bank's WhatsApp number with its country code, like 919876543210");
+    if (list.length > 5) throw new HttpError(400, "At most 5 bank numbers");
+    data.bankAlertNumbers = list.length ? list.join(",") : null;
+  }
   if ("upiQrEnabled" in body) data.upiQrEnabled = body.upiQrEnabled === true;
   if ("deliveryEnabled" in body) data.deliveryEnabled = body.deliveryEnabled === true;
   if ("deliveryChargeType" in body) {
@@ -167,8 +175,8 @@ export const PUT = handle(async (req: Request) => {
   // Changing a UPI ID or which one is primary needs the owner's password in the same request (not just in the browser),
   // so a stolen login or a direct API call can't swap the QR that customers pay to.
   if (QR_PASSWORD_KEYS.some((k) => k in data)) {
-    const cur = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiId: true, upiId2: true, upiQrPrimary: true } });
-    const was: Record<string, unknown> = { upiId: cur?.upiId ?? null, upiId2: cur?.upiId2 ?? null, upiQrPrimary: cur?.upiQrPrimary ?? 1 };
+    const cur = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { upiId: true, upiId2: true, upiQrPrimary: true, bankAlertNumbers: true } });
+    const was: Record<string, unknown> = { upiId: cur?.upiId ?? null, upiId2: cur?.upiId2 ?? null, upiQrPrimary: cur?.upiQrPrimary ?? 1, bankAlertNumbers: cur?.bankAlertNumbers ?? null };
     if (QR_PASSWORD_KEYS.some((k) => k in data && data[k] !== was[k])) {
       if (!(await checkOwnPassword(user.id, body.confirmPassword))) throw new HttpError(403, "Incorrect password.");
     }
