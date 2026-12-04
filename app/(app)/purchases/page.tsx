@@ -77,25 +77,28 @@ export default function PurchasesPage() {
             {rows.map((p) => (
               <li key={p.id} className="card group p-4">
                 {canDelete && <div className="mb-2"><RowCheck bulk={bulk} id={p.id} label={`purchase ${p.invoiceNo || ""}`} /></div>}
-                <Link href={`/purchases/${p.id}`} className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <Link href={`/purchases/${p.id}`} className="min-w-0 flex-1">
                     <p className="truncate font-semibold text-indigo-700">{p.invoiceNo || "(no invoice no.)"}</p>
                     <p className="truncate text-sm text-gray-700">{p.supplier.name}</p>
                     <p className="text-xs text-gray-500">{formatDate(p.invoiceDate)} · {p.itemCount} item{p.itemCount === 1 ? "" : "s"}</p>
-                  </div>
+                  </Link>
                   <div className="shrink-0 text-right">
                     <p className="font-semibold tabular-nums">{formatMoney(p.totalAmount)}</p>
                     <p className="text-xs text-gray-500">GST {formatMoney(p.totalGst)}</p>
-                    <div className="mt-1">{badge(p.status)}</div>
+                    <div className="mt-1 flex items-center justify-end gap-2">
+                      {badge(p.status)}
+                      <Link href={`/purchases/${p.id}/edit`} className="text-xs text-blue-600 hover:underline">✏️ Edit</Link>
+                    </div>
                   </div>
-                </Link>
+                </div>
               </li>
             ))}
           </ul>
           <div className="card hidden overflow-x-auto md:block">
             <table className="w-full">
               <thead className="border-b border-gray-200 bg-gray-50">
-                <tr>{canDelete && <th className="th w-10"><HeaderCheck bulk={bulk} ids={rows.map((p) => p.id)} /></th>}<th className="th">Invoice No</th><th className="th">Date</th><th className="th">Supplier</th><th className="th text-right">Items</th><th className="th text-right">Total</th><th className="th text-right">GST</th><th className="th">Status</th></tr>
+                <tr>{canDelete && <th className="th w-10"><HeaderCheck bulk={bulk} ids={rows.map((p) => p.id)} /></th>}<th className="th">Invoice No</th><th className="th">Date</th><th className="th">Supplier</th><th className="th text-right">Items</th><th className="th text-right">Total</th><th className="th text-right">GST</th><th className="th">Status</th><th className="th w-16"></th></tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {rows.map((p) => (
@@ -108,6 +111,9 @@ export default function PurchasesPage() {
                     <td className="td text-right tabular-nums">{formatMoney(p.totalAmount)}</td>
                     <td className="td text-right tabular-nums">{formatMoney(p.totalGst)}</td>
                     <td className="td">{badge(p.status)}</td>
+                    <td className="td w-16 text-center">
+                      <Link href={`/purchases/${p.id}/edit`} className="text-sm text-blue-600 opacity-0 hover:underline group-hover:opacity-100" title="Edit purchase">✏️</Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
