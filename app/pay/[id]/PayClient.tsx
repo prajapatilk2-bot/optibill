@@ -95,6 +95,50 @@ export default function PayClient(p: {
     void fetch(`/api/pending-payment/${p.id}/opened`, { method: "POST" }).catch(() => {});
   }, [p.id, p.state]);
 
+  // ── visibilitychange: auto-notify shop when customer returns from UPI app ───
+  // When the customer taps a "Pay via PhonePe/GPay" button, the browser tab goes hidden.
+  // When they finish paying and switch back to the browser, the tab becomes visible again.
+  // We detect this return and auto-fire the shop notification — no button tap needed.
+  // Works on Android and iOS. The 5-second minimum avoids false triggers (e.g. a quick
+  // switch to check the amount in another app without paying).
+  const hiddenAtRef = useRef<number | null>(null);
+  const autoNotifiedRef = useRef(false);
+  useEffect(() => {
+    if (p.state !== "open" || !p.upi?.id) return;
+    const handleVisibility = () => {
+      if (document.hidden) {
+        hiddenAtRef.current = Date.now();
+      } else if (hiddenAtRef.current != null) {
+        const awayMs = Date.now() - hiddenAtRef.current;
+        hiddenAtRef.current = null;
+        // Away 5 s – 30 min: plausible UPI payment window
+        if (awayMs < 5_000 || awayMs > 30 * 60_000) return;
+        if (autoNotifiedRef.current) return; // already fired
+        autoNotifiedRef.current = true;
+        // Check if shop already confirmed (e.g. via SMS auto-detect) before notifying
+        void (async () => {
+          try {
+            const r = await fetch(`/api/pending-payment/${p.id}/check`, { cache: "no-store" });
+            if (r.ok) {
+              const d = (await r.json()) as { status: string; confirmedVia: string | null };
+              if (d.status === "shop_verified" || d.status === "linked") {
+                setAutoConfirmedVia(d.confirmedVia || "manual");
+                setAutoConfirmed(true);
+                return; // already done — skip customer-confirm
+              }
+            }
+          } catch { /* network hiccup */ }
+          // Not confirmed yet — auto-send the notification (same path as button tap)
+          void confirmPaid();
+        })();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  // confirmPaid uses only p.id (stable prop) and state setters (stable refs) — no extra deps needed
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.state, p.id, p.upi?.id]);
+
   // ── customer confirm button handler ────────────────────────────────────────
   async function confirmPaid() {
     setBusy(true);
@@ -211,20 +255,21 @@ export default function PayClient(p: {
             shopWhatsapp={p.shopWhatsapp}
           />
 
-          {/* customer confirm button — tap after paying if the page hasn't auto-confirmed yet */}
+          {/* customer confirm button — backup if visibilitychange didn't fire (e.g. iPhone quirks) */}
           <div className="mt-4 rounded-xl border-2 border-green-300 bg-green-50 p-3">
-            <p className="mb-2 text-sm font-semibold text-green-900">Paid? Let the shop know instantly:</p>
+            <p className="mb-1.5 text-sm font-semibold text-green-900">After paying, just come back to this page.</p>
+            <p className="mb-2 text-xs text-gray-600">We&apos;ll notify the shop automatically. If nothing happens after a few seconds, tap below:</p>
             <button
               type="button"
-              className="btn min-h-[56px] w-full bg-green-600 text-lg font-extrabold text-white hover:bg-green-700 active:scale-95"
+              className="btn min-h-[52px] w-full bg-green-600 text-base font-bold text-white hover:bg-green-700 active:scale-95"
               onClick={confirmPaid}
               disabled={busy || secsLeft === 0}
             >
-              {busy ? "Sending…" : `✅ I paid ${formatMoney(p.amount)} — tap to confirm`}
+              {busy ? "Notifying shop…" : `✅ I paid — notify shop`}
             </button>
             {error && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
             <p className="mt-1.5 text-center text-xs text-gray-500">
-              Or just wait — the page updates automatically when {p.shopName} confirms your payment.
+              The page checks automatically when you return from your UPI app.
             </p>
           </div>
         </>

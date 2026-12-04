@@ -80,6 +80,44 @@ export default function BalancePaymentCard(p: BalanceCardProps) {
     return () => { stop = true; clearInterval(t); };
   }, [mode, p.token]);
 
+  // ── visibilitychange: auto-notify shop when customer returns from UPI app ───
+  // Mirrors the same logic in PayClient.tsx — see comments there.
+  const hiddenAtRef = useRef<number | null>(null);
+  const autoNotifiedRef = useRef(false);
+  useEffect(() => {
+    if (mode !== "upi") return;
+    const handleVisibility = () => {
+      if (document.hidden) {
+        hiddenAtRef.current = Date.now();
+      } else if (hiddenAtRef.current != null) {
+        const awayMs = Date.now() - hiddenAtRef.current;
+        hiddenAtRef.current = null;
+        if (awayMs < 5_000 || awayMs > 30 * 60_000) return;
+        if (autoNotifiedRef.current) return;
+        autoNotifiedRef.current = true;
+        void (async () => {
+          // Check if already confirmed first
+          try {
+            const r = await fetch(`/api/track/${p.token}/check`, { cache: "no-store" });
+            if (r.ok) {
+              const d = (await r.json()) as { balancePaymentStatus: string | null; amountDue: number };
+              if (d.balancePaymentStatus === "CONFIRMED" || d.amountDue <= 0) {
+                setUpiPanelAutoConfirmed(true);
+                return;
+              }
+            }
+          } catch { /* network hiccup */ }
+          // Auto-send notification (same as button tap)
+          void send("UPI");
+        })();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  // send uses only p.token (stable prop) and state setters — no extra deps needed
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, p.token]);
+
   // ── countdown timer (only shown while UPI panel is open) ──────────────────
   const panelOpenedAt = useRef<number | null>(null);
   const [secsLeft, setSecsLeft] = useState<number | null>(null);
@@ -209,19 +247,20 @@ export default function BalancePaymentCard(p: BalanceCardProps) {
               shopWhatsapp={p.shopWhatsapp}
             />
 
-            {/* confirm button */}
+            {/* confirm button — backup if visibilitychange didn't fire */}
             <div className="rounded-xl border-2 border-green-300 bg-green-50 p-3">
-              <p className="mb-2 text-sm font-semibold text-green-900">Paid? Let the shop know instantly:</p>
+              <p className="mb-1.5 text-sm font-semibold text-green-900">After paying, just come back to this page.</p>
+              <p className="mb-2 text-xs text-gray-600">We&apos;ll notify the shop automatically. If nothing happens after a few seconds, tap below:</p>
               <button
                 type="button"
-                className="btn min-h-[56px] w-full bg-green-600 text-lg font-extrabold text-white hover:bg-green-700 active:scale-95"
+                className="btn min-h-[52px] w-full bg-green-600 text-base font-bold text-white hover:bg-green-700 active:scale-95"
                 onClick={() => send("UPI")}
                 disabled={busy}
               >
-                {busy ? "Sending…" : `✅ I paid ${formatMoney(p.balance)} — tap to confirm`}
+                {busy ? "Notifying shop…" : `✅ I paid — notify shop`}
               </button>
               <p className="mt-1.5 text-center text-xs text-gray-500">
-                Or just wait — the page updates automatically when {p.shopName} confirms your payment.
+                The page checks automatically when you return from your UPI app.
               </p>
             </div>
 
