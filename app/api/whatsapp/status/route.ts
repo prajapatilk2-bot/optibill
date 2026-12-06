@@ -1,5 +1,5 @@
 import { handle, ok } from "@/lib/http";
-import { requireSettingsAccess, requireUser } from "@/lib/session";
+import { requireWhatsAppAccess, requireUser } from "@/lib/session";
 import { getWhatsappStatus } from "@/lib/whatsappServer";
 import { currentWhatsappState, rememberWhatsappStatus } from "@/lib/whatsappState";
 
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export const GET = handle(async (req: Request) => {
   if (new URL(req.url).searchParams.get("full") === "1") {
-    await requireSettingsAccess();
+    await requireWhatsAppAccess();
     const status = await getWhatsappStatus();
     await rememberWhatsappStatus(status).catch(() => {});
     return ok(status);

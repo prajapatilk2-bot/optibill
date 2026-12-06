@@ -50,6 +50,7 @@ export const PERMISSION_GROUPS = [
       { key: "permanent_delete", label: "Permanently Delete (from recycle bin)" },
       { key: "manage_users", label: "Manage Users (add/edit/disable)" },
       { key: "change_settings", label: "Change Settings" },
+      { key: "manage_whatsapp", label: "Connect / Manage WhatsApp" },
     ],
   },
 ] as const;
@@ -125,4 +126,15 @@ export const hasAnyPermission = (user: PermissionSubject | null | undefined, ...
 export function settingsAccess(user: PermissionSubject | null | undefined): "full" | "limited" | "none" {
   if (hasPermission(user, "change_settings")) return "full";
   return user?.role === "MANAGER" ? "limited" : "none";
+}
+
+/**
+ * WhatsApp settings access: true for Super Admin, Manager, anyone with change_settings OR the new manage_whatsapp permission.
+ * This is a narrower check that lets staff be given WhatsApp-only access without granting full settings.
+ */
+export function canManageWhatsApp(user: PermissionSubject | null | undefined): boolean {
+  if (!user) return false;
+  if (user.role === "SUPER_ADMIN" || user.role === "MASTER_ADMIN") return true;
+  if (user.role === "MANAGER") return true;
+  return hasPermission(user, "manage_whatsapp") || hasPermission(user, "change_settings");
 }

@@ -178,9 +178,10 @@ app.use(cors());
 app.use(express.json());
 
 // No key needed: lets Render (and you) check that the server is alive.
-app.get("/health", (req, res) => {
-  res.json({ ok: true });
-});
+// Also used by external uptime monitors (UptimeRobot, BetterUptime, etc.) to keep the service warm.
+// Set a monitor to ping /ping every 5 minutes if you're on Render Free tier.
+app.get("/health", (req, res) => res.json({ ok: true }));
+app.get("/ping", (req, res) => res.json({ ok: true, ts: Date.now() }));
 
 // Everything below needs the master key in the "x-api-key" header.
 app.use((req, res, next) => {

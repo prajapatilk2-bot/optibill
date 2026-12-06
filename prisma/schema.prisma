@@ -134,6 +134,9 @@ model ShopSettings {
   deliveryPerKm          Float     @default(0) // the rate when deliveryChargeType = "per_km"
   deliveryMinOrder       Float?
   deliveryNote           String?
+  // Dashboard: JSON array of section keys (e.g. ["payment_modes","outstanding_due"]) hidden from non-owner users.
+  // null / empty = show every section. Owner sets this in Settings → Dashboard tab.
+  staffDashboardHide     String?
   updatedAt              DateTime  @updatedAt
 }
 

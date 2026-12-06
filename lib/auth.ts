@@ -1,7 +1,11 @@
 import { SignJWT, jwtVerify } from "jose";
 
 export const COOKIE_NAME = "optibill_token";
-const MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
+// 30-day lifetime: staff use the app every day, so a 7-day window caused frequent "logged out" complaints.
+// The tokenVersion mechanism (bumped on password change/reset) still ends old sessions immediately when needed.
+const MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
+// Refresh the cookie when this many seconds remain so active users never see the login page
+export const REFRESH_THRESHOLD_SECONDS = 60 * 60 * 24 * 7; // refresh if < 7 days left
 
 function secret() {
   const s = process.env.JWT_SECRET;

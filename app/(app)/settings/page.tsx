@@ -12,8 +12,9 @@ import ChangePasswordForm from "@/components/ChangePasswordForm";
 import CategoriesPanel from "@/components/settings/CategoriesPanel";
 import ExportPanel from "@/components/settings/ExportPanel";
 import WhatsAppPanel from "@/components/settings/WhatsAppPanel";
+import DashboardVisibilityForm from "@/components/settings/DashboardVisibilityForm";
 import { useUser } from "@/components/SessionContext";
-import { hasPermission, settingsAccess } from "@/lib/permissions";
+import { hasPermission, settingsAccess, canManageWhatsApp } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/session-types";
 
 // Which settings tabs a user sees: Change Settings (everything) / the Manager's limited part / Users and Export Data have their own permission.
@@ -25,7 +26,10 @@ const TABS = [
   { key: "delivery", label: "🚚 Delivery", allow: full },
   { key: "payments", label: "💳 Payments", allow: full },
   { key: "categories", label: "🏷️ Categories", allow: limited },
-  { key: "whatsapp", label: "💬 WhatsApp", allow: limited },
+  // WhatsApp tab: visible to managers/full-settings users AND anyone with the manage_whatsapp permission
+  { key: "whatsapp", label: "💬 WhatsApp", allow: (u: SessionUser) => canManageWhatsApp(u) },
+  // Dashboard customization: only the owner (Super Admin) can configure what staff sees
+  { key: "dashboard", label: "📊 Dashboard", allow: full },
   { key: "export", label: "📤 Export Data", allow: (u: SessionUser) => hasPermission(u, "export_data") },
   { key: "users", label: "👥 Users", allow: (u: SessionUser) => hasPermission(u, "manage_users") },
   { key: "account", label: "🔑 Account", allow: () => true },
@@ -70,6 +74,7 @@ export default function SettingsPage() {
         {tab === "payments" && <PaymentsForm />}
         {tab === "categories" && <CategoriesPanel />}
         {tab === "whatsapp" && <WhatsAppPanel />}
+        {tab === "dashboard" && <DashboardVisibilityForm />}
         {tab === "export" && <ExportPanel />}
         {tab === "users" && <UsersPanel />}
         {tab === "account" && (

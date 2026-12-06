@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { handle, ok, HttpError } from "@/lib/http";
-import { requireSettingsAccess, type SessionUser } from "@/lib/session";
+import { requireWhatsAppAccess, type SessionUser } from "@/lib/session";
 import { isSuperAdmin } from "@/lib/roles";
 import { getWhatsappSettings, isConfigured, regenerateSessionId } from "@/lib/whatsappServer";
 import { readBody, whatsappSettingsSchema } from "@/lib/schemas";
@@ -36,14 +36,14 @@ async function view(user: SessionUser) {
 }
 
 export const GET = handle(async () => {
-  const user = await requireSettingsAccess();
+  const user = await requireWhatsAppAccess();
   return ok(await view(user));
 });
 
 // Partial update: send only what changed. { autoSend, autoSendStatus } or { regenerateSessionId: true } (shop owner only).
 // The server address, API key and Session ID can no longer be typed in: they are environment variables / generated.
 export const PUT = handle(async (req: Request) => {
-  const user = await requireSettingsAccess();
+  const user = await requireWhatsAppAccess();
   const body = await readBody(req, whatsappSettingsSchema);
   const data: Record<string, unknown> = {};
 

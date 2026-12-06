@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: optibill-whatsapp
+    env: node
+    plan: starter
+    rootDir: whatsapp-bridge
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    # Only redeploy the bridge when whatsapp-bridge files change.
+    # OptiBill main-app pushes (app/, prisma/, etc.) will NOT trigger a bridge restart,
+    # which prevents the WhatsApp session from being wiped on every code push.
+    filter:
+      paths:
+        - whatsapp-bridge/**
+    disk:
+      name: wa-sessions
+      mountPath: /opt/render/project/src/wa_credentials
+      sizeGB: 1
+    envVars:
+      - key: MASTER_API_KEY
+        sync: false
+      - key: PORT
+        value: 3001
+      - key: CREDENTIALS_DIR
+        value: /opt/render/project/src/wa_credentials
+      - key: OPTIBILL_CALLBACK_URL
+        sync: false
+      - key: OPTIBILL_CALLBACK_SECRET
+        sync: false

@@ -224,6 +224,7 @@ export interface ShopInfo {
   deliveryPerKm: number;
   deliveryMinOrder: number | null;
   deliveryNote: string | null;
+  staffDashboardHide?: string[] | null; // section keys hidden from non-owner staff; null/empty = show all (owner only)
 }
 
 export interface UserRow {

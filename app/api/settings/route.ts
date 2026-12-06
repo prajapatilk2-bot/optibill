@@ -142,6 +142,17 @@ export const PUT = handle(async (req: Request) => {
 
   if ("lowStockAlerts" in body) data.lowStockAlerts = body.lowStockAlerts === true; // WhatsApp the owner when stock reaches its alert level
 
+  // Dashboard visibility: which sections to hide from non-owner staff (array of section keys; only Super Admin can change this)
+  if ("staffDashboardHide" in body) {
+    if (isSuperAdmin(user)) {
+      const hide = body.staffDashboardHide;
+      if (!Array.isArray(hide)) throw new HttpError(400, "staffDashboardHide must be an array");
+      const valid = ["stats", "balance_collections", "outstanding_due", "reminders", "low_stock", "payment_modes", "recent_bills"];
+      const cleaned = hide.filter((k: unknown) => typeof k === "string" && valid.includes(k));
+      data.staffDashboardHide = cleaned.length ? JSON.stringify(cleaned) : null;
+    }
+  }
+
   if ("annualReminderEnabled" in body) data.annualReminderEnabled = body.annualReminderEnabled === true;
   if ("annualReminderDays" in body) {
     const d = Number(body.annualReminderDays);

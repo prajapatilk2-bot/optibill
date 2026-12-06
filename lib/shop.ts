@@ -33,6 +33,7 @@ export const DEFAULT_SHOP: ShopInfo = {
   deliveryPerKm: 0,
   deliveryMinOrder: null,
   deliveryNote: null,
+  staffDashboardHide: null,
 };
 
 const NO_ICON = Object.fromEntries(Object.values(Prisma.ShopSettingsScalarFieldEnum).filter((f) => f !== "shopAppIcon").map((f) => [f, true])) as Prisma.ShopSettingsSelect & { [K in Prisma.ShopSettingsScalarFieldEnum]?: true };
@@ -71,6 +72,10 @@ export async function getShop(): Promise<ShopInfo> {
     deliveryPerKm: r.deliveryPerKm,
     deliveryMinOrder: r.deliveryMinOrder,
     deliveryNote: r.deliveryNote,
+    staffDashboardHide: (() => {
+      try { const a = JSON.parse(r.staffDashboardHide ?? "null"); return Array.isArray(a) ? a.filter((s: unknown) => typeof s === "string") : null; }
+      catch { return null; }
+    })(),
   };
 }
 

@@ -6,7 +6,7 @@ import { logSecurity } from "@/lib/securityLog";
 import { prisma } from "@/lib/db";
 import { HttpError } from "@/lib/http";
 import { isRole, type Role } from "@/lib/roles";
-import { hasAnyPermission, resolvePermissions, settingsAccess, type PermissionKey } from "@/lib/permissions";
+import { hasAnyPermission, resolvePermissions, settingsAccess, canManageWhatsApp, type PermissionKey } from "@/lib/permissions";
 import { getSubscription } from "@/lib/subscription";
 import type { SessionUser } from "@/lib/session-types";
 
@@ -83,6 +83,16 @@ export async function requirePermission(...keys: PermissionKey[]): Promise<Sessi
 export async function requireSettingsAccess(): Promise<SessionUser> {
   const user = await requireUser();
   if (settingsAccess(user) === "none") throw denied(user, "needs settings access");
+  return user;
+}
+
+/**
+ * WhatsApp API routes: accepts Super Admin, Master Admin, Manager, users with change_settings OR manage_whatsapp.
+ * This lets a shop owner give a staff member WhatsApp-only access without granting full settings.
+ */
+export async function requireWhatsAppAccess(): Promise<SessionUser> {
+  const user = await requireUser();
+  if (!canManageWhatsApp(user)) throw denied(user, "needs manage_whatsapp or settings access");
   return user;
 }
 

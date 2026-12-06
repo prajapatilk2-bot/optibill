@@ -25,7 +25,7 @@ interface NavItem {
   badge?: "reminders" | "whatsapp";
 }
 
-const canSettings = (u: SessionUser) => settingsAccess(u) !== "none" || hasAnyPermission(u, "manage_users", "export_data");
+const canSettings = (u: SessionUser) => settingsAccess(u) !== "none" || hasAnyPermission(u, "manage_users", "export_data", "manage_whatsapp");
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "📊" },
   { href: "/billing", label: "Billing", icon: "🧾", allow: (u) => hasAnyPermission(u, "view_bills", "create_bills", "edit_bills") },
@@ -124,6 +124,19 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
     }
     if (pathname !== "/dashboard") fetch("/api/dashboard", { cache: "no-store" }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Silently refresh the session cookie once per browser session if it is about to expire.
+  // This prevents the "logged out again and again" problem for users who use the app every day.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("optibill-touched")) return;
+      sessionStorage.setItem("optibill-touched", "1");
+    } catch {
+      return;
+    }
+    fetch("/api/auth/touch", { method: "POST", credentials: "same-origin" }).catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const who = (

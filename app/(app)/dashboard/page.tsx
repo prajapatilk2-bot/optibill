@@ -9,8 +9,8 @@ import { EmptyState, PageHeader, PaymentStatusBadge } from "@/components/ui";
 import { DashboardSkeleton } from "@/components/Skeleton";
 import useSWR from "swr";
 import { useToast } from "@/components/Toast";
-import { useUser } from "@/components/SessionContext";
-import { hasPermission } from "@/lib/permissions";
+import { useUser, useShop } from "@/components/SessionContext";
+import { hasPermission, settingsAccess } from "@/lib/permissions";
 import WhatsappBanner from "@/components/WhatsappBanner";
 import MasterDashboard from "@/components/MasterDashboard";
 import { useAppState } from "@/lib/useAppState";
@@ -34,10 +34,16 @@ export default function DashboardPage() {
 function ShopDashboard() {
   const toast = useToast();
   const user = useUser();
+  const shop = useShop();
   // Cached (SWR): coming back to the dashboard shows the last numbers at once and refreshes them quietly.
   // The two requests start together, not one after the other.
   const sees = hasPermission(user, "edit_customers"); // same people who may open the Reminders page
   const canStock = hasPermission(user, "view_stock");
+
+  // Dashboard section visibility: owners always see everything; staff see only what the owner configured.
+  const isOwner = settingsAccess(user) === "full";
+  const hiddenSections = new Set<string>(isOwner ? [] : (shop.staffDashboardHide ?? []));
+  const showSection = (key: string) => !hiddenSections.has(key);
   const { data: d, error } = useSWR<Dashboard>("/api/dashboard");
   const { data: app } = useAppState(); // shared with the sidebar: customers due for the annual checkup
   const due = sees ? app?.reminders.count ?? 0 : 0;
@@ -70,41 +76,47 @@ function ShopDashboard() {
         <Link href="/billing/new" className="btn-primary">+ New Bill</Link>
       </PageHeader>
 
-      <div className={`mb-4 grid grid-cols-2 gap-3 ${stats.length >= 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
-        {stats.map((s) => (
-          <div key={s.label} className="card p-4">
-            <p className="text-xs font-medium text-gray-500 sm:text-sm">{s.icon} {s.label}</p>
-            <p className={`mt-1 text-xl font-bold sm:text-2xl ${s.tone}`}>{s.value}</p>
-            {"sub" in s && s.sub && <p className="mt-0.5 text-[11px] leading-tight text-gray-500">{s.sub}</p>}
-          </div>
-        ))}
-      </div>
+      {showSection("stats") && (
+        <div className={`mb-4 grid grid-cols-2 gap-3 ${stats.length >= 5 ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
+          {stats.map((s) => (
+            <div key={s.label} className="card p-4">
+              <p className="text-xs font-medium text-gray-500 sm:text-sm">{s.icon} {s.label}</p>
+              <p className={`mt-1 text-xl font-bold sm:text-2xl ${s.tone}`}>{s.value}</p>
+              {"sub" in s && s.sub && <p className="mt-0.5 text-[11px] leading-tight text-gray-500">{s.sub}</p>}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Money received TODAY on bills made on earlier days: it never shows in "Today's Sales" (those are today's bills only) */}
-      <section className="card mb-4 border-emerald-200 bg-emerald-50/50 p-4" aria-label="Balance collections today">
-        <h2 className="font-semibold text-gray-800">💰 Balance Collections Today</h2>
-        <p className="mt-1 text-3xl font-extrabold text-emerald-700">{formatMoney(d.balanceToday.total)}</p>
-        <p className="text-sm text-gray-600">{d.balanceToday.count} payment{d.balanceToday.count === 1 ? "" : "s"}</p>
-        <p className="mt-1 text-sm text-gray-800">
-          {d.balanceToday.count === 0
-            ? "No balance collected yet today."
-            : d.balanceToday.byMode.filter((m) => m.total > 0).map((m) => `${m.mode} ${formatMoney(m.total)}`).join(" | ")}
-        </p>
-      </section>
+      {showSection("balance_collections") && (
+        <section className="card mb-4 border-emerald-200 bg-emerald-50/50 p-4" aria-label="Balance collections today">
+          <h2 className="font-semibold text-gray-800">💰 Balance Collections Today</h2>
+          <p className="mt-1 text-3xl font-extrabold text-emerald-700">{formatMoney(d.balanceToday.total)}</p>
+          <p className="text-sm text-gray-600">{d.balanceToday.count} payment{d.balanceToday.count === 1 ? "" : "s"}</p>
+          <p className="mt-1 text-sm text-gray-800">
+            {d.balanceToday.count === 0
+              ? "No balance collected yet today."
+              : d.balanceToday.byMode.filter((m) => m.total > 0).map((m) => `${m.mode} ${formatMoney(m.total)}`).join(" | ")}
+          </p>
+        </section>
+      )}
 
       {/* Money still owed on partial + unpaid bills (all dates) */}
-      <div className={`card mb-4 flex items-center justify-between gap-3 p-4 ${d.outstanding.bills > 0 ? "border-red-200 bg-red-50" : ""}`}>
-        <div>
-          <p className="text-xs font-medium text-gray-500 sm:text-sm">⏳ Total Outstanding Due</p>
-          <p className={`mt-1 text-2xl font-bold ${d.outstanding.bills > 0 ? "text-red-600" : "text-gray-900"}`}>{formatMoney(d.outstanding.amount)}</p>
+      {showSection("outstanding_due") && (
+        <div className={`card mb-4 flex items-center justify-between gap-3 p-4 ${d.outstanding.bills > 0 ? "border-red-200 bg-red-50" : ""}`}>
+          <div>
+            <p className="text-xs font-medium text-gray-500 sm:text-sm">⏳ Total Outstanding Due</p>
+            <p className={`mt-1 text-2xl font-bold ${d.outstanding.bills > 0 ? "text-red-600" : "text-gray-900"}`}>{formatMoney(d.outstanding.amount)}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-2xl font-bold text-gray-900">{d.outstanding.bills}</p>
+            <p className="text-xs text-gray-500">bill{d.outstanding.bills === 1 ? "" : "s"} with pending dues</p>
+          </div>
         </div>
-        <div className="text-right">
-          <p className="text-2xl font-bold text-gray-900">{d.outstanding.bills}</p>
-          <p className="text-xs text-gray-500">bill{d.outstanding.bills === 1 ? "" : "s"} with pending dues</p>
-        </div>
-      </div>
+      )}
 
-      {due > 0 && (
+      {due > 0 && showSection("reminders") && (
         <section className="card mb-4 flex flex-wrap items-center justify-between gap-3 border-indigo-200 bg-indigo-50 p-4" aria-label="Annual checkup reminders">
           <p className="font-semibold text-indigo-900">📋 {due} customer{due === 1 ? "" : "s"} due for annual checkup</p>
           <Link href="/reminders" className="btn-primary">View List →</Link>
@@ -112,43 +124,47 @@ function ShopDashboard() {
       )}
 
       {/* Stock alerts: always shown (green when healthy) */}
-      {d.lowStock.length === 0 ? (
-        <section className="card mb-4 border-green-200 bg-green-50 p-4" aria-label="Stock alerts">
-          <p className="font-semibold text-green-800">✓ All stock levels are healthy</p>
-        </section>
-      ) : (
-        <section className="card mb-4 overflow-hidden border-orange-300 p-0" aria-label="Stock alerts">
-          <h2 className={`px-4 py-2.5 font-semibold ${d.lowStock.some((c) => c.status === "OUT") ? "bg-red-50 text-red-800" : "bg-orange-50 text-orange-800"}`}>
-            ⚠️ Low Stock Alert ({d.lowStock.length} item{d.lowStock.length === 1 ? "" : "s"})
-          </h2>
-          <ul className="divide-y divide-gray-100 px-4">
-            {d.lowStock.slice(0, 5).map((c) => (
-              <li key={c.id} className="flex items-center gap-2 py-2 text-sm">
-                <span aria-hidden="true">{c.status === "OUT" ? "🔴" : "🟡"}</span>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${c.status === "OUT" ? "bg-red-100 text-red-800" : "bg-orange-100 text-orange-800"}`}>{c.status === "OUT" ? "Out of Stock" : "Low Stock"}</span>
-                <span className="min-w-0 flex-1 truncate font-medium text-gray-800">{c.name}</span>
-                <span className="shrink-0 text-gray-600">
-                  {c.quantity} {c.unit} left{c.status === "LOW" ? ` (alert at ${c.minimumStock})` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-            {d.lowStock.length > 5 ? (
-              canStock ? <Link href="/stock?filter=low" className="text-sm font-medium text-indigo-600 hover:underline">+{d.lowStock.length - 5} more</Link> : <span className="text-sm text-gray-500">+{d.lowStock.length - 5} more</span>
-            ) : <span />}
-            {canStock && <Link href="/stock?filter=low" className="btn-secondary">View All Stock</Link>}
-          </div>
+      {showSection("low_stock") && (
+        d.lowStock.length === 0 ? (
+          <section className="card mb-4 border-green-200 bg-green-50 p-4" aria-label="Stock alerts">
+            <p className="font-semibold text-green-800">✓ All stock levels are healthy</p>
+          </section>
+        ) : (
+          <section className="card mb-4 overflow-hidden border-orange-300 p-0" aria-label="Stock alerts">
+            <h2 className={`px-4 py-2.5 font-semibold ${d.lowStock.some((c) => c.status === "OUT") ? "bg-red-50 text-red-800" : "bg-orange-50 text-orange-800"}`}>
+              ⚠️ Low Stock Alert ({d.lowStock.length} item{d.lowStock.length === 1 ? "" : "s"})
+            </h2>
+            <ul className="divide-y divide-gray-100 px-4">
+              {d.lowStock.slice(0, 5).map((c) => (
+                <li key={c.id} className="flex items-center gap-2 py-2 text-sm">
+                  <span aria-hidden="true">{c.status === "OUT" ? "🔴" : "🟡"}</span>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${c.status === "OUT" ? "bg-red-100 text-red-800" : "bg-orange-100 text-orange-800"}`}>{c.status === "OUT" ? "Out of Stock" : "Low Stock"}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium text-gray-800">{c.name}</span>
+                  <span className="shrink-0 text-gray-600">
+                    {c.quantity} {c.unit} left{c.status === "LOW" ? ` (alert at ${c.minimumStock})` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+              {d.lowStock.length > 5 ? (
+                canStock ? <Link href="/stock?filter=low" className="text-sm font-medium text-indigo-600 hover:underline">+{d.lowStock.length - 5} more</Link> : <span className="text-sm text-gray-500">+{d.lowStock.length - 5} more</span>
+              ) : <span />}
+              {canStock && <Link href="/stock?filter=low" className="btn-secondary">View All Stock</Link>}
+            </div>
+          </section>
+        )
+      )}
+
+      {showSection("payment_modes") && (
+        <section className="card mb-4 p-4">
+          <h2 className="mb-1 font-semibold text-gray-800">Today&apos;s Payment Modes</h2>
+          <p className="mb-3 text-xs text-gray-500">Money received today, by mode</p>
+          <PaymentBreakdown stats={d.paymentBreakdown} />
         </section>
       )}
 
-      <section className="card mb-4 p-4">
-        <h2 className="mb-1 font-semibold text-gray-800">Today&apos;s Payment Modes</h2>
-        <p className="mb-3 text-xs text-gray-500">Money received today, by mode</p>
-        <PaymentBreakdown stats={d.paymentBreakdown} />
-      </section>
-
-      <section className="card">
+      {showSection("recent_bills") && <section className="card">
         <h2 className="border-b border-gray-100 p-4 font-semibold text-gray-800">Recent Bills</h2>
         {d.recentBills.length === 0 ? (
           <EmptyState icon="🧾" title="No bills yet" hint="Your latest bills will appear here." action={<Link href="/billing/new" className="btn-primary">Create first bill</Link>} />
@@ -201,7 +217,7 @@ function ShopDashboard() {
             </table>
           </>
         )}
-      </section>
+      </section>}
     </>
   );
 }
