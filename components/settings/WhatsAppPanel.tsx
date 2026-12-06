@@ -31,6 +31,12 @@ type Status = {
 };
 
 const POLL_MS = 3000;
+// After clicking "Start WhatsApp", the bridge initialises the session asynchronously.
+// The first status call (done right inside the start route) often returns noSession: true
+// before the bridge has had time to register the session, which would stop polling before
+// the QR code ever appears.  We keep polling for GRACE_MS after the user clicks Start so
+// the QR has time to show up even if the first few responses say noSession.
+const GRACE_MS = 20_000;
 
 function Switch({ checked, onChange, title, hint }: { checked: boolean; onChange: (v: boolean) => void; title: string; hint?: string }) {
   return (
@@ -60,6 +66,8 @@ export default function WhatsAppPanel() {
   const [saving, setSaving] = useState<"" | "auto" | "regen">("");
   const [busy, setBusy] = useState<"" | "start" | "disconnect" | "test">("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Timestamp (ms) of the last "Start WhatsApp" click; null once the QR or connection arrives.
+  const startedAt = useRef<number | null>(null);
 
   const fill = useCallback((s: Settings) => {
     setSettings(s);
@@ -82,6 +90,8 @@ export default function WhatsAppPanel() {
     try {
       const st = await api<Status>("/api/whatsapp/status?full=1");
       setStatus(st);
+      // Once a QR appears or the phone is connected, the grace period is no longer needed.
+      if (st.qr || st.connected) startedAt.current = null;
       // the banner / sidebar dot follow a connect or disconnect done here at once (not only at their next 2-minute check)
       if (lastConnected.current !== st.connected) {
         lastConnected.current = st.connected;
@@ -100,7 +110,10 @@ export default function WhatsAppPanel() {
   }, [configured, refreshStatus]);
 
   // ... and keep checking every few seconds while waiting for the QR scan / the connection.
-  const waiting = !!status && !status.connected && !status.offline && !status.notConfigured && !status.noSession;
+  // During the grace period after clicking Start, keep polling even when noSession is true
+  // (the bridge hasn't had time to register the new session yet — QR will appear soon).
+  const inGrace = !!(startedAt.current && Date.now() - startedAt.current < GRACE_MS);
+  const waiting = !!status && !status.connected && !status.offline && !status.notConfigured && (!status.noSession || inGrace);
   useEffect(() => {
     if (!waiting) return;
     timer.current = setTimeout(refreshStatus, POLL_MS);
@@ -178,9 +191,13 @@ export default function WhatsAppPanel() {
 
   async function start() {
     setBusy("start");
+    // Record when Start was clicked so noSession responses don't stop polling
+    // during the grace period while the bridge initialises the session.
+    startedAt.current = Date.now();
     try {
       setStatus(await api<Status>("/api/whatsapp/start", { method: "POST" }));
     } catch (err) {
+      startedAt.current = null; // reset on error so the UI goes back to normal
       toast.error((err as Error).message);
     } finally {
       setBusy("");
@@ -272,7 +289,10 @@ export default function WhatsAppPanel() {
                 <p className="mt-3 text-sm text-gray-700">Open WhatsApp → tap ⋮ Menu → Linked Devices → Link a Device → scan this QR code</p>
                 <button type="button" className="btn-secondary mt-3" onClick={refreshStatus}>Refresh QR</button>
               </div>
-            ) : status.loading ? (
+            ) : status.loading || (status.noSession && inGrace) ? (
+              // Show spinner while: (a) bridge reports loading, or (b) we're in the grace period
+              // after clicking Start — the bridge is async and returns noSession briefly before
+              // the QR is ready.
               <div className="flex items-center justify-center gap-3 py-2 text-gray-600" role="status">
                 <div className="h-6 w-6 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
                 Connecting…
