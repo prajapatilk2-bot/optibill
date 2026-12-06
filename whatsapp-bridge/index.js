@@ -131,14 +131,18 @@ function startTracked(sessionId) {
     printQR: false,
     onQRUpdated: (qr) => {
       qrCodes.set(sessionId, qr);
+      // QR is ready: the session is no longer "starting"; status will now return the QR.
+      starting.delete(sessionId);
       console.log(`[${sessionId}] QR ready — scan it in the portal`);
     },
     onConnected: () => {
       qrCodes.delete(sessionId); // scanned: the QR is no longer needed
+      starting.delete(sessionId);
       console.log(`[${sessionId}] WhatsApp connected`);
     },
     onDisconnected: () => {
       qrCodes.delete(sessionId);
+      starting.delete(sessionId);
       console.log(`[${sessionId}] WhatsApp disconnected`);
     },
   });
@@ -209,13 +213,31 @@ app.post("/sessions/:sessionId/start", async (req, res) => {
       return res.json({ started: false, message: "already running" });
     }
     starting.add(sessionId);
-    try {
-      await startTracked(sessionId);
-    } finally {
-      starting.delete(sessionId);
-    }
+    // Fire-and-forget: do NOT await startTracked here.
+    //
+    // Previously the code awaited startTracked() and then deleted from `starting`.
+    // The problem: startSession() resolves when the WebSocket connects, but the QR
+    // code arrives later via the onQRUpdated callback.  Deleting from `starting` on
+    // resolve meant that any status poll between "socket connected" and "QR ready"
+    // returned { noSession: true } (session not in cache yet + not in `starting`),
+    // which caused the client UI to stop polling and never show the QR.
+    //
+    // Now: `starting` stays set until onQRUpdated or onConnected fires (see
+    // startTracked above), so every status poll during initialization returns
+    // { loading: true }, and the client keeps polling until the QR appears.
+    //
+    // Safety net: auto-clear after 90 s if neither callback fires (prevents the
+    // flag from being stuck forever if the session errors out silently).
+    const safetyTimer = setTimeout(() => starting.delete(sessionId), 90_000);
+    startTracked(sessionId)
+      .catch((err) => {
+        console.error(`[${sessionId}] start error: ${err.message}`);
+        starting.delete(sessionId);
+      })
+      .finally(() => clearTimeout(safetyTimer));
     res.json({ started: true, sessionId });
   } catch (error) {
+    starting.delete(sessionId);
     res.status(500).json({ error: error.message });
   }
 });
