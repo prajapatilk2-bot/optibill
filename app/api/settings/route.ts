@@ -144,7 +144,7 @@ export const PUT = handle(async (req: Request) => {
 
   // Dashboard visibility: which sections to hide from non-owner staff (array of section keys; only Super Admin can change this)
   if ("staffDashboardHide" in body) {
-    if (isSuperAdmin(user)) {
+    if (isSuperAdmin(user.role)) {
       const hide = body.staffDashboardHide;
       if (!Array.isArray(hide)) throw new HttpError(400, "staffDashboardHide must be an array");
       const valid = ["stats", "balance_collections", "outstanding_due", "reminders", "low_stock", "payment_modes", "recent_bills"];
