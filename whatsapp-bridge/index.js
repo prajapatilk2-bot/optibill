@@ -124,6 +124,10 @@ const whatsapp = new Whatsapp({
 const qrCodes = new Map();
 // sessionIds that are being started right now (stops two requests starting the same session twice)
 const starting = new Set();
+// sessionIds that have successfully connected at least once in this process run.
+// Used to detect stale credentials: if onDisconnected fires before onConnected ever did,
+// the saved credentials are expired and must be cleared so the next start forces a fresh QR.
+const everConnected = new Set();
 
 /** Starts a session and tracks its QR / connection events. */
 function startTracked(sessionId) {
@@ -138,12 +142,34 @@ function startTracked(sessionId) {
     onConnected: () => {
       qrCodes.delete(sessionId); // scanned: the QR is no longer needed
       starting.delete(sessionId);
+      everConnected.add(sessionId); // mark as successfully connected
       console.log(`[${sessionId}] WhatsApp connected`);
     },
     onDisconnected: () => {
+      const wasEverConnected = everConnected.has(sessionId);
+      const hadQrPending = qrCodes.has(sessionId);
       qrCodes.delete(sessionId);
       starting.delete(sessionId);
+      everConnected.delete(sessionId);
       console.log(`[${sessionId}] WhatsApp disconnected`);
+
+      // If this session disconnected WITHOUT ever having connected AND without showing a QR,
+      // it means the saved credentials in SQLite are stale (WhatsApp rejected them).
+      // Clear those credentials immediately so the next "Start WhatsApp" generates a fresh QR
+      // instead of silently failing again with the same bad credentials.
+      if (!wasEverConnected && !hadQrPending) {
+        setImmediate(async () => {
+          try {
+            // Remove from the library's internal session cache
+            await whatsapp.deleteSession(sessionId);
+          } catch {}
+          try {
+            // Wipe from SQLite so startSession() doesn't load them again
+            await adapter.clearData(sessionId);
+          } catch {}
+          console.log(`[${sessionId}] stale credentials cleared — next start will show a fresh QR`);
+        });
+      }
     },
   });
 }
@@ -209,9 +235,35 @@ app.post("/sessions/:sessionId/start", async (req, res) => {
   const { sessionId } = req.params;
   if (!isValidSessionId(sessionId)) return res.status(400).json({ error: "sessionId must be 1-64 letters, numbers, - or _" });
   try {
-    if (starting.has(sessionId) || (await whatsapp.getSessionById(sessionId))) {
-      return res.json({ started: false, message: "already running" });
+    // Read state synchronously first to avoid race conditions
+    if (starting.has(sessionId)) {
+      return res.json({ started: false, message: "already starting" });
     }
+    if (qrCodes.has(sessionId)) {
+      return res.json({ started: false, message: "qr pending" });
+    }
+
+    const session = await whatsapp.getSessionById(sessionId);
+    if (session && session.status === "connected") {
+      return res.json({ started: false, message: "already connected" });
+    }
+
+    // A session object exists in the library's cache but is NOT connected and NOT generating a QR.
+    // This happens when loadSessionsFromStorage() restored a session that then failed to reconnect
+    // (stale credentials) and left a zombie session object in the library's internal map.
+    // Delete it now so startSession() starts completely fresh and generates a new QR.
+    if (session) {
+      try {
+        await whatsapp.deleteSession(sessionId);
+      } catch {}
+      try {
+        await adapter.clearData(sessionId);
+      } catch {}
+      qrCodes.delete(sessionId);
+      starting.delete(sessionId);
+      console.log(`[${sessionId}] cleared zombie session before fresh start`);
+    }
+
     starting.add(sessionId);
     // Fire-and-forget: do NOT await startTracked here.
     //
@@ -247,6 +299,14 @@ app.get("/sessions/:sessionId/status", async (req, res) => {
   const { sessionId } = req.params;
   if (!isValidSessionId(sessionId)) return res.status(400).json({ error: "Invalid sessionId" });
   try {
+    // Read `starting` and `qrCodes` SYNCHRONOUSLY before any await.
+    // If we read them after `await getSessionById()`, a concurrent promise rejection
+    // (startSession() failing) could run as a microtask during that await and clear
+    // `starting` before we check it, causing a spurious { noSession: true } response
+    // even though the start was just initiated.
+    const isStarting = starting.has(sessionId);
+    const qr = qrCodes.get(sessionId);
+
     const session = await whatsapp.getSessionById(sessionId);
     if (session && session.status === "connected") {
       // The number that is logged in ("919876543210:12@s.whatsapp.net" -> "919876543210"), so the shop can see which one.
@@ -255,10 +315,9 @@ app.get("/sessions/:sessionId/status", async (req, res) => {
       return res.json({ connected: true, sessionId, phone: phone || null });
     }
 
-    const qr = qrCodes.get(sessionId);
     if (qr) return res.json({ connected: false, qr: await qrcode.toDataURL(qr) });
 
-    if (session || starting.has(sessionId)) return res.json({ connected: false, qr: null, loading: true });
+    if (session || isStarting) return res.json({ connected: false, qr: null, loading: true });
     res.json({ connected: false, noSession: true });
   } catch (error) {
     res.status(500).json({ error: error.message });

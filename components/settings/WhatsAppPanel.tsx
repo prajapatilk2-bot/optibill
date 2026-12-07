@@ -31,12 +31,14 @@ type Status = {
 };
 
 const POLL_MS = 3000;
-// After clicking "Start WhatsApp", the bridge initialises the session asynchronously.
-// The first status call (done right inside the start route) often returns noSession: true
-// before the bridge has had time to register the session, which would stop polling before
-// the QR code ever appears.  We keep polling for GRACE_MS after the user clicks Start so
-// the QR has time to show up even if the first few responses say noSession.
-const GRACE_MS = 20_000;
+// After clicking "Start WhatsApp" we keep polling for GRACE_MS regardless of intermediate
+// status values. During this window:
+//   • { noSession: true }  — bridge hasn't registered the session yet, or stale credentials
+//                            were just cleared; a fresh start is imminent.
+//   • { offline: true }    — bridge is waking up (Render cold start); keep trying.
+// 60 s is generous: Render cold starts are ≤ 30 s and startSession() usually generates a
+// QR within 10 s on a good network.
+const GRACE_MS = 60_000;
 
 function Switch({ checked, onChange, title, hint }: { checked: boolean; onChange: (v: boolean) => void; title: string; hint?: string }) {
   return (
@@ -110,10 +112,13 @@ export default function WhatsAppPanel() {
   }, [configured, refreshStatus]);
 
   // ... and keep checking every few seconds while waiting for the QR scan / the connection.
-  // During the grace period after clicking Start, keep polling even when noSession is true
-  // (the bridge hasn't had time to register the new session yet — QR will appear soon).
+  // During the grace period after clicking Start, keep polling even when:
+  //   • noSession: true  — bridge clearing stale credentials, fresh start is about to fire
+  //   • offline: true    — bridge is waking up (cold start); we want auto-recover
   const inGrace = !!(startedAt.current && Date.now() - startedAt.current < GRACE_MS);
-  const waiting = !!status && !status.connected && !status.offline && !status.notConfigured && (!status.noSession || inGrace);
+  const waiting = !!status && !status.connected && !status.notConfigured &&
+    (!status.noSession || inGrace) &&
+    (!status.offline || inGrace);
   useEffect(() => {
     if (!waiting) return;
     timer.current = setTimeout(refreshStatus, POLL_MS);
@@ -191,14 +196,19 @@ export default function WhatsAppPanel() {
 
   async function start() {
     setBusy("start");
-    // Record when Start was clicked so noSession responses don't stop polling
-    // during the grace period while the bridge initialises the session.
+    // Open the grace window and show the spinner immediately — before any HTTP round-trip.
+    // If we wait for the API response first, the user sees the button stuck on "Starting…"
+    // with no visual feedback while the bridge wakes up or clears stale credentials.
     startedAt.current = Date.now();
+    setStatus({ connected: false, qr: null, loading: true, noSession: false });
     try {
-      setStatus(await api<Status>("/api/whatsapp/start", { method: "POST" }));
-    } catch (err) {
-      startedAt.current = null; // reset on error so the UI goes back to normal
-      toast.error((err as Error).message);
+      // The start route now returns { loading: true } hardcoded, so we don't need its return
+      // value. Fire-and-forget: polling (already started by the status above) will show the QR.
+      await api("/api/whatsapp/start", { method: "POST" });
+    } catch {
+      // Do NOT clear startedAt.current here. The bridge may have received the start request
+      // successfully even if the HTTP call timed out (e.g. Render cold start). The grace
+      // period keeps polling alive so the QR appears as soon as the bridge is ready.
     } finally {
       setBusy("");
     }
@@ -290,9 +300,8 @@ export default function WhatsAppPanel() {
                 <button type="button" className="btn-secondary mt-3" onClick={refreshStatus}>Refresh QR</button>
               </div>
             ) : status.loading || (status.noSession && inGrace) ? (
-              // Show spinner while: (a) bridge reports loading, or (b) we're in the grace period
-              // after clicking Start — the bridge is async and returns noSession briefly before
-              // the QR is ready.
+              // Show spinner while: (a) bridge reports loading, or (b) noSession during grace
+              // (bridge is clearing stale credentials and is about to restart).
               <div className="flex items-center justify-center gap-3 py-2 text-gray-600" role="status">
                 <div className="h-6 w-6 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
                 Connecting…

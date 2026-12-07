@@ -4,7 +4,7 @@ services:
     env: node
     plan: starter
     rootDir: whatsapp-bridge
-    buildCommand: npm install
+    buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /health
     # Only redeploy the bridge when whatsapp-bridge files change.
