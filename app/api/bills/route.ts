@@ -131,7 +131,8 @@ export const POST = handle(async (req: Request) => {
             payments: payments as unknown as Prisma.InputJsonValue,
             dueDate,
             trackingToken: newTrackingToken(),
-            ...(isWalkin ? { isWalkin: true } : {}),
+            ...(isWalkin ? { isWalkin: true, orderStatus: "DELIVERED" } : {}),
+            createdById: user.id,
           },
         });
 

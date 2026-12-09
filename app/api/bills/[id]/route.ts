@@ -26,11 +26,14 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   const user = await requirePermission("view_bills");
   const id = parseId(params.id);
-  const bill = await prisma.bill.findFirst({ where: { id }, include: billInclude });
+  const bill = await prisma.bill.findFirst({ where: { id }, include: { ...billInclude, createdBy: { select: { name: true, username: true } } } });
   if (!bill) throw new HttpError(404, "Bill not found");
   // A bill made by converting a quotation says where it came from
   const convertedFrom = bill.type === "BILL" ? await prisma.bill.findFirst({ where: { convertedToBillId: id }, select: { id: true, billNo: true } }) : null;
-  return ok({ ...stripCost(maskDeletedCustomer(bill), isSuperAdmin(user.role)), convertedFrom });
+  // createdBy is admin-only: strip it for non-super-admins
+  const { createdBy, ...billRest } = bill;
+  const adminOnlyFields = isSuperAdmin(user.role) ? { createdBy } : {};
+  return ok({ ...stripCost(maskDeletedCustomer(billRest), isSuperAdmin(user.role)), ...adminOnlyFields, convertedFrom });
 });
 
 // Update the order status (all roles may do this).

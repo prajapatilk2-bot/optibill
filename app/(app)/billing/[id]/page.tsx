@@ -285,6 +285,9 @@ function BillView() {
           </div>
           <p className="text-xs text-gray-500">Updated {formatDateTime(bill.statusUpdatedAt)}</p>
         </div>
+        {bill.isWalkin ? (
+          <p className="text-sm text-gray-500">Walk-in sale — automatically marked as <span className="font-medium text-green-700">Delivered</span>.</p>
+        ) : (
         <div className={`grid grid-cols-2 gap-2 ${orderStatusOptions(bill.deliveryRequested, bill.orderStatus).length === 5 ? "sm:grid-cols-5" : "sm:grid-cols-4"}`} role="radiogroup" aria-label="Order status">
           {orderStatusOptions(bill.deliveryRequested, bill.orderStatus).map((st) => (
             <button
@@ -302,6 +305,7 @@ function BillView() {
             </button>
           ))}
         </div>
+        )}
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
           <div className="min-w-0 flex-1 text-xs text-gray-500">
             <p className="font-medium text-gray-700">Track &amp; Download Bill</p>
@@ -744,6 +748,12 @@ function BillView() {
             </dl>
             {profit.unknownCost > 0 && <p className="mt-2 text-xs text-amber-700">{profit.unknownCost} item{profit.unknownCost === 1 ? " has" : "s have"} no cost price, so the profit is overstated. Set cost prices in Stock.</p>}
           </section>
+        )}
+
+        {bill.createdBy && isSuperAdmin(user.role) && (
+          <p className="no-print mt-4 text-xs text-gray-400">
+            Bill created by <span className="font-medium text-gray-600">{bill.createdBy.name}</span> <span className="text-gray-400">(@{bill.createdBy.username})</span>
+          </p>
         )}
 
         <p className="mt-6 hidden text-center text-sm text-gray-500 print:block">Thank you for your visit</p>

@@ -128,6 +128,8 @@ export interface Bill {
   createdAt?: string;
   /** for a bill made from a quotation: where it came from */
   convertedFrom?: { id: number; billNo: string } | null;
+  /** Admin-only: which staff member created this bill */
+  createdBy?: { name: string; username: string } | null;
 }
 
 /** A prescription as shown on a bill / the public tracking page (no customer details). */

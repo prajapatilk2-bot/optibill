@@ -24,6 +24,7 @@ model User {
   permissions        Json? // null = the role's default permissions; set = per-user overrides (see lib/permissions.ts)
   mustChangePassword Boolean              @default(false) // set for new accounts (temporary password): the first thing to do is choose a new one
   createdAt          DateTime             @default(now())
+  createdBills       Bill[]               @relation("BillCreatedBy")
 }
 
 // Security events (logins, lockouts, password changes, refused requests). Kept 90 days (purged by the daily cron).
@@ -302,6 +303,10 @@ model Bill {
   balancePaidWithDelivery Boolean           @default(false) // one combined payment with the delivery charge
   balancePaymentAt        DateTime?
   prescriptions           Prescription[] // prescriptions entered together with this bill
+
+  // Audit: which user created this bill (admin-only, never shown to customer)
+  createdById             Int?
+  createdBy               User?             @relation("BillCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   deletedAt DateTime? // Recycle Bin: set when deleted (items, payments and the rest stay attached; restorable, purged after 30 days)
 

@@ -88,6 +88,39 @@ function ShopDashboard() {
         </div>
       )}
 
+      {/* Daily Sales: separate card, independently controllable */}
+      {showSection("daily_sales") && (
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-2">
+          <div className="card p-4">
+            <p className="text-xs font-medium text-gray-500 sm:text-sm">📅 Today&apos;s Sales</p>
+            <p className="mt-1 text-xl font-bold text-indigo-700 sm:text-2xl">{formatMoney(d.today.sales)}</p>
+            <p className="mt-0.5 text-xs text-gray-500">{d.today.bills} bill{d.today.bills === 1 ? "" : "s"} today</p>
+          </div>
+          <div className="card p-4">
+            <p className="text-xs font-medium text-gray-500 sm:text-sm">📅 Collected Today</p>
+            <p className="mt-1 text-xl font-bold text-emerald-700 sm:text-2xl">{formatMoney(d.collectedToday)}</p>
+            <p className="mt-0.5 text-xs text-gray-500">incl. balance payments</p>
+          </div>
+        </div>
+      )}
+
+      {/* Monthly Sales: separate card, independently controllable */}
+      {showSection("monthly_sales") && (
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-2">
+          <div className="card p-4">
+            <p className="text-xs font-medium text-gray-500 sm:text-sm">📆 This Month&apos;s Sales</p>
+            <p className="mt-1 text-xl font-bold text-green-700 sm:text-2xl">{formatMoney(d.month.sales)}</p>
+            <p className="mt-0.5 text-xs text-gray-500">{d.month.bills} bill{d.month.bills === 1 ? "" : "s"} this month</p>
+          </div>
+          {d.month.expenses !== null && (
+            <div className="card p-4">
+              <p className="text-xs font-medium text-gray-500 sm:text-sm">💸 This Month&apos;s Expenses</p>
+              <p className="mt-1 text-xl font-bold text-red-600 sm:text-2xl">{formatMoney(d.month.expenses)}</p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Money received TODAY on bills made on earlier days: it never shows in "Today's Sales" (those are today's bills only) */}
       {showSection("balance_collections") && (
         <section className="card mb-4 border-emerald-200 bg-emerald-50/50 p-4" aria-label="Balance collections today">

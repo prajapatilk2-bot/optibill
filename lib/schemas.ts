@@ -150,6 +150,8 @@ export const settingsSchema = strict({
   deliveryEnabled: bool.optional(), deliveryChargeType: str(10).optional(), deliveryFixedCharge: amount({ blank: true }).optional(), deliveryPerKm: amount({ blank: true }).optional(), deliveryMinOrder: amount({ blank: true }).optional(),
   deliveryNote: optStr(1000), deliveryChargeTiers: z.array(strict({ upToKm: numeric(0, 1000, { blank: true }).nullish(), charge: amount() })).max(3).nullish(),
   lowStockAlerts: bool.optional(), annualReminderEnabled: bool.optional(), annualReminderDays: numeric(1, 3650, { int: true }).optional(),
+  staffDashboardHide: z.array(z.string().max(60)).max(20).optional(),
+  staffNavHide: z.array(z.string().max(60)).max(20).optional(),
 });
 
 // ---------------------------------------------------------------- vendor panel
