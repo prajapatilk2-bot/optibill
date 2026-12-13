@@ -10,6 +10,7 @@ import { costsFor, stripCost } from "@/lib/profit";
 import { isSuperAdmin } from "@/lib/roles";
 import { parseBillPrescription, parseDiscount, parseItems } from "@/lib/billInput";
 import { readBillCustomerInput, resolveBillCustomer } from "@/lib/billCustomer";
+import { prepareMembership, type MembershipRequest } from "@/lib/billMembership";
 import { moveBillStock, validStockIds } from "@/lib/billStock";
 import { createBillItems } from "@/lib/offerItems";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
@@ -81,17 +82,24 @@ export const POST = handle(async (req: Request) => {
   const items = await validStockIds(parseItems(body.items, categories, subCategories, { enabled: shopSettings.gstEnabled, slabs: shopSettings.gstSlabs }, variants), prisma); // a picked product that no longer exists is dropped
   const costs = await costsFor(items); // what each item cost (from its stock line), for profit reports
   items.forEach((it, i) => Object.assign(it, { costPrice: costs[i] }));
-  const subtotal = round2(items.reduce((s, it) => s + it.total, 0));
-  const discount = parseDiscount(body, subtotal);
+
+  // ---- customer: pick a saved one, or use what was typed (name + mobile => saved automatically)
+  const custInput = await readBillCustomerInput(body, user);
+
+  // ---- membership: sold with this bill and / or its benefits used (after the customer's WhatsApp OTP). Decided entirely here on the server.
+  const membership = body.membership
+    ? await prepareMembership(body.membership as MembershipRequest, { isQuotation, mobile: custInput.linkedCustomer?.mobile ?? custInput.typedMobile, items })
+    : null;
+  const billItems = membership?.feeItem ? [...items, membership.feeItem as unknown as (typeof items)[number]] : items; // the fee line is never discounted
+  const itemsSubtotal = round2(items.reduce((s, it) => s + it.total, 0)); // the bill discount is worked out on the items only: the membership fee is never discounted
+  const subtotal = round2(billItems.reduce((s, it) => s + it.total, 0));
+  const discount = parseDiscount(body, itemsSubtotal);
   const total = round2(subtotal - discount.discountAmount);
 
   // ---- payments (the advance is simply the first payment entry)
   const payments = isQuotation ? [] : parseNewBillPayments(body, total);
   const paySummary = isQuotation ? { amountPaid: 0, amountDue: 0, paymentStatus: "UNPAID" as const, primaryPaymentMode: null } : summarizePayments(total, payments); // a quotation owes nothing
   const dueDate = paySummary.amountDue > 0 ? parseDueDate(body.dueDate) : null;
-
-  // ---- customer: pick a saved one, or use what was typed (name + mobile => saved automatically)
-  const custInput = await readBillCustomerInput(body, user);
 
   // ---- optional prescription typed on the bill form
   // …or an existing prescription of this customer, picked on the bill form ("Use This Prescription")
@@ -111,6 +119,7 @@ export const POST = handle(async (req: Request) => {
     try {
       const result = await prisma.$transaction(async (tx) => {
         const { customer, customerCreated, customerName, customerMobile } = await resolveBillCustomer(tx, custInput, user);
+        await membership?.consumeOtp(tx); // the customer's OTP is used up by THIS bill only (rolled back with it if anything fails)
 
         const billNo = await nextBillNo(tx, new Date(), isQuotation ? "QUOTATION" : "BILL");
         const bill = await tx.bill.create({
@@ -136,7 +145,8 @@ export const POST = handle(async (req: Request) => {
           },
         });
 
-        await createBillItems(tx, bill.id, items); // in order, offer items linked to their main line
+        await createBillItems(tx, bill.id, billItems); // in order, offer items linked to their main line
+        await membership?.record(tx, bill, customer, customerName, customerMobile ?? custInput.typedMobile ?? "", user);
 
         // Prescription linked to this bill (and the customer, when there is one)
         let prescriptionId: number | null = existingRxId;
@@ -156,7 +166,7 @@ export const POST = handle(async (req: Request) => {
         }
 
         // Stock: deduct what was sold from the tracked stock lines (never below 0)
-        const stockChanges = isQuotation ? [] : await moveBillStock(tx, items, "deduct");
+        const stockChanges = isQuotation ? [] : await moveBillStock(tx, billItems, "deduct");
 
         return { bill, customerCreated, prescriptionId, stockChanges };
       });

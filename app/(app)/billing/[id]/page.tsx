@@ -750,6 +750,13 @@ function BillView() {
           </section>
         )}
 
+        {(bill.membershipSold || (bill.membershipUses?.length ?? 0) > 0) && (
+          <p className="no-print mt-3 text-xs text-purple-700">
+            {bill.membershipSold && <>🎟 Membership sold on this bill: <b>{bill.membershipSold.planName}</b> (valid till {formatDate(bill.membershipSold.endsAt)}). </>}
+            {bill.membershipUses?.map((u, i) => <span key={i}>🎟 Membership benefits used: <b>{u.membership.planName}</b> — {formatMoney(u.discountAmount)} discount (customer OTP verified). </span>)}
+          </p>
+        )}
+
         {bill.createdBy && isSuperAdmin(user.role) && (
           <p className="no-print mt-4 text-xs text-gray-400">
             Bill created by <span className="font-medium text-gray-600">{bill.createdBy.name}</span> <span className="text-gray-400">(@{bill.createdBy.username})</span>

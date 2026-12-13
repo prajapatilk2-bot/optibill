@@ -130,6 +130,8 @@ export interface Bill {
   convertedFrom?: { id: number; billNo: string } | null;
   /** Admin-only: which staff member created this bill */
   createdBy?: { name: string; username: string } | null;
+  membershipSold?: { planName: string; endsAt: string } | null; // a membership sold on this bill
+  membershipUses?: { discountAmount: number; membership: { planName: string } }[]; // memberships whose benefits this bill used
 }
 
 /** A prescription as shown on a bill / the public tracking page (no customer details). */

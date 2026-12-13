@@ -1,27 +1,13 @@
 import { NextRequest } from "next/server";
-import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { handle, ok, HttpError } from "@/lib/http";
+import { handle, ok, HttpError, round2 } from "@/lib/http";
 import { getSessionUser } from "@/lib/session";
-import { isSuperAdmin, isManager, type Role } from "@/lib/roles";
+import { canManage, offerSchema } from "@/lib/membershipPlans";
+import { resolveOfferLinks } from "@/lib/planBenefits";
 
 export const dynamic = "force-dynamic";
 
-const canManage = (role: Role) => isSuperAdmin(role) || isManager(role);
-
-const offerSchema = z.object({
-  name: z.string().min(1).max(100).trim(),
-  type: z.enum(["OFFER", "COUPON", "MEMBERSHIP"]).default("OFFER"),
-  description: z.string().max(300).trim().optional().nullable(),
-  discountType: z.enum(["PERCENT", "AMOUNT"]).default("PERCENT"),
-  discountValue: z.number().min(0.01).max(100000),
-  code: z.string().max(50).trim().toUpperCase().optional().nullable(),
-  isActive: z.boolean().default(false),
-  validFrom: z.string().datetime().optional().nullable(),
-  validTo: z.string().datetime().optional().nullable(),
-});
-
-// GET /api/offers — list all offers (managers+), or only active ones for staff
+// GET /api/offers — list all offers (managers+), or only the ones billing may use right now with ?active=1
 export const GET = handle(async (req: NextRequest) => {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Not authenticated");
@@ -32,23 +18,25 @@ export const GET = handle(async (req: NextRequest) => {
     where: onlyActive
       ? {
           isActive: true,
-          AND: [
-            { OR: [{ validFrom: null }, { validFrom: { lte: now } }] },
-            { OR: [{ validTo: null }, { validTo: { gte: now } }] },
-          ],
+          type: { in: ["OFFER", "COUPON"] },
+          AND: [{ OR: [{ validFrom: null }, { validFrom: { lte: now } }] }, { OR: [{ validTo: null }, { validTo: { gte: now } }] }],
         }
-      : undefined,
+      : { type: { in: ["OFFER", "COUPON"] } },
     orderBy: [{ isActive: "desc" }, { type: "asc" }, { name: "asc" }],
   });
   return ok(rows);
 });
 
-// POST /api/offers — create a new offer (manager+)
+// POST /api/offers — create a new offer or coupon (manager+)
 export const POST = handle(async (req: Request) => {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Not authenticated");
   if (!canManage(user.role)) throw new HttpError(403, "Only managers and owners can create offers");
   const body = offerSchema.parse(await req.json());
-  const offer = await prisma.storeOffer.create({ data: { ...body, updatedAt: new Date() } });
+  const links = await resolveOfferLinks(body);
+  const { scopeType: _s, scopeId: _i, giftStockItemId: _g, ...rest } = body;
+  const offer = await prisma.storeOffer.create({
+    data: { ...rest, ...links, discountValue: round2(body.discountValue), giftPrice: round2(body.giftPrice), code: body.type === "COUPON" ? body.code || null : null, updatedAt: new Date() },
+  });
   return ok(offer, 201);
 });

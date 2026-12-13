@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   const user = await requirePermission("view_bills");
   const id = parseId(params.id);
-  const bill = await prisma.bill.findFirst({ where: { id }, include: { ...billInclude, createdBy: { select: { name: true, username: true } } } });
+  const bill = await prisma.bill.findFirst({ where: { id }, include: { ...billInclude, createdBy: { select: { name: true, username: true } }, membershipSold: { select: { planName: true, endsAt: true } }, membershipUses: { select: { discountAmount: true, membership: { select: { planName: true } } } } } });
   if (!bill) throw new HttpError(404, "Bill not found");
   // A bill made by converting a quotation says where it came from
   const convertedFrom = bill.type === "BILL" ? await prisma.bill.findFirst({ where: { convertedToBillId: id }, select: { id: true, billNo: true } }) : null;
@@ -71,6 +71,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const user = await requirePermission("edit_bills");
   const id = parseId(params.id);
   const body = await readBody(req, billSchema);
+  if (body.membership) throw new HttpError(400, "A membership can only be sold or used when the bill is first created");
   const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true, prescriptions: { where: { deletedAt: null }, orderBy: { id: "asc" }, take: 1 } } });
   if (!existing) throw new HttpError(404, "Bill not found");
   const isQuotation = existing.type === "QUOTATION";

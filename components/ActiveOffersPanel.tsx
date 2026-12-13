@@ -3,31 +3,43 @@
 import useSWR from "swr";
 import { formatMoney } from "@/lib/format";
 
-interface StoreOffer {
+/** An offer / coupon as billing sees it (only active ones inside their dates are ever sent). */
+export interface PanelOffer {
   id: number;
   name: string;
-  type: "OFFER" | "COUPON" | "MEMBERSHIP";
+  type: "OFFER" | "COUPON";
   description: string | null;
   discountType: "PERCENT" | "AMOUNT";
   discountValue: number;
   code: string | null;
+  scopeType: "ALL" | "CATEGORY" | "SUBCATEGORY" | "PRODUCT";
+  scopeId: number | null;
+  scopeName: string | null;
+  giftStockItemId: number | null;
+  giftName: string | null;
+  giftQuantity: number;
+  giftPrice: number;
 }
 
-const TYPE_ICONS: Record<string, string> = { OFFER: "🏷️", COUPON: "🎟️", MEMBERSHIP: "⭐" };
+const TYPE_ICONS: Record<string, string> = { OFFER: "🏷️", COUPON: "🎟️" };
 
-function discountLabel(o: StoreOffer) {
-  return o.discountType === "PERCENT" ? `${o.discountValue}% off` : `${formatMoney(o.discountValue)} off`;
+/** "20% off Frames · Free: Lens cleaner" */
+export function offerSummary(o: PanelOffer): string {
+  const parts: string[] = [];
+  if (o.discountValue > 0) parts.push(`${o.discountType === "PERCENT" ? `${o.discountValue}%` : formatMoney(o.discountValue)} off${o.scopeType === "ALL" ? "" : ` ${o.scopeName ?? ""}`}`.trim());
+  if (o.giftStockItemId) parts.push(`${o.giftPrice > 0 ? `${formatMoney(o.giftPrice)}` : "Free"}: ${o.giftName ?? "gift"}${o.giftQuantity > 1 ? ` × ${o.giftQuantity}` : ""}`);
+  return parts.join(" · ");
 }
 
 interface Props {
-  /** Called when staff picks an offer: provides the discount type and value to apply to the bill */
-  onApply: (offer: { name: string; discountType: "PERCENT" | "AMOUNT"; discountValue: number }) => void;
-  /** Currently applied offer name (for highlight) */
-  appliedName?: string;
+  /** Called when staff picks an offer: the bill form applies its discount (on the whole bill or on the linked products) and adds its gift product */
+  onApply: (offer: PanelOffer) => void;
+  /** The offer applied last (for the highlight) */
+  appliedId?: number;
 }
 
-export default function ActiveOffersPanel({ onApply, appliedName }: Props) {
-  const { data: offers } = useSWR<StoreOffer[]>("/api/offers?active=1");
+export default function ActiveOffersPanel({ onApply, appliedId }: Props) {
+  const { data: offers } = useSWR<PanelOffer[]>("/api/offers?active=1");
 
   if (!offers) return null;
   if (offers.length === 0) {
@@ -37,18 +49,19 @@ export default function ActiveOffersPanel({ onApply, appliedName }: Props) {
       </p>
     );
   }
+  const applied = offers.find((o) => o.id === appliedId);
 
   return (
     <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-indigo-700">🏷️ Active Offers — click to apply</p>
       <div className="flex flex-wrap gap-2">
         {offers.map((o) => {
-          const isApplied = appliedName === o.name;
+          const isApplied = appliedId === o.id;
           return (
             <button
               key={o.id}
               type="button"
-              onClick={() => onApply({ name: o.name, discountType: o.discountType, discountValue: o.discountValue })}
+              onClick={() => onApply(o)}
               className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition ${
                 isApplied
                   ? "border-indigo-600 bg-indigo-600 text-white"
@@ -58,15 +71,16 @@ export default function ActiveOffersPanel({ onApply, appliedName }: Props) {
             >
               <span>{TYPE_ICONS[o.type]}</span>
               <span>{o.name}</span>
-              <span className={`text-xs ${isApplied ? "text-indigo-200" : "text-indigo-500"}`}>{discountLabel(o)}</span>
+              <span className={`text-xs ${isApplied ? "text-indigo-200" : "text-indigo-500"}`}>{offerSummary(o)}</span>
               {o.code && <span className={`ml-0.5 font-mono text-xs ${isApplied ? "text-indigo-200" : "text-gray-400"}`}>{o.code}</span>}
             </button>
           );
         })}
       </div>
-      {appliedName && (
+      {applied && (
         <p className="mt-2 text-xs text-indigo-600">
-          ✓ <b>{appliedName}</b> applied — discount filled in below.
+          ✓ <b>{applied.name}</b> applied — {applied.scopeType === "ALL" ? "discount filled in below" : "discount put on the linked items"}
+          {applied.giftStockItemId ? ", gift added to the items" : ""}.
         </p>
       )}
     </div>

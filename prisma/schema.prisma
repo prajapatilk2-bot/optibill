@@ -154,8 +154,96 @@ model StoreOffer {
   isActive      Boolean   @default(false)
   validFrom     DateTime?
   validTo       DateTime?
+  // Which products the discount applies to: ALL (whole bill) | CATEGORY | SUBCATEGORY | PRODUCT (scopeId = that category / sub-category / stock line)
+  scopeType     String    @default("ALL")
+  scopeId       Int?
+  scopeName     String?   // snapshot of the name, for display
+  // An optional gift product: free (giftPrice 0) or at a special price, added to the bill when the offer is applied
+  giftStockItemId Int?
+  giftName        String?
+  giftQuantity    Int     @default(1)
+  giftPrice       Float   @default(0)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+}
+
+// A membership the shop sells (like a Lenskart Gold plan): a price, a duration and a list of benefits (discount rules per
+// product group, gift products). Sold to a customer's mobile number together with a bill; see CustomerMembership.
+model MembershipPlan {
+  id            Int      @id @default(autoincrement())
+  name          String
+  description   String?
+  durationValue Int      @default(6)
+  durationUnit  String   @default("MONTHS") // DAYS | MONTHS | YEARS
+  price         Float
+  maxUses       Int? // how many bills may use the benefits (null = unlimited while valid)
+  benefits      Json     @default("[]") // Benefit[] (lib/benefits.ts)
+  isActive      Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  memberships   CustomerMembership[]
+}
+
+// One sold membership. Plan name, price and benefits are copied at the time of sale, so editing the plan later never changes it.
+model CustomerMembership {
+  id           Int       @id @default(autoincrement())
+  planId       Int?
+  plan         MembershipPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  customerId   Int?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  mobile       String // as on the bill
+  mobileKey    String // last 10 digits: how a returning customer is found
+  customerName String?
+  planName     String
+  price        Float
+  maxUses      Int?
+  benefits     Json      @default("[]")
+  startsAt     DateTime
+  endsAt       DateTime
+  status       String    @default("ACTIVE") // ACTIVE | CANCELLED
+  soldBillId   Int?      @unique // the bill it was sold on; if that bill is deleted the membership stops working
+  soldBill     Bill?     @relation("MembershipSale", fields: [soldBillId], references: [id], onDelete: SetNull)
+  soldById     Int?
+  createdAt    DateTime  @default(now())
+  redemptions  MembershipRedemption[]
+
+  @@index([mobileKey])
+}
+
+// One bill that used a membership's benefits (always after an OTP check).
+model MembershipRedemption {
+  id             Int       @id @default(autoincrement())
+  membershipId   Int
+  membership     CustomerMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  billId         Int
+  bill           Bill      @relation("MembershipUse", fields: [billId], references: [id], onDelete: Cascade)
+  discountAmount Float     @default(0)
+  otpChallengeId Int?
+  userId         Int?
+  createdAt      DateTime  @default(now())
+
+  @@index([membershipId])
+  @@index([billId])
+}
+
+// One-time codes sent on WhatsApp to a customer's number to confirm they are using their membership benefits.
+// Only a hash of the code is stored. After the right code is entered the row is "verified" and gets a one-time token
+// (also stored hashed) that the bill must present; the bill consumes it inside its own transaction.
+model OtpChallenge {
+  id           Int       @id @default(autoincrement())
+  purpose      String    @default("MEMBERSHIP")
+  mobileKey    String
+  membershipId Int?
+  planId       Int?
+  codeHash     String
+  attempts     Int       @default(0)
+  expiresAt    DateTime
+  verifiedAt   DateTime?
+  tokenHash    String?
+  consumedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([mobileKey, createdAt])
 }
 
 model Category {
@@ -261,6 +349,7 @@ model Customer {
   createdAt          DateTime       @default(now())
   bills              Bill[]
   prescriptions      Prescription[]
+  memberships        CustomerMembership[]
 
   @@unique([mobile, name])
 }
@@ -324,6 +413,8 @@ model Bill {
   // Audit: which user created this bill (admin-only, never shown to customer)
   createdById             Int?
   createdBy               User?             @relation("BillCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  membershipSold          CustomerMembership? @relation("MembershipSale") // a membership sold on this bill
+  membershipUses          MembershipRedemption[] @relation("MembershipUse") // memberships whose benefits this bill used
 
   deletedAt DateTime? // Recycle Bin: set when deleted (items, payments and the rest stay attached; restorable, purged after 30 days)
 

@@ -18,7 +18,9 @@ import CollectPayment from "@/components/CollectPayment";
 import ProductPicker, { resetProductCache } from "@/components/ProductPicker";
 import CategoryCascade, { cascadeText, type CascadeValue } from "@/components/CategoryCascade";
 import { orderWithOffers } from "@/lib/offerItems";
-import ActiveOffersPanel from "@/components/ActiveOffersPanel";
+import ActiveOffersPanel, { type PanelOffer } from "@/components/ActiveOffersPanel";
+import MembershipPanel, { type MemberSelection } from "@/components/MembershipPanel";
+import { benefitDiscounts, discountRules, giftBenefits, mobileKey, type DiscountBenefit } from "@/lib/benefits";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
 import { PageHeader } from "@/components/ui";
@@ -169,7 +171,9 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const [discountPercent, setDiscountPercent] = useState("");
   const [discountAmount, setDiscountAmount] = useState(bill && bill.discountAmount > 0 ? String(bill.discountAmount) : "");
   const [discountSource, setDiscountSource] = useState<"percent" | "amount">(bill ? "amount" : "percent"); // which box was typed in last
-  const [appliedOffer, setAppliedOffer] = useState<string | undefined>(); // name of the last offer applied from the panel
+  const [appliedOffer, setAppliedOffer] = useState<number | undefined>(); // id of the last offer applied from the panel
+  const [memSel, setMemSel] = useState<MemberSelection | null>(null); // membership sold / used on this (new) bill
+  const gifted = useRef(new Set<string>()); // gift products already added (an offer / membership never adds its gift twice)
   const [pays, setPays] = useState<PayRow[]>(() => (bill ? paysFromBill(bill) : [newPay({ amount: "0" })]));
   // New bill: how much came in as Cash / UPI / Card (editing keeps the full payments list below)
   const [cashIn, setCashIn] = useState("");
@@ -223,7 +227,30 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
 
   // ---- totals: line discounts -> items subtotal -> bill discount -> grand total
   const gross = useMemo(() => round2(rows.reduce((s, r) => s + grossOf(r), 0)), [rows]);
-  const itemDiscounts = useMemo(() => round2(rows.reduce((s, r) => s + discOf(r), 0)), [rows]);
+  const manualDiscounts = useMemo(() => round2(rows.reduce((s, r) => s + discOf(r), 0)), [rows]);
+  // Membership benefits (only once the customer's OTP is verified): the SAME maths the server uses, so the totals always agree.
+  // Each line takes the single best rule on what is left after the discount typed on the line itself.
+  const rowForBenefit = (r: Row) => {
+    const st = r.stockItemId ? stock.find((x) => String(x.id) === r.stockItemId) : undefined; // a picked product decides its own category
+    return {
+      categoryId: st ? st.categoryId : r.categoryId ? Number(r.categoryId) : null,
+      subCategoryId: st ? st.subCategoryId : r.subCategoryId ? Number(r.subCategoryId) : null,
+      stockItemId: r.stockItemId ? Number(r.stockItemId) : null,
+    };
+  };
+  const memberExtra = useMemo(() => {
+    const m = new Map<number, number>();
+    if (!memSel?.verified) return m;
+    const rules = discountRules(memSel.benefits);
+    if (rules.length === 0) return m;
+    const extra = benefitDiscounts(rows.map((r) => ({ ...rowForBenefit(r), base: r.parentKey != null ? 0 : Math.max(0, round2(grossOf(r) - discOf(r))) })), rules);
+    rows.forEach((r, i) => { if (extra[i] > 0) m.set(r.key, extra[i]); });
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, memSel, stock]);
+  const memberDiscount = round2([...memberExtra.values()].reduce((s, v) => s + v, 0));
+  const memberFee = memSel?.kind === "sell" ? memSel.price : 0; // the membership fee is its own line, never discounted
+  const itemDiscounts = round2(manualDiscounts + memberDiscount);
   const subtotal = round2(gross - itemDiscounts); // after the line discounts; the bill discount applies to this
 
   const typedPercent = Number(discountPercent) || 0;
@@ -246,12 +273,12 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const discPercent = discountSource === "percent" ? Math.min(100, Math.max(0, typedPercent)) : percentFromAmount(subtotal, discAmount);
   const shownPercent = discountSource === "percent" ? discountPercent : discPercent > 0 ? String(discPercent) : "";
   const shownAmount = discountSource === "amount" ? discountAmount : discAmount > 0 ? String(discAmount) : "";
-  const total = round2(subtotal - discAmount);
+  const total = round2(subtotal + memberFee - discAmount);
   // GST is inclusive: taken out of the prices, so the total does not change
   const gst = useMemo(
-    () => gstBreakdown(rows.map((r) => ({ total: grossOf(r) - discOf(r), gstRate: gstOn && gstOfRow(r, rows) ? Number(gstOfRow(r, rows)) : null })), total),
+    () => gstBreakdown([...rows.map((r) => ({ total: grossOf(r) - discOf(r) - (memberExtra.get(r.key) ?? 0), gstRate: gstOn && gstOfRow(r, rows) ? Number(gstOfRow(r, rows)) : null })), ...(memberFee > 0 ? [{ total: memberFee, gstRate: null }] : [])], total),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, total, gstOn]
+    [rows, total, gstOn, memberExtra, memberFee]
   );
   const savings = round2(itemDiscounts + discAmount);
   const savingsPct = gross > 0 ? round2((savings / gross) * 100) : 0;
@@ -315,6 +342,57 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
     });
   const numberOf = useMemo(() => mainNumbers(rows), [rows]);
 
+  /** A gift product (free or at a special price) as a normal bill line: it takes stock and can be edited or removed like any other. */
+  const giftRow = (g: { stockItemId: number; name: string; quantity: number; price: number }): Row => {
+    const st = stock.find((x) => x.id === g.stockItemId);
+    return {
+      ...newRow(defaultGst),
+      categoryId: st ? String(st.categoryId) : "",
+      subCategoryId: st?.subCategoryId != null ? String(st.subCategoryId) : "",
+      variantId: st?.variantId != null ? String(st.variantId) : "",
+      stockItemId: String(g.stockItemId),
+      description: g.price === 0 ? `Free: ${g.name}` : g.name,
+      price: String(g.price),
+      quantity: String(g.quantity),
+    };
+  };
+  const addGifts = (tag: string, gifts: { stockItemId: number; name: string; quantity: number; price: number }[]) => {
+    if (gifts.length === 0 || gifted.current.has(tag)) return;
+    gifted.current.add(tag);
+    setRows((rs) => [...rs.filter((r) => isUsedRow(r, rs)), ...gifts.map(giftRow)]); // blank rows make room for the gifts
+  };
+
+  // the customer's OTP was verified: the gift products of the membership are added once
+  useEffect(() => {
+    if (!memSel?.verified) return;
+    addGifts(`m:${memSel.verified.challengeId}`, giftBenefits(memSel.benefits).map((g) => ({ stockItemId: g.stockItemId, name: g.name, quantity: g.quantity, price: g.price })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memSel?.verified?.challengeId]);
+
+  /** Staff clicked an active offer / coupon: its discount goes on the whole bill, or on the linked products only; its gift is added. */
+  function applyOffer(o: PanelOffer) {
+    setAppliedOffer(o.id);
+    if (o.discountValue > 0) {
+      if (o.scopeType === "ALL") {
+        if (o.discountType === "PERCENT") {
+          setDiscountSource("percent");
+          setDiscountPercent(String(o.discountValue));
+          setDiscountAmount("");
+        } else {
+          setDiscountSource("amount");
+          setDiscountAmount(String(o.discountValue));
+          setDiscountPercent("");
+        }
+      } else {
+        const rule: DiscountBenefit = { kind: "DISCOUNT", scope: o.scopeType, targetId: o.scopeId, targetName: o.scopeName, discountType: o.discountType, discountValue: o.discountValue };
+        const amounts = benefitDiscounts(rows.map((r) => ({ ...rowForBenefit(r), base: r.parentKey != null ? 0 : grossOf(r) })), [rule]);
+        if (amounts.every((a) => a <= 0)) toast.warning(`No item on this bill is ${o.scopeName ?? "linked to this offer"}, so no discount was added`);
+        else setRows((rs) => rs.map((r, i) => (amounts[i] > 0 ? { ...r, discSource: "amount", discAmount: String(amounts[i]), discPercent: "" } : r)));
+      }
+    }
+    if (o.giftStockItemId) addGifts(`o:${o.id}`, [{ stockItemId: o.giftStockItemId, name: o.giftName ?? "Gift", quantity: o.giftQuantity, price: o.giftPrice }]);
+  }
+
   const rxFilled = showRx && !pickedRx && Object.values(rx).some((v) => v.trim());
   const hasName = !!cust.linked || !!cust.name.trim();
 
@@ -348,6 +426,10 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
       if (e) return e;
     }
     if (discountError) return discountError;
+    if (memSel) {
+      if (mobileKey(cust.mobile).length < 10) return "A membership needs the customer's 10-digit mobile number";
+      if (memSel.kind === "use" && !memSel.verified) return "Verify the customer's OTP to use their membership (or choose “Don't use”)";
+    }
     for (const [i, p] of pays.entries()) {
       if (editing && p.amount !== "" && !(Number(p.amount) >= 0)) return `Payment ${i + 1}: enter a valid amount`;
     }
@@ -382,6 +464,16 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
           discountPercent: discPercent,
           ...(quotation ? { type: "QUOTATION", quotationValidDays: Number(validDays) } : {}),
           ...(!quotation && !editing && walkin ? { isWalkin: true } : {}),
+          // membership: only WHICH one + the customer's OTP proof; the server works out the fee and the discount itself
+          ...(!quotation && !editing && memSel
+            ? {
+                membership: {
+                  ...(memSel.kind === "use" ? { useMembershipId: memSel.membershipId } : { sellPlanId: memSel.planId }),
+                  applyBenefits: memSel.kind === "use" || !!memSel.verified,
+                  ...(memSel.verified ? { otpChallengeId: memSel.verified.challengeId, otpToken: memSel.verified.token } : {}),
+                },
+              }
+            : {}),
           // new bill: the Cash / UPI / Card split (the balance is what is still due); editing: the full payments list
           ...(quotation
             ? {}
@@ -674,8 +766,9 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
 
                 <div role="cell" className="order-6 col-span-2 text-right xl:order-none xl:col-span-1">
                   <span className={MOBILE_ONLY}>Total</span>
-                  {d > 0 && <p className="text-[10px] leading-none text-gray-400 line-through">{formatMoney(g)}</p>}
-                  <p className="text-sm font-bold tabular-nums text-gray-900">{formatMoney(g - d)}</p>
+                  {d + (memberExtra.get(r.key) ?? 0) > 0 && <p className="text-[10px] leading-none text-gray-400 line-through">{formatMoney(g)}</p>}
+                  <p className="text-sm font-bold tabular-nums text-gray-900">{formatMoney(g - d - (memberExtra.get(r.key) ?? 0))}</p>
+                  {(memberExtra.get(r.key) ?? 0) > 0 && <p className="text-[10px] font-semibold text-purple-700">🎟 −{formatMoney(memberExtra.get(r.key) ?? 0)} membership</p>}
                 </div>
 
                 <div role="cell" className="order-2 self-start text-right xl:order-none xl:self-center">
@@ -702,21 +795,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
         {/* ---------------- Active store offers (shown to billing staff) ---------------- */}
         {!quotation && (
           <div className="mt-4">
-            <ActiveOffersPanel
-              appliedName={appliedOffer}
-              onApply={({ name, discountType, discountValue }) => {
-                setAppliedOffer(name);
-                if (discountType === "PERCENT") {
-                  setDiscountSource("percent");
-                  setDiscountPercent(String(discountValue));
-                  setDiscountAmount("");
-                } else {
-                  setDiscountSource("amount");
-                  setDiscountAmount(String(discountValue));
-                  setDiscountPercent("");
-                }
-              }}
-            />
+            <ActiveOffersPanel appliedId={appliedOffer} onApply={applyOffer} />
           </div>
         )}
 
@@ -726,10 +805,16 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
             <span className="text-gray-600">Subtotal</span>
             <span className="font-medium tabular-nums">{formatMoney(gross)}</span>
           </div>
-          {itemDiscounts > 0 && (
+          {manualDiscounts > 0 && (
             <div className="flex items-center justify-between">
               <span className="text-gray-600">Item Discounts</span>
-              <span className="font-medium tabular-nums text-green-700">− {formatMoney(itemDiscounts)}</span>
+              <span className="font-medium tabular-nums text-green-700">− {formatMoney(manualDiscounts)}</span>
+            </div>
+          )}
+          {memberDiscount > 0 && (
+            <div className="flex items-center justify-between">
+              <span className="text-gray-600">Membership benefit{memSel ? ` (${memSel.name})` : ""}</span>
+              <span className="font-medium tabular-nums text-purple-700">− {formatMoney(memberDiscount)}</span>
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -797,6 +882,12 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
               )}
             </div>
           )}
+          {memberFee > 0 && (
+            <div className="flex items-center justify-between">
+              <span className="text-gray-600">Membership fee{memSel ? ` (${memSel.name})` : ""}</span>
+              <span className="font-medium tabular-nums">{formatMoney(memberFee)}</span>
+            </div>
+          )}
           <div className="flex items-center justify-between border-t-2 border-gray-300 pt-1.5">
             <span className="text-base font-bold text-gray-900">{gst.hasGst ? "Total (incl. GST)" : "Grand Total"}</span>
             <span className="text-2xl font-bold tabular-nums text-indigo-700">{formatMoney(total)}</span>
@@ -809,6 +900,9 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
           )}
         </div>
       </section>
+
+      {/* ---------------- Membership: sell one, or let a returning member use theirs (customer's OTP needed) ---------------- */}
+      {!quotation && !editing && <MembershipPanel mobile={cust.mobile} onChange={setMemSel} />}
 
       {/* ---------------- Payment collection (new bill): Cash / UPI / Card ---------------- */}
       {!quotation && !editing && (

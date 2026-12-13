@@ -166,6 +166,13 @@ export async function restoreItem(type: BinType, rawId: string): Promise<{ type:
       return prisma.$transaction(async (tx) => {
         const b = await tx.bill.findFirst({ where: { id, deletedAt: { not: null } }, include: { items: true } });
         if (!b) throw new HttpError(404, "Not found in the Recycle Bin");
+        // a bill that used a membership's visit must not take it back if the membership has been used up meanwhile
+        const uses = await tx.membershipRedemption.findMany({ where: { billId: id }, select: { membershipId: true, membership: { select: { maxUses: true, planName: true } } } });
+        for (const u of uses) {
+          if (u.membership.maxUses == null) continue;
+          const live = await tx.membershipRedemption.count({ where: { membershipId: u.membershipId, billId: { not: id }, bill: { is: { deletedAt: null } } } });
+          if (live >= u.membership.maxUses) throw new HttpError(409, `Restoring this bill would use more visits of the "${u.membership.planName}" membership than it allows.`);
+        }
         if (b.type !== "QUOTATION") await moveBillStock(tx, b.items, "deduct"); // deleting it put the stock back: it is sold again now
         await tx.bill.update({ where: { id }, data: { deletedAt: null } }); // its items, payments and delivery requests never left
         return { type, id: String(id), label: `${b.type === "QUOTATION" ? "Quotation" : "Bill"} ${b.billNo}` };

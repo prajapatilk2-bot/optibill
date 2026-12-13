@@ -88,7 +88,13 @@ const paymentEntry = strict({
 const billPrescription = strict({
   odSph: rxValue, odCyl: rxValue, odAxis: rxValue, odAdd: rxValue, osSph: rxValue, osCyl: rxValue, osAxis: rxValue, osAdd: rxValue, pd: rxValue, remarks: optStr(LIMITS.notes), add: rxValue,
 });
+// Membership part of a new bill. The server works out prices and discounts itself: this only says WHICH plan / membership and carries the OTP proof.
+const membershipRequest = strict({
+  sellPlanId: id({ blank: true }).optional(), useMembershipId: id({ blank: true }).optional(), applyBenefits: bool.optional(),
+  otpChallengeId: id({ blank: true }).optional(), otpToken: str(80).optional(),
+});
 export const billSchema = strict({
+  membership: membershipRequest.nullish(),
   type: str(12).optional(), quotationValidDays: numeric(1, 365, { int: true, blank: true }).optional(), isWalkin: bool.optional(),
   customerId: id({ blank: true }).optional(), customerName: optStr(LIMITS.name), customerMobile: phone().nullish(), customerGender: optStr(10),
   discountAmount: amount({ blank: true }).optional(), discountPercent: numeric(0, 100, { blank: true }).optional(),
