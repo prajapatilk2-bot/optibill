@@ -36,6 +36,7 @@ const NAV: NavItem[] = [
   { href: "/suppliers", label: "Suppliers", icon: "🚚", allow: (u) => hasPermission(u, "view_purchases") },
   { href: "/purchases", label: "Purchases", icon: "🛒", allow: (u) => hasPermission(u, "view_purchases") },
   { href: "/reminders", label: "Reminders", icon: "📋", allow: (u) => hasPermission(u, "edit_customers"), badge: "reminders" },
+  { href: "/offers", label: "Offers", icon: "🏷️", allow: (u) => hasAnyPermission(u, "create_bills", "edit_bills", "view_bills") },
   { href: "/expenses", label: "Expenses", icon: "💸", allow: (u) => hasPermission(u, "manage_expenses") },
   {
     href: "/reports",

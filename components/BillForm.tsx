@@ -18,6 +18,7 @@ import CollectPayment from "@/components/CollectPayment";
 import ProductPicker, { resetProductCache } from "@/components/ProductPicker";
 import CategoryCascade, { cascadeText, type CascadeValue } from "@/components/CategoryCascade";
 import { orderWithOffers } from "@/lib/offerItems";
+import ActiveOffersPanel from "@/components/ActiveOffersPanel";
 import CustomerRxPanel from "@/components/CustomerRxPanel";
 import { DEFAULT_VALID_DAYS, MAX_VALID_DAYS } from "@/lib/quotationDates";
 import { PageHeader } from "@/components/ui";
@@ -168,6 +169,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const [discountPercent, setDiscountPercent] = useState("");
   const [discountAmount, setDiscountAmount] = useState(bill && bill.discountAmount > 0 ? String(bill.discountAmount) : "");
   const [discountSource, setDiscountSource] = useState<"percent" | "amount">(bill ? "amount" : "percent"); // which box was typed in last
+  const [appliedOffer, setAppliedOffer] = useState<string | undefined>(); // name of the last offer applied from the panel
   const [pays, setPays] = useState<PayRow[]>(() => (bill ? paysFromBill(bill) : [newPay({ amount: "0" })]));
   // New bill: how much came in as Cash / UPI / Card (editing keeps the full payments list below)
   const [cashIn, setCashIn] = useState("");
@@ -692,15 +694,29 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                     ⚠️ This bill uses {need} {stockName}, but only {line.currentStock} in stock — you can still save it.
                   </p>
                 )}
-                <div role="cell" className="order-10 col-span-4 xl:order-none xl:col-span-full">
-                  <button type="button" className="text-xs font-semibold text-indigo-700 hover:underline" onClick={() => addOffer(r.key)} aria-label={`Add offer or free item under item ${n}`}>
-                    ＋ Add offer / free item
-                  </button>
-                </div>
               </div>
             );
           })}
         </div>
+
+        {/* ---------------- Active store offers (shown to billing staff) ---------------- */}
+        {!quotation && (
+          <div className="mt-4">
+            <ActiveOffersPanel
+              appliedName={appliedOffer}
+              onApply={({ name, discountType, discountValue }) => {
+                setAppliedOffer(name);
+                if (discountType === "PERCENT") {
+                  setDiscountSource("percent");
+                  setDiscountPercent(String(discountValue));
+                } else {
+                  setDiscountSource("amount");
+                  setDiscountAmount(String(discountValue));
+                }
+              }}
+            />
+          </div>
+        )}
 
         {/* ---------------- Totals (right-aligned) ---------------- */}
         <div className="ml-auto mt-3 w-full max-w-sm space-y-1 text-sm">

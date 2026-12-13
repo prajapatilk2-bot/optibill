@@ -23,5 +23,7 @@ export function isSuperAdmin(r: Role) {
   return r === "SUPER_ADMIN" || r === "MASTER_ADMIN";
 }
 export const isMasterAdmin = (r: Role) => r === "MASTER_ADMIN";
+/** True for MANAGER role (use isSuperAdmin for SUPER_ADMIN/MASTER_ADMIN, canSeeFinance for either). */
+export const isManager = (r: Role) => r === "MANAGER";
 /** Roles a Super Admin can give to a user in Settings → Users (a Master Admin is only created by the seed). */
 export const ASSIGNABLE_ROLES = ROLES.filter((r) => r !== "MASTER_ADMIN");

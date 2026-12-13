@@ -141,6 +141,23 @@ model ShopSettings {
   updatedAt              DateTime  @updatedAt
 }
 
+// Store-level promotions: Offers, Coupons and Memberships.
+// Created/activated/deactivated by the owner; shown to billing staff during checkout.
+model StoreOffer {
+  id            Int       @id @default(autoincrement())
+  name          String    // e.g. "Diwali Sale", "WELCOME10", "Gold Membership"
+  type          String    @default("OFFER") // OFFER | COUPON | MEMBERSHIP
+  description   String?   // optional short description shown to staff
+  discountType  String    @default("PERCENT") // PERCENT | AMOUNT
+  discountValue Float     // e.g. 20 for 20% or 500 for ₹500 off
+  code          String?   // coupon code (shown on bill for COUPON type)
+  isActive      Boolean   @default(false)
+  validFrom     DateTime?
+  validTo       DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
 model Category {
   id            Int            @id @default(autoincrement())
   name          String         @unique
