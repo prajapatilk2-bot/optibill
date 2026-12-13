@@ -3,11 +3,11 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { handle, ok, HttpError } from "@/lib/http";
 import { getSessionUser } from "@/lib/session";
-import { isSuperAdmin, isManager } from "@/lib/roles";
+import { isSuperAdmin, isManager, type Role } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
-const canManage = (role: string) => isSuperAdmin(role) || isManager(role);
+const canManage = (role: Role) => isSuperAdmin(role) || isManager(role);
 
 const offerSchema = z.object({
   name: z.string().min(1).max(100).trim(),
@@ -26,8 +26,18 @@ export const GET = handle(async (req: NextRequest) => {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Not authenticated");
   const onlyActive = req.nextUrl.searchParams.get("active") === "1";
+  const now = new Date();
+  // Billing only sees offers that are switched on AND inside their validity window.
   const rows = await prisma.storeOffer.findMany({
-    where: onlyActive ? { isActive: true } : undefined,
+    where: onlyActive
+      ? {
+          isActive: true,
+          AND: [
+            { OR: [{ validFrom: null }, { validFrom: { lte: now } }] },
+            { OR: [{ validTo: null }, { validTo: { gte: now } }] },
+          ],
+        }
+      : undefined,
     orderBy: [{ isActive: "desc" }, { type: "asc" }, { name: "asc" }],
   });
   return ok(rows);

@@ -709,9 +709,11 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 if (discountType === "PERCENT") {
                   setDiscountSource("percent");
                   setDiscountPercent(String(discountValue));
+                  setDiscountAmount("");
                 } else {
                   setDiscountSource("amount");
                   setDiscountAmount(String(discountValue));
+                  setDiscountPercent("");
                 }
               }}
             />
@@ -746,6 +748,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 onFocus={selectAll}
                 onChange={(e) => {
                   setDiscountSource("percent");
+                  setAppliedOffer(undefined);
                   setDiscountPercent(e.target.value);
                 }}
               />
@@ -762,6 +765,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
                 onFocus={selectAll}
                 onChange={(e) => {
                   setDiscountSource("amount");
+                  setAppliedOffer(undefined);
                   setDiscountAmount(e.target.value);
                 }}
               />

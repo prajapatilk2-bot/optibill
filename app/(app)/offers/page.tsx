@@ -36,11 +36,23 @@ function discountLabel(o: StoreOffer) {
   return o.discountType === "PERCENT" ? `${o.discountValue}% off` : `${formatMoney(o.discountValue)} off`;
 }
 
-const emptyForm = {
+interface OfferForm {
+  name: string;
+  type: StoreOffer["type"];
+  description: string;
+  discountType: StoreOffer["discountType"];
+  discountValue: string;
+  code: string;
+  isActive: boolean;
+  validFrom: string;
+  validTo: string;
+}
+
+const emptyForm: OfferForm = {
   name: "",
-  type: "OFFER" as const,
+  type: "OFFER",
   description: "",
-  discountType: "PERCENT" as const,
+  discountType: "PERCENT",
   discountValue: "",
   code: "",
   isActive: false,
@@ -57,7 +69,7 @@ export default function OffersPage() {
   const { data: offers, isLoading } = useSWR<StoreOffer[]>("/api/offers");
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<StoreOffer | null>(null);
-  const [form, setForm] = useState({ ...emptyForm });
+  const [form, setForm] = useState<OfferForm>({ ...emptyForm });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<StoreOffer | null>(null);
   const [toggling, setToggling] = useState<number | null>(null);
@@ -99,8 +111,8 @@ export default function OffersPage() {
         discountValue: val,
         code: form.type === "COUPON" ? (form.code.trim().toUpperCase() || null) : null,
         isActive: form.isActive,
-        validFrom: form.validFrom ? new Date(form.validFrom).toISOString() : null,
-        validTo: form.validTo ? new Date(form.validTo).toISOString() : null,
+        validFrom: form.validFrom ? new Date(`${form.validFrom}T00:00:00`).toISOString() : null,
+        validTo: form.validTo ? new Date(`${form.validTo}T23:59:59`).toISOString() : null,
       };
       if (editing) {
         await api(`/api/offers/${editing.id}`, { method: "PATCH", json: payload });

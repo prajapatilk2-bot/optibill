@@ -29,7 +29,14 @@ interface Props {
 export default function ActiveOffersPanel({ onApply, appliedName }: Props) {
   const { data: offers } = useSWR<StoreOffer[]>("/api/offers?active=1");
 
-  if (!offers || offers.length === 0) return null;
+  if (!offers) return null;
+  if (offers.length === 0) {
+    return (
+      <p className="rounded-xl border border-dashed border-gray-200 px-3 py-2 text-xs text-gray-400">
+        🏷️ No active offers right now. Owners and managers can create and switch them on in the Offers section.
+      </p>
+    );
+  }
 
   return (
     <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">

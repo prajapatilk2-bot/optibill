@@ -2,11 +2,11 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { handle, ok, parseId, HttpError } from "@/lib/http";
 import { getSessionUser } from "@/lib/session";
-import { isSuperAdmin, isManager } from "@/lib/roles";
+import { isSuperAdmin, isManager, type Role } from "@/lib/roles";
 
 export const dynamic = "force-dynamic";
 
-const canManage = (role: string) => isSuperAdmin(role) || isManager(role);
+const canManage = (role: Role) => isSuperAdmin(role) || isManager(role);
 
 const patchSchema = z.object({
   name: z.string().min(1).max(100).trim().optional(),
