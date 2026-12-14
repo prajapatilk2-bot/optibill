@@ -11,6 +11,8 @@ import UsersPanel from "@/components/settings/UsersPanel";
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import CategoriesPanel from "@/components/settings/CategoriesPanel";
 import ExportPanel from "@/components/settings/ExportPanel";
+import BackupPanel from "@/components/settings/BackupPanel";
+import { isSuperAdmin } from "@/lib/roles";
 import WhatsAppPanel from "@/components/settings/WhatsAppPanel";
 import DashboardVisibilityForm from "@/components/settings/DashboardVisibilityForm";
 import { useUser } from "@/components/SessionContext";
@@ -30,7 +32,7 @@ const TABS = [
   { key: "whatsapp", label: "💬 WhatsApp", allow: (u: SessionUser) => canManageWhatsApp(u) },
   // Dashboard customization: only the owner (Super Admin) can configure what staff sees
   { key: "dashboard", label: "📊 Dashboard", allow: full },
-  { key: "export", label: "📤 Export Data", allow: (u: SessionUser) => hasPermission(u, "export_data") },
+  { key: "export", label: "📤 Export & Backup", allow: (u: SessionUser) => hasPermission(u, "export_data") },
   { key: "users", label: "👥 Users", allow: (u: SessionUser) => hasPermission(u, "manage_users") },
   { key: "account", label: "🔑 Account", allow: () => true },
 ] as const;
@@ -75,7 +77,12 @@ export default function SettingsPage() {
         {tab === "categories" && <CategoriesPanel />}
         {tab === "whatsapp" && <WhatsAppPanel />}
         {tab === "dashboard" && <DashboardVisibilityForm />}
-        {tab === "export" && <ExportPanel />}
+        {tab === "export" && (
+          <div className="space-y-4">
+            <ExportPanel />
+            {isSuperAdmin(user.role) && <BackupPanel />}
+          </div>
+        )}
         {tab === "users" && <UsersPanel />}
         {tab === "account" && (
           <section className="card max-w-md space-y-3 p-4 sm:p-5">

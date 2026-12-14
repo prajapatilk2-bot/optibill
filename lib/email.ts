@@ -21,6 +21,8 @@ export interface EmailMessage {
   text: string;
   /** The same text with secrets (a reset link, a temporary password) hidden: this is what may be logged. */
   logText?: string;
+  /** Files to attach (a backup). Resend and SMTP both support them. */
+  attachments?: { filename: string; content: Buffer }[];
 }
 
 export const EMAIL_NOT_CONFIGURED = "Email not configured";
@@ -35,12 +37,12 @@ export async function sendEmail(m: EmailMessage): Promise<EmailResult> {
   try {
     const key = process.env.RESEND_API_KEY?.trim();
     if (key) {
-      const { error } = await new Resend(key).emails.send({ from: fromAddress(), to: m.to, subject: m.subject, html: m.html, text: m.text });
+      const { error } = await new Resend(key).emails.send({ from: fromAddress(), to: m.to, subject: m.subject, html: m.html, text: m.text, ...(m.attachments?.length ? { attachments: m.attachments } : {}) });
       if (error) return { ok: false, error: `${error.name}: ${error.message}` };
       return { ok: true, via: "resend" };
     }
     if (smtpConfigured()) {
-      await sendMail({ to: m.to, subject: m.subject, html: m.html, text: m.text });
+      await sendMail({ to: m.to, subject: m.subject, html: m.html, text: m.text, attachments: m.attachments });
       return { ok: true, via: "smtp" };
     }
     // No email provider configured

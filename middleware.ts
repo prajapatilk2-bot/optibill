@@ -19,6 +19,7 @@ const isPublic = (p: string) =>
   p === "/api/license/check" || // called by client deployments with their licence key
   p === "/api/cron/check-subscriptions" || // protected by CRON_SECRET
   p === "/api/cron/check-whatsapp" || // protected by CRON_SECRET
+  p === "/api/cron/backup" || // protected by CRON_SECRET (Vercel Cron sends no login cookie)
   p === "/api/manifest.json" || // the dynamic manifest (same reason)
   p === "/manifest.webmanifest" || // PWA files are fetched without a login (the browser asks for the manifest without cookies)
   p === "/sw.js" ||
