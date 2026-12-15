@@ -7,6 +7,9 @@ import { lowStockItems } from "@/lib/stockAlerts";
 import { requireUser } from "@/lib/session";
 import { round2 } from "@/lib/http";
 import { hasPermission } from "@/lib/permissions";
+import { isSuperAdmin } from "@/lib/roles";
+import { getShop } from "@/lib/shop";
+import { redactDashboard } from "@/lib/dashboardSections";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +28,8 @@ export const GET = handle(async () => {
     outstandingDues(),
     lowStockItems(), // stock lines at or below their alert level: runs with the rest, not after
   ]);
-  return ok({
+  const hide = isSuperAdmin(user.role) ? [] : (await getShop()).staffDashboardHide ?? [];
+  const data = {
     today: { sales: todaySales.total, bills: todaySales.count, collected: todaySales.collected },
     // money received TODAY on bills from earlier days (balance payments), and everything received today = new bills' collections + these
     balanceToday: { total: todayBalance.total, count: todayBalance.count, byMode: todayBalance.byMode },
@@ -39,5 +43,7 @@ export const GET = handle(async () => {
       return { ...m, total: round2(m.total + (b?.total ?? 0)), count: m.count + (b?.count ?? 0) };
     }),
     recentBills: recentBills.map(maskDeletedCustomer),
-  });
+  };
+  // sections the owner hid from staff are not sent to them at all (see lib/dashboardSections.ts)
+  return ok(hide.length ? redactDashboard(data, hide) : data);
 });

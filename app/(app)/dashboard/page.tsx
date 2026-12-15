@@ -10,7 +10,8 @@ import { DashboardSkeleton } from "@/components/Skeleton";
 import useSWR from "swr";
 import { useToast } from "@/components/Toast";
 import { useUser, useShop } from "@/components/SessionContext";
-import { hasPermission, settingsAccess } from "@/lib/permissions";
+import { hasPermission } from "@/lib/permissions";
+import { isSuperAdmin } from "@/lib/roles";
 import WhatsappBanner from "@/components/WhatsappBanner";
 import MasterDashboard from "@/components/MasterDashboard";
 import { useAppState } from "@/lib/useAppState";
@@ -41,7 +42,7 @@ function ShopDashboard() {
   const canStock = hasPermission(user, "view_stock");
 
   // Dashboard section visibility: owners always see everything; staff see only what the owner configured.
-  const isOwner = settingsAccess(user) === "full";
+  const isOwner = isSuperAdmin(user.role); // by ROLE: a staff member who was given the "Change Settings" permission is still staff here
   const hiddenSections = new Set<string>(isOwner ? [] : (shop.staffDashboardHide ?? []));
   const showSection = (key: string) => !hiddenSections.has(key);
   const { data: d, error } = useSWR<Dashboard>("/api/dashboard");

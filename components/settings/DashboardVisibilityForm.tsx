@@ -5,21 +5,10 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useShop } from "@/components/SessionContext";
 import { useToast } from "@/components/Toast";
+import { DASHBOARD_SECTIONS, type DashboardSectionKey } from "@/lib/dashboardSections";
 
-// All dashboard sections that can be shown or hidden for staff
-const SECTIONS = [
-  { key: "stats", label: "📊 Summary Stats", desc: "Top row: total revenue, number of bills, customers, etc." },
-  { key: "daily_sales", label: "📅 Daily Sales", desc: "Today's total sales amount and bill count." },
-  { key: "monthly_sales", label: "📆 Monthly Sales", desc: "This month's total sales amount and bill count." },
-  { key: "balance_collections", label: "💰 Balance Collections", desc: "Chart / list of payments collected recently." },
-  { key: "outstanding_due", label: "⏳ Outstanding Due", desc: "Customers with unpaid balances." },
-  { key: "reminders", label: "📅 Annual Reminders", desc: "Customers due for a yearly follow-up." },
-  { key: "low_stock", label: "📦 Low Stock", desc: "Items running below their alert level." },
-  { key: "payment_modes", label: "💳 Payment Modes", desc: "Breakdown of cash, UPI, card, etc." },
-  { key: "recent_bills", label: "🧾 Recent Bills", desc: "The latest bills created in the shop." },
-] as const;
-
-type SectionKey = (typeof SECTIONS)[number]["key"];
+type SectionKey = DashboardSectionKey;
+const SECTIONS = DASHBOARD_SECTIONS;
 
 export default function DashboardVisibilityForm() {
   const shop = useShop();
