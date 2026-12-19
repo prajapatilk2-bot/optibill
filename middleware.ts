@@ -16,7 +16,7 @@ const isPublic = (p: string) =>
   p === "/reset-password" || // ?token=… (redirects to /reset-password/<token>)
   p === "/api/license/owner-reset" || // the vendor asks a client deployment to email its owner a reset link (licence key is the credential)
   p === "/api/ping" || // wakes the server (see app/api/ping)
-  p === "/api/health" || // public health check for uptime monitors
+  p === "/api/health" || // health check endpoint for uptime monitors
   p === "/api/license/check" || // called by client deployments with their licence key
   p === "/api/cron/check-subscriptions" || // protected by CRON_SECRET
   p === "/api/cron/check-whatsapp" || // protected by CRON_SECRET
