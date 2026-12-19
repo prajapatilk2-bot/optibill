@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { normalizeBankNumbers } from "@/lib/bankAlert";
 import { prisma } from "@/lib/db";
 import { handle, ok, requiredStr, round2, HttpError } from "@/lib/http";
@@ -191,5 +192,6 @@ export const PUT = handle(async (req: Request) => {
     }
   }
   await prisma.shopSettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
+  revalidateTag("shop-settings", "max");
   return ok(await getShop());
 });
