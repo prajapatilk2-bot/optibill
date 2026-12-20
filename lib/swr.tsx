@@ -16,7 +16,7 @@ export function AppSWRProvider({ children }: { children: React.ReactNode }) {
         provider: () => new Map(), // a private cache that lives and dies with this provider
         fetcher,
         revalidateOnFocus: true, // coming back to the tab refreshes quietly
-        focusThrottleInterval: 15_000,
+        focusThrottleInterval: 120_000, // switching back to the tab refreshes at most every 2 minutes (every refresh is a database request)
         dedupingInterval: 2_000,
         keepPreviousData: true, // typing in a search box keeps the old rows until the new ones arrive
         errorRetryCount: 2,

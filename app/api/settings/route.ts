@@ -192,6 +192,6 @@ export const PUT = handle(async (req: Request) => {
     }
   }
   await prisma.shopSettings.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
-  revalidateTag("shop-settings", "max");
+  revalidateTag("shop-settings"); // Next 14: one argument (the two-argument form is Next 16 and breaks the build)
   return ok(await getShop());
 });

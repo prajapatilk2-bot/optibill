@@ -17,9 +17,9 @@ export async function GET(req: Request) {
   const size = SIZES.includes(raw) ? raw : null;
   const row = await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { shopAppIcon: true } });
   const m = row?.shopAppIcon?.match(/^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/);
-  if (!m) return new Response(null, { status: 307, headers: { Location: size === 512 ? "/icon-512.png" : size ? "/icon-192.png" : "/icon.png", "Cache-Control": "public, max-age=300" } });
+  if (!m) return new Response(null, { status: 307, headers: { Location: size === 512 ? "/icon-512.png" : size ? "/icon-192.png" : "/icon.png", "Cache-Control": "public, max-age=300, s-maxage=300" } });
   const bytes = Buffer.from(m[2], "base64");
-  const cache = "public, max-age=86400";
+  const cache = "public, max-age=86400, s-maxage=86400"; // s-maxage: Vercel keeps it too, so other devices / link previews do not read the icon from the database (a changed icon has a new ?v= address)
   if (!size) return new Response(new Uint8Array(bytes), { headers: { "Content-Type": m[1], "Cache-Control": cache } });
   try {
     const inner = Math.round(size * 0.8);
@@ -30,6 +30,6 @@ export async function GET(req: Request) {
       .toBuffer();
     return new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png", "Cache-Control": cache } });
   } catch {
-    return new Response(null, { status: 307, headers: { Location: size === 512 ? "/icon-512.png" : "/icon-192.png", "Cache-Control": "public, max-age=300" } }); // an unreadable image: the default icon
+    return new Response(null, { status: 307, headers: { Location: size === 512 ? "/icon-512.png" : "/icon-192.png", "Cache-Control": "public, max-age=300, s-maxage=300" } }); // an unreadable image: the default icon
   }
 }

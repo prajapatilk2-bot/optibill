@@ -6,6 +6,7 @@ import { WARN_DAYS, daysLeftUntil } from "@/lib/subscriptionDates";
 import { expireQuotations } from "@/lib/quotations";
 import { purgeExpired } from "@/lib/recycleBin";
 import { purgeSecurityLogs } from "@/lib/securityLog";
+import { purgeStaleCodes } from "@/lib/membershipOtp";
 import { retryUnsyncedTickets } from "@/lib/supportTicket";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +47,13 @@ export const GET = handle(async (req: Request) => {
     console.log(`[security-log] purged ${await purgeSecurityLogs()} entr(ies) older than 90 days`);
   } catch (e) {
     console.error("[security-log] purge failed:", e instanceof Error ? e.message : e);
+  }
+  // One-time codes / reset links that can never be used again are removed (these tables only ever grew)
+  try {
+    const c = await purgeStaleCodes();
+    console.log(`[codes] purged ${c.otp} one-time code(s), ${c.resets} reset link(s)`);
+  } catch (e) {
+    console.error("[codes] purge failed:", e instanceof Error ? e.message : e);
   }
   const now = new Date();
   const clients = await prisma.client.findMany({ where: { status: { in: ["ACTIVE", "TRIAL"] } } });

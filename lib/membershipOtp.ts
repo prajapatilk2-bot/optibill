@@ -14,6 +14,14 @@ import { mobileKey } from "@/lib/benefits";
 //                             (valid 20 min, stored hashed) that the bill must present.
 //   3. consumeOtpToken     -> inside the bill's own transaction: the token is checked against the number and the membership / plan
 //                             it was issued for and used up, so one OTP can pay for ONE bill only (and a failed bill gives it back).
+/** Daily clean-up: one-time codes are useless after minutes, so anything older than 2 days goes; reset links a week after they expired. */
+export async function purgeStaleCodes(): Promise<{ otp: number; resets: number }> {
+  const now = Date.now();
+  const otp = (await prisma.otpChallenge.deleteMany({ where: { createdAt: { lt: new Date(now - 2 * 86_400_000) } } })).count;
+  const resets = (await prisma.passwordResetToken.deleteMany({ where: { expiresAt: { lt: new Date(now - 7 * 86_400_000) } } })).count;
+  return { otp, resets };
+}
+
 export const OTP_TTL_MS = 10 * 60_000;
 export const TOKEN_TTL_MS = 20 * 60_000;
 export const OTP_COOLDOWN_MS = 60_000;
