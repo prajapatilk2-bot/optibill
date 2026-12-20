@@ -7,6 +7,7 @@ import { upiConfigured, upiLink, upiQrAmount, upiShown, upiSlots } from "@/lib/u
 import { billHasGst, gstBreakdown } from "@/lib/gst";
 import { quotationExpiry } from "@/lib/quotationDates";
 import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
+import { itemPriceView } from "@/lib/itemPrice";
 import { pathUnderDescription } from "@/lib/categoryPath";
 
 /** What the PDF needs from a bill (the public tracking page supplies exactly this, without private fields). */
@@ -30,7 +31,7 @@ export type PdfBill = Pick<
 > & {
   isWalkin?: boolean; // "Walk-in / items ready now": a small "Walk-in" label is printed next to the bill number
   // Each line prints its description and, under it, its category path (only the levels that were chosen).
-  items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "id" | "parentItemId" | "categoryName" | "subCategoryName" | "variantName" | "itemDiscount" | "itemDiscountType" | "gstRate">>)[];
+  items?: (Pick<BillItem, "description" | "quantity" | "price" | "total"> & Partial<Pick<BillItem, "id" | "parentItemId" | "categoryName" | "subCategoryName" | "variantName" | "itemDiscount" | "itemDiscountType" | "gstRate" | "hidePrice" | "listPrice">>)[];
   prescriptions?: PrescriptionLite[];
 };
 
@@ -242,12 +243,13 @@ async function drawBill(bill: PdfBill, mainShop: ShopInfo, L: Level) {
       const pct = grossOf(it) > 0 ? Math.round((d / grossOf(it)) * 1000) / 10 : 0;
       const path = pathUnderDescription(it); // "" when there is no category, or the description already is the path
       const tight = path ? { cellPadding: { top: L.pad, bottom: 0.4, left: L.pad, right: L.pad } } : {}; // the path row hugs the description
+      const pv = itemPriceView({ price: it.price, quantity: it.quantity, total: it.total, hidePrice: it.hidePrice, listPrice: it.listPrice }, money);
       body.push([
         cell(it.description || it.categoryName || "—", tight),
         cell(String(it.quantity), tight),
-        cell(money(it.price), tight),
+        cell(pv.rate || "—", tight),
         ...(showDisc ? [cell(d > 0 ? (L.flat ? `- ${money(d)} (${pct}%)` : `- ${money(d)}\n(${pct}%)`) : "—", tight)] : []),
-        cell(money(it.total), { ...tight, ...(d > 0 && !L.flat ? { valign: "bottom", minCellHeight: discH } : {}) }),
+        cell(pv.amount, { ...tight, ...(d > 0 && !L.flat ? { valign: "bottom", minCellHeight: discH } : {}) }),
       ]);
       meta.push({ it, kind: "item" });
       if (path) {

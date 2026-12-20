@@ -14,6 +14,8 @@ interface Daily {
   date: string;
   totalBills: number;
   totalRevenue: number;
+  returnsCount?: number;
+  refundedTotal?: number;
   cashTotal: number;
   upiTotal: number;
   onlineUpiTotal: number;
@@ -49,14 +51,14 @@ export default function DailySalesPage() {
   const cards: { label: string; value: string; tone?: string; hint?: string }[] = d
     ? [
         { label: "Total Bills", value: String(d.totalBills) },
-        { label: "Revenue", value: formatMoney(d.totalRevenue), tone: "text-indigo-700" },
+        { label: "Revenue", value: formatMoney(d.totalRevenue), tone: "text-indigo-700", ...((d.returnsCount ?? 0) > 0 ? { hint: `after ${d.returnsCount} return${d.returnsCount === 1 ? "" : "s"} / refund${d.returnsCount === 1 ? "" : "s"} (${formatMoney(d.refundedTotal ?? 0)} paid back)` } : {}) },
         { label: "Cash", value: formatMoney(d.cashTotal), hint: "received today" },
         { label: "UPI", value: formatMoney(d.upiTotal), hint: "in store, received today" },
         { label: "Online UPI", value: formatMoney(d.onlineUpiTotal), hint: "via tracking link" },
         { label: "Card", value: formatMoney(d.cardTotal), hint: "received today" },
         { label: "Credit", value: formatMoney(d.creditGiven), tone: d.creditGiven > 0 ? "text-orange-600" : "", hint: "unpaid on today's bills" },
         { label: "Expenses", value: formatMoney(d.totalExpenses), tone: "text-red-600" },
-        { label: "Net Cash", value: formatMoney(d.netCash), tone: d.netCash < 0 ? "text-red-600" : "text-green-700", hint: "received − expenses" },
+        { label: "Net Cash", value: formatMoney(d.netCash), tone: d.netCash < 0 ? "text-red-600" : "text-green-700", hint: "received − refunds − expenses" },
         ...(d.totalProfit !== null ? [{ label: "Profit", value: formatMoney(d.totalProfit), tone: d.totalProfit < 0 ? "text-red-600" : "text-green-700", hint: d.itemsWithoutCost > 0 ? `${d.itemsWithoutCost} item(s) without cost price` : "after discounts, excl. GST" }] : []),
       ]
     : [];

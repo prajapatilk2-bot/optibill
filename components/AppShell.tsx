@@ -6,10 +6,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import NotificationBell from "@/components/NotificationBell";
+import DeviceBackupRunner from "@/components/DeviceBackupRunner";
 import { useWhatsappStatus } from "@/lib/useWhatsappStatus";
 import { useAppState } from "@/lib/useAppState";
 import { SessionProvider } from "@/components/SessionContext";
-import { ROLE_LABELS, isMasterAdmin } from "@/lib/roles";
+import { ROLE_LABELS, canEditRecords, isMasterAdmin, isSuperAdmin } from "@/lib/roles";
 import { hasAnyPermission, hasPermission, settingsAccess } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/session-types";
 import type { ShopInfo } from "@/lib/types";
@@ -36,6 +37,7 @@ const NAV: NavItem[] = [
   { href: "/suppliers", label: "Suppliers", icon: "🚚", allow: (u) => hasPermission(u, "view_purchases") },
   { href: "/purchases", label: "Purchases", icon: "🛒", allow: (u) => hasPermission(u, "view_purchases") },
   { href: "/reminders", label: "Reminders", icon: "📋", allow: (u) => hasPermission(u, "edit_customers"), badge: "reminders" },
+  { href: "/returns", label: "Returns", icon: "↩️", allow: (u) => canEditRecords(u.role) },
   { href: "/offers", label: "Offers", icon: "🏷️", allow: (u) => hasAnyPermission(u, "create_bills", "edit_bills", "view_bills") },
   { href: "/expenses", label: "Expenses", icon: "💸", allow: (u) => hasPermission(u, "manage_expenses") },
   {
@@ -230,6 +232,7 @@ function Shell({ user, shop, children }: { user: SessionUser; shop: ShopInfo; ch
           <div className="no-print sticky top-0 z-30 -mx-4 mb-2 flex justify-end bg-gray-50/95 px-4 backdrop-blur sm:-mx-6 sm:px-6">
             <NotificationBell />
           </div>
+          {isSuperAdmin(user.role) && <DeviceBackupRunner />}
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
 

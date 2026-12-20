@@ -163,6 +163,9 @@ model StoreOffer {
   giftName        String?
   giftQuantity    Int     @default(1)
   giftPrice       Float   @default(0)
+  // Is the gift's price part of the bill total (charged at giftPrice), or is it free (not in the total)? And is its price printed on the bill?
+  giftChargeInBill Boolean @default(true)
+  giftShowPrice    Boolean @default(true)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }
@@ -415,6 +418,11 @@ model Bill {
   createdBy               User?             @relation("BillCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   membershipSold          CustomerMembership? @relation("MembershipSale") // a membership sold on this bill
   membershipUses          MembershipRedemption[] @relation("MembershipUse") // memberships whose benefits this bill used
+  // Returns / refunds / exchanges after the sale. The bill itself (items, total, payments) is never rewritten: BillReturn rows are the record, and these two
+  // totals are kept in step with them so that  due = total - returnCredit - (amountPaid - refundedAmount)  always holds (see lib/billReturn.ts).
+  returnCredit            Float             @default(0) // value credited back to the customer (returned goods / refund-only amount) minus the value of exchange goods given
+  refundedAmount          Float             @default(0) // money paid back to the customer
+  returns                 BillReturn[]       @relation("BillReturns")
 
   deletedAt DateTime? // Recycle Bin: set when deleted (items, payments and the rest stay attached; restorable, purged after 30 days)
 
@@ -462,6 +470,10 @@ model BillItem {
   itemDiscountType String       @default("PERCENT")
   gstRate          Float? // GST % included in this line's price (null = no GST)
   costPrice        Float        @default(0) // what the shop paid per unit (from the stock line when the bill was made); 0 = unknown
+  // Display only (never used in any total): hidePrice = the printed bill / receipt leaves this line's price out; listPrice = what a FREE line is worth,
+  // printed next to "Free" so the customer sees the value of the gift.
+  hidePrice        Boolean      @default(false)
+  listPrice        Float?
   // The stock line (product) picked on the bill: stock is taken from / returned to exactly this line. null = typed by hand.
   stockItemId      Int?
   stockItem        StockItem?   @relation(fields: [stockItemId], references: [id], onDelete: SetNull)
@@ -721,4 +733,54 @@ model BackupRun {
   error      String?
 
   @@index([startedAt])
+}
+
+// A return, refund-only or exchange on an existing bill (a "credit note"). Money, stock and the bill's due all move together in one transaction.
+model BillReturn {
+  id             Int      @id @default(autoincrement())
+  returnNo       String   @unique // RT-<billNo>-<n>
+  clientKey      String?  @unique // one per save attempt from the screen: a repeated submit (retry, second tab, dropped connection) returns the first entry instead of refunding twice
+  billId         Int
+  bill           Bill     @relation("BillReturns", fields: [billId], references: [id], onDelete: Restrict)
+  type           String   // REFUND (money only) | RETURN (goods back + refund) | EXCHANGE (goods back, other goods out, difference settled)
+  date           DateTime @default(now())
+  reason         String?
+  creditAmount   Float    @default(0) // RETURN / EXCHANGE: value of the goods that came back; REFUND: the amount refunded
+  newItemsAmount Float    @default(0) // EXCHANGE: value of the goods given instead
+  refundAmount   Float    @default(0) // money paid back to the customer
+  extraAmount    Float    @default(0) // EXCHANGE: extra money collected from the customer now (also a payment on the bill)
+  refundCash     Float    @default(0)
+  refundUpi      Float    @default(0)
+  refundCard     Float    @default(0)
+  refundOther    Float    @default(0)
+  refunds        Json     @default("[]") // [{ mode, amount }]
+  extras         Json     @default("[]") // [{ mode, amount }]
+  dueAfter       Float    @default(0) // what the customer still owes on the bill afterwards
+  createdById    Int?
+  createdByName  String?
+  items          BillReturnItem[]
+  createdAt      DateTime @default(now())
+
+  @@index([billId])
+  @@index([date])
+}
+
+model BillReturnItem {
+  id            Int        @id @default(autoincrement())
+  returnId      Int
+  ret           BillReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  direction     String     // IN = comes back from the customer | OUT = given to the customer (exchange)
+  billItemId    Int?       // IN: the original bill line
+  stockItemId   Int?
+  categoryId    Int?
+  subCategoryId Int?
+  variantId     Int?
+  description   String
+  quantity      Int
+  value         Float      // IN: value credited for these units | OUT: price x quantity
+  disposition   String?    // IN only: INVENTORY (back on the shelf, stock + quantity) | SCRAP (written off, stock unchanged)
+  costPrice     Float      @default(0) // per unit, for the scrap loss
+
+  @@index([returnId])
+  @@index([billItemId])
 }

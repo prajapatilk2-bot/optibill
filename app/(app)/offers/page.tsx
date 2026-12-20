@@ -41,6 +41,8 @@ export interface StoreOffer {
   giftName: string | null;
   giftQuantity: number;
   giftPrice: number;
+  giftChargeInBill: boolean;
+  giftShowPrice: boolean;
 }
 
 interface MembershipPlan {
@@ -84,14 +86,15 @@ function discountText(type: "PERCENT" | "AMOUNT", value: number, scope: BenefitS
 }
 
 /** "+ Free: Lens cleaner × 1" */
-function giftText(name: string | null, qty: number, price: number) {
-  return `+ ${price === 0 ? "Free" : `${formatMoney(price)} each`}: ${name ?? "Gift"}${qty > 1 ? ` × ${qty}` : ""}`;
+function giftText(name: string | null, qty: number, price: number, charge = true, show = true) {
+  const what = !charge || price === 0 ? "Free" : `${formatMoney(price)} each`;
+  return `+ ${what}: ${name ?? "Gift"}${qty > 1 ? ` × ${qty}` : ""}${show ? "" : " (price not shown on bill)"}`;
 }
 
 function offerSummary(o: StoreOffer): string[] {
   const lines: string[] = [];
   if (o.discountValue > 0) lines.push(discountText(o.discountType, o.discountValue, o.scopeType, o.scopeName));
-  if (o.giftStockItemId) lines.push(giftText(o.giftName, o.giftQuantity, o.giftPrice));
+  if (o.giftStockItemId) lines.push(giftText(o.giftName, o.giftQuantity, o.giftPrice, o.giftChargeInBill, o.giftShowPrice));
   return lines;
 }
 
@@ -206,6 +209,8 @@ interface OfferForm {
   giftStockItemId: string;
   giftQuantity: string;
   giftPrice: string;
+  giftChargeInBill: boolean; // true: its price is part of the bill total; false: free, not in the total
+  giftShowPrice: boolean; // print its price on the bill
 }
 
 const emptyOffer: OfferForm = {
@@ -223,6 +228,8 @@ const emptyOffer: OfferForm = {
   giftStockItemId: "",
   giftQuantity: "1",
   giftPrice: "0",
+  giftChargeInBill: false, // a new gift is free unless the owner chooses to charge for it
+  giftShowPrice: true,
 };
 
 function OffersTab({ canManage, canDelete, categories, stock }: { canManage: boolean; canDelete: boolean; categories: Category[]; stock: StockItem[] }) {
@@ -258,6 +265,8 @@ function OffersTab({ canManage, canDelete, categories, stock }: { canManage: boo
       giftStockItemId: o.giftStockItemId != null ? String(o.giftStockItemId) : "",
       giftQuantity: String(o.giftQuantity || 1),
       giftPrice: String(o.giftPrice || 0),
+      giftChargeInBill: o.giftChargeInBill ?? o.giftPrice > 0,
+      giftShowPrice: o.giftShowPrice ?? true,
     });
     setShowForm(true);
   }
@@ -274,7 +283,8 @@ function OffersTab({ canManage, canDelete, categories, stock }: { canManage: boo
     const giftPrice = form.giftPrice.trim() === "" ? 0 : Number(form.giftPrice);
     if (hasGift) {
       if (!Number.isInteger(giftQty) || giftQty < 1 || giftQty > 100) return toast.error("Gift quantity must be a whole number from 1 to 100");
-      if (!Number.isFinite(giftPrice) || giftPrice < 0) return toast.error("Gift price can't be negative (0 = free)");
+      if (!Number.isFinite(giftPrice) || giftPrice < 0) return toast.error("Gift price can't be negative");
+      if (form.giftChargeInBill && giftPrice <= 0) return toast.error("Enter the price to include in the bill, or choose 'Free'");
     }
     setSaving(true);
     try {
@@ -293,6 +303,8 @@ function OffersTab({ canManage, canDelete, categories, stock }: { canManage: boo
         giftStockItemId: hasGift ? Number(form.giftStockItemId) : null,
         giftQuantity: hasGift ? giftQty : 1,
         giftPrice: hasGift ? giftPrice : 0,
+        giftChargeInBill: hasGift ? form.giftChargeInBill : true,
+        giftShowPrice: hasGift ? form.giftShowPrice : true,
       };
       if (editing) {
         await api(`/api/offers/${editing.id}`, { method: "PATCH", json: payload });
@@ -482,9 +494,25 @@ function OffersTab({ canManage, canDelete, categories, stock }: { canManage: boo
                     <input id="of-gq" className="input" type="number" min="1" max="100" step="1" value={form.giftQuantity} onChange={(e) => setForm({ ...form, giftQuantity: e.target.value })} />
                   </div>
                   <div>
-                    <label className="label" htmlFor="of-gp">Price each (0 = free)</label>
-                    <input id="of-gp" className="input" type="number" min="0" step="any" value={form.giftPrice} onChange={(e) => setForm({ ...form, giftPrice: e.target.value })} />
+                    <label className="label" htmlFor="of-gc">Price in the bill</label>
+                    <select id="of-gc" className="input" value={form.giftChargeInBill ? "yes" : "no"} onChange={(e) => setForm({ ...form, giftChargeInBill: e.target.value === "yes" })}>
+                      <option value="no">Free: not included in the bill total</option>
+                      <option value="yes">Include its price in the bill total</option>
+                    </select>
                   </div>
+                  {form.giftChargeInBill && (
+                    <div>
+                      <label className="label" htmlFor="of-gp">Price each (₹) *</label>
+                      <input id="of-gp" className="input" type="number" min="0" step="any" value={form.giftPrice} onChange={(e) => setForm({ ...form, giftPrice: e.target.value })} />
+                    </div>
+                  )}
+                  <label className={`flex items-start gap-2 text-sm text-gray-700 ${form.giftChargeInBill ? "col-span-2" : ""}`}>
+                    <input type="checkbox" className="mt-0.5 h-4 w-4" checked={form.giftShowPrice} onChange={(e) => setForm({ ...form, giftShowPrice: e.target.checked })} />
+                    <span>
+                      Show its price on the printed bill
+                      <span className="block text-xs text-gray-400">{form.giftChargeInBill ? "Unticked: the line is in the total but its price is not printed." : "Ticked: the product's normal price is printed next to “Free”."}</span>
+                    </span>
+                  </label>
                 </div>
               )}
             </div>

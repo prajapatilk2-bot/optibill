@@ -64,6 +64,31 @@ export async function balanceCollectedBetween(from: string, to: string) {
   return { total: round2(byMode.reduce((a, m) => a + m.total, 0)), count: byMode.reduce((a, m) => a + m.count, 0), byMode };
 }
 
+/**
+ * Returns, refunds and exchanges that HAPPENED in an inclusive YYYY-MM-DD range (by the day they were recorded, not the day of the bill).
+ *  - credit: value of goods that came back (or a money-only refund) = sales taken back;  newItems: value of goods given in exchange = sales added
+ *  - refunded: money paid out, and byMode the same per payment mode (cash / UPI that left the till or the account)
+ * Net sales of a period = salesBetween().total - credit + newItems. Extra money collected on an exchange is an ordinary payment on the bill, so the
+ * payment figures already include it.
+ */
+export async function returnsBetween(from: string, to: string, onlyBillsInRange = false) {
+  const range = { gte: dayStart(from), lt: dayEndExclusive(to) };
+  const agg = await prisma.billReturn.aggregate({
+    // onlyBillsInRange: every return on bills billed in the range, whenever it was made (to net "money received on these bills", which counts all their payments)
+    where: onlyBillsInRange ? { bill: { date: range } } : { date: range },
+    _sum: { creditAmount: true, newItemsAmount: true, refundAmount: true, refundCash: true, refundUpi: true, refundCard: true, refundOther: true },
+    _count: { _all: true },
+  });
+  const s = agg._sum;
+  return {
+    count: agg._count._all,
+    credit: round2(s.creditAmount ?? 0),
+    newItems: round2(s.newItemsAmount ?? 0),
+    refunded: round2(s.refundAmount ?? 0),
+    byMode: { Cash: round2(s.refundCash ?? 0), UPI: round2(s.refundUpi ?? 0), Card: round2(s.refundCard ?? 0), Other: round2(s.refundOther ?? 0) } as Record<string, number>,
+  };
+}
+
 /** Everything still owed across ALL partial + unpaid bills (not limited to a date range). */
 export async function outstandingDues() {
   const agg = await prisma.bill.aggregate({

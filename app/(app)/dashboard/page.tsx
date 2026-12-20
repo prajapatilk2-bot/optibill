@@ -17,10 +17,10 @@ import MasterDashboard from "@/components/MasterDashboard";
 import { useAppState } from "@/lib/useAppState";
 
 interface Dashboard {
-  today: { sales: number; bills: number; collected: number };
+  today: { sales: number; bills: number; collected: number; returns: number; refunded: number };
   balanceToday: { total: number; count: number; byMode: { mode: string; total: number; count: number }[] };
   collectedToday: number;
-  month: { sales: number; bills: number; expenses: number | null };
+  month: { sales: number; bills: number; expenses: number | null; returns: number; refunded: number };
   outstanding: { amount: number; bills: number };
   lowStock: { id: number; name: string; group: string; quantity: number; minimumStock: number; unit: string; status: "OUT" | "LOW" }[];
   paymentBreakdown: ModeStat[];
@@ -63,7 +63,7 @@ function ShopDashboard() {
     { label: "Today's Sales", value: formatMoney(d.today.sales), icon: "💰", tone: "text-indigo-700" },
     { label: "Today's Bills", value: String(d.today.bills), icon: "🧾", tone: "text-gray-900" },
     // everything that came in today: what today's bills collected + old bills paid off today
-    { label: "Collected Today", value: formatMoney(d.collectedToday), icon: "🏦", tone: "text-emerald-700", sub: `${formatMoney(d.today.collected)} new bills + ${formatMoney(d.balanceToday.total)} balance` },
+    { label: "Collected Today", value: formatMoney(d.collectedToday), icon: "🏦", tone: "text-emerald-700", sub: `${formatMoney(d.today.collected)} new bills + ${formatMoney(d.balanceToday.total)} balance${d.today.refunded > 0 ? ` − ${formatMoney(d.today.refunded)} refunded` : ""}` },
     { label: "This Month's Sales", value: formatMoney(d.month.sales), icon: "📈", tone: "text-green-700" },
     ...(d.month.expenses !== null
       ? [{ label: "This Month's Expenses", value: formatMoney(d.month.expenses), icon: "💸", tone: "text-red-600" }]
@@ -95,12 +95,12 @@ function ShopDashboard() {
           <div className="card p-4">
             <p className="text-xs font-medium text-gray-500 sm:text-sm">📅 Today&apos;s Sales</p>
             <p className="mt-1 text-xl font-bold text-indigo-700 sm:text-2xl">{formatMoney(d.today.sales)}</p>
-            <p className="mt-0.5 text-xs text-gray-500">{d.today.bills} bill{d.today.bills === 1 ? "" : "s"} today</p>
+            <p className="mt-0.5 text-xs text-gray-500">{d.today.bills} bill{d.today.bills === 1 ? "" : "s"} today{d.today.returns > 0 ? ` · after ${d.today.returns} return${d.today.returns === 1 ? "" : "s"} / refund${d.today.returns === 1 ? "" : "s"}` : ""}</p>
           </div>
           <div className="card p-4">
             <p className="text-xs font-medium text-gray-500 sm:text-sm">📅 Collected Today</p>
             <p className="mt-1 text-xl font-bold text-emerald-700 sm:text-2xl">{formatMoney(d.collectedToday)}</p>
-            <p className="mt-0.5 text-xs text-gray-500">incl. balance payments</p>
+            <p className="mt-0.5 text-xs text-gray-500">incl. balance payments{d.today.refunded > 0 ? ` · ${formatMoney(d.today.refunded)} refunded` : ""}</p>
           </div>
         </div>
       )}
@@ -111,7 +111,7 @@ function ShopDashboard() {
           <div className="card p-4">
             <p className="text-xs font-medium text-gray-500 sm:text-sm">📆 This Month&apos;s Sales</p>
             <p className="mt-1 text-xl font-bold text-green-700 sm:text-2xl">{formatMoney(d.month.sales)}</p>
-            <p className="mt-0.5 text-xs text-gray-500">{d.month.bills} bill{d.month.bills === 1 ? "" : "s"} this month</p>
+            <p className="mt-0.5 text-xs text-gray-500">{d.month.bills} bill{d.month.bills === 1 ? "" : "s"} this month{d.month.returns > 0 ? ` · ${d.month.returns} return${d.month.returns === 1 ? "" : "s"} / refund${d.month.returns === 1 ? "" : "s"} (${formatMoney(d.month.refunded)} paid back)` : ""}</p>
           </div>
           {d.month.expenses !== null && (
             <div className="card p-4">

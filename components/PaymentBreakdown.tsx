@@ -15,7 +15,7 @@ const COLORS: Record<string, string> = {
 
 /** Stacked horizontal bar + per-mode legend. */
 export default function PaymentBreakdown({ stats }: { stats: ModeStat[] }) {
-  const sum = stats.reduce((s, m) => s + m.total, 0);
+  const sum = stats.reduce((s, m) => s + Math.max(0, m.total), 0); // a mode can be below zero when more was paid back than came in today
   return (
     <div>
       <div className="flex h-4 overflow-hidden rounded-full bg-gray-100" role="img" aria-label="Payment mode breakdown">

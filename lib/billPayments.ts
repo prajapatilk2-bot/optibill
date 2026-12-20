@@ -81,7 +81,8 @@ export function paymentColumns(payments: PaymentEntry[], amountDue: number) {
 export async function addBillPaymentTx(tx: Prisma.TransactionClient, id: number, entry: PaymentEntry, opts: { capToDue?: boolean } = {}) {
   await tx.$queryRaw`SELECT "id" FROM "Bill" WHERE "id" = ${id} FOR UPDATE`; // two people recording payments at once can't overwrite each other
   const fresh = await tx.bill.findUniqueOrThrow({ where: { id } });
-  const due = round2(fresh.total - fresh.amountPaid);
+  // what is owed now: the bill's worth after returns, minus what the customer has paid and not had back (returnCredit / refundedAmount stay 0 on bills without returns)
+  const due = round2(fresh.total - fresh.returnCredit - (fresh.amountPaid - fresh.refundedAmount));
   let amount = entry.amount;
   if (due <= 0) {
     if (opts.capToDue) return null;
@@ -93,16 +94,19 @@ export async function addBillPaymentTx(tx: Prisma.TransactionClient, id: number,
   }
   const payments = [...readPayments(fresh.payments), { ...entry, amount }];
   const s = summarizePayments(fresh.total, payments);
+  const netPaid = round2(s.amountPaid - fresh.refundedAmount);
+  const amountDue = Math.max(0, round2(fresh.total - fresh.returnCredit - netPaid));
+  const paymentStatus = amountDue <= 0 ? "PAID" : netPaid > 0 ? "PARTIAL" : "UNPAID";
   return tx.bill.update({
     where: { id },
     data: {
       payments: payments as unknown as Prisma.InputJsonValue,
       amountPaid: s.amountPaid,
-      amountDue: s.amountDue,
-      paymentStatus: s.paymentStatus,
+      amountDue,
+      paymentStatus,
       primaryPaymentMode: s.primaryPaymentMode,
-      ...paymentColumns(payments, s.amountDue),
-      dueDate: s.amountDue > 0 ? fresh.dueDate : null, // nothing left to wait for
+      ...paymentColumns(payments, amountDue),
+      dueDate: amountDue > 0 ? fresh.dueDate : null, // nothing left to wait for
     },
   });
 }

@@ -12,6 +12,7 @@ import ChangePasswordForm from "@/components/ChangePasswordForm";
 import CategoriesPanel from "@/components/settings/CategoriesPanel";
 import ExportPanel from "@/components/settings/ExportPanel";
 import BackupPanel from "@/components/settings/BackupPanel";
+import DeviceBackupCard from "@/components/settings/DeviceBackupCard";
 import { isSuperAdmin } from "@/lib/roles";
 import WhatsAppPanel from "@/components/settings/WhatsAppPanel";
 import DashboardVisibilityForm from "@/components/settings/DashboardVisibilityForm";
@@ -80,7 +81,7 @@ export default function SettingsPage() {
         {tab === "export" && (
           <div className="space-y-4">
             <ExportPanel />
-            {isSuperAdmin(user.role) && <BackupPanel />}
+            {isSuperAdmin(user.role) && <><BackupPanel /><DeviceBackupCard /></>}
           </div>
         )}
         {tab === "users" && <UsersPanel />}

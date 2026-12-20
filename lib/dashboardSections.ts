@@ -20,10 +20,10 @@ export const cleanHiddenSections = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((k): k is string => typeof k === "string" && DASHBOARD_SECTION_KEYS.includes(k)))] : [];
 
 interface DashboardData {
-  today: { sales: number; bills: number; collected: number };
+  today: { sales: number; bills: number; collected: number; returns: number; refunded: number };
   balanceToday: { total: number; count: number; byMode: { mode: string; total: number; count: number }[] };
   collectedToday: number;
-  month: { sales: number; bills: number; expenses: number | null };
+  month: { sales: number; bills: number; expenses: number | null; returns: number; refunded: number };
   outstanding: { amount: number; bills: number };
   lowStock: unknown[];
   paymentBreakdown: unknown[];
@@ -40,10 +40,10 @@ export function redactDashboard<T extends DashboardData>(d: T, hiddenKeys: reado
   const shown = (...keys: string[]) => keys.some((k) => !hidden.has(k));
   const out: T = { ...d };
   if (!shown("stats", "daily_sales")) {
-    out.today = { sales: 0, bills: 0, collected: 0 };
+    out.today = { sales: 0, bills: 0, collected: 0, returns: 0, refunded: 0 };
     out.collectedToday = 0;
   }
-  if (!shown("stats", "monthly_sales")) out.month = { sales: 0, bills: 0, expenses: d.month.expenses === null ? null : 0 };
+  if (!shown("stats", "monthly_sales")) out.month = { sales: 0, bills: 0, expenses: d.month.expenses === null ? null : 0, returns: 0, refunded: 0 };
   if (!shown("stats", "balance_collections")) out.balanceToday = { total: 0, count: 0, byMode: [] };
   if (!shown("outstanding_due")) out.outstanding = { amount: 0, bills: 0 };
   if (!shown("low_stock")) out.lowStock = [];

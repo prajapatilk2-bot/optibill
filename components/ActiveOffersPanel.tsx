@@ -19,6 +19,8 @@ export interface PanelOffer {
   giftName: string | null;
   giftQuantity: number;
   giftPrice: number;
+  giftChargeInBill: boolean;
+  giftShowPrice: boolean;
 }
 
 const TYPE_ICONS: Record<string, string> = { OFFER: "🏷️", COUPON: "🎟️" };
@@ -27,7 +29,7 @@ const TYPE_ICONS: Record<string, string> = { OFFER: "🏷️", COUPON: "🎟️"
 export function offerSummary(o: PanelOffer): string {
   const parts: string[] = [];
   if (o.discountValue > 0) parts.push(`${o.discountType === "PERCENT" ? `${o.discountValue}%` : formatMoney(o.discountValue)} off${o.scopeType === "ALL" ? "" : ` ${o.scopeName ?? ""}`}`.trim());
-  if (o.giftStockItemId) parts.push(`${o.giftPrice > 0 ? `${formatMoney(o.giftPrice)}` : "Free"}: ${o.giftName ?? "gift"}${o.giftQuantity > 1 ? ` × ${o.giftQuantity}` : ""}`);
+  if (o.giftStockItemId) parts.push(`${o.giftChargeInBill && o.giftPrice > 0 ? `${formatMoney(o.giftPrice)}` : "Free"}: ${o.giftName ?? "gift"}${o.giftQuantity > 1 ? ` × ${o.giftQuantity}` : ""}`);
   return parts.join(" · ");
 }
 

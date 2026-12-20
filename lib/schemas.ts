@@ -81,6 +81,7 @@ const itemSchema = strict({
   parentIndex: numeric(0, 100, { int: true, blank: true }).optional(), categoryId: id({ blank: true }).optional(), subCategoryId: id({ blank: true }).optional(),
   variantId: id({ blank: true }).optional(), stockItemId: id({ blank: true }).optional(), description: str(LIMITS.description), price: amount(), quantity: qty(),
   gstRate: numeric(0, 100, { blank: true }).optional(), itemDiscountType: str(10).optional(), itemDiscountValue: numeric(0, MAX_AMOUNT, { blank: true }).optional(),
+  hidePrice: z.boolean().optional(), listPrice: numeric(0, MAX_AMOUNT, { blank: true }).nullish(),
 });
 const paymentEntry = strict({
   mode: str(10), amount: amount(), note: optStr(200), notes: optStr(200), paidAt: optStr(40), source: optStr(20), via: optStr(20), ref: optStr(80), claimedAt: optStr(40), channel: optStr(10),

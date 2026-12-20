@@ -46,10 +46,12 @@ interface Row {
   gstRate: string; // GST % included in the price ("" = No GST); only used while GST is switched on
   parentKey: number | null; // set on an offer / free item: the key of the main row it belongs to
   deduct: boolean; // offer items only: take it out of stock (stockItemId is then the product)
+  hidePrice: boolean; // display only: the printed bill leaves this line's price out
+  listPrice: string; // display only: what a free line is worth ("" = not given)
 }
 
 let rowKey = 1;
-const newRow = (gstRate = ""): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", variantId: "", autoDesc: "", stockItemId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent", gstRate, parentKey: null, deduct: false });
+const newRow = (gstRate = ""): Row => ({ key: rowKey++, categoryId: "", subCategoryId: "", variantId: "", autoDesc: "", stockItemId: "", description: "", price: "", quantity: "1", discPercent: "", discAmount: "", discSource: "percent", gstRate, parentKey: null, deduct: false, hidePrice: false, listPrice: "" });
 /** An offer / free item under a main row: price 0 by default (editable: it may be a discounted item) */
 const newOffer = (parentKey: number): Row => ({ ...newRow(), parentKey, price: "0" });
 /** The row's GST rate: an offer item uses its main row's */
@@ -121,6 +123,8 @@ function rowsFromBill(bill: Bill, gstOn: boolean): Row[] {
       key,
       parentKey: it.parentItemId != null ? keyOf.get(it.parentItemId) ?? null : null,
       deduct: it.parentItemId != null && it.stockItemId != null,
+      hidePrice: it.hidePrice === true,
+      listPrice: it.listPrice != null && it.listPrice > 0 ? String(it.listPrice) : "",
       categoryId: it.categoryId != null ? String(it.categoryId) : "",
       subCategoryId: it.subCategoryId != null ? String(it.subCategoryId) : "",
       variantId: it.variantId != null ? String(it.variantId) : "",
@@ -343,20 +347,26 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
   const numberOf = useMemo(() => mainNumbers(rows), [rows]);
 
   /** A gift product (free or at a special price) as a normal bill line: it takes stock and can be edited or removed like any other. */
-  const giftRow = (g: { stockItemId: number; name: string; quantity: number; price: number }): Row => {
+  type Gift = { stockItemId: number; name: string; quantity: number; price: number; charge?: boolean; showPrice?: boolean };
+  const giftRow = (g: Gift): Row => {
     const st = stock.find((x) => x.id === g.stockItemId);
+    const charge = g.charge ?? g.price > 0; // an offer says so itself; a membership gift is charged when it has a price
+    const price = charge ? g.price : 0;
+    const worth = st?.sellingPrice != null && st.sellingPrice > 0 ? st.sellingPrice : 0; // what a free gift is worth, printed next to "Free"
     return {
       ...newRow(defaultGst),
       categoryId: st ? String(st.categoryId) : "",
       subCategoryId: st?.subCategoryId != null ? String(st.subCategoryId) : "",
       variantId: st?.variantId != null ? String(st.variantId) : "",
       stockItemId: String(g.stockItemId),
-      description: g.price === 0 ? `Free: ${g.name}` : g.name,
-      price: String(g.price),
+      description: price === 0 ? `Free: ${g.name}` : g.name,
+      price: String(price),
       quantity: String(g.quantity),
+      hidePrice: g.showPrice === false,
+      listPrice: price === 0 && worth > 0 && g.showPrice !== false ? String(worth) : "",
     };
   };
-  const addGifts = (tag: string, gifts: { stockItemId: number; name: string; quantity: number; price: number }[]) => {
+  const addGifts = (tag: string, gifts: Gift[]) => {
     if (gifts.length === 0 || gifted.current.has(tag)) return;
     gifted.current.add(tag);
     setRows((rs) => [...rs.filter((r) => isUsedRow(r, rs)), ...gifts.map(giftRow)]); // blank rows make room for the gifts
@@ -390,7 +400,7 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
         else setRows((rs) => rs.map((r, i) => (amounts[i] > 0 ? { ...r, discSource: "amount", discAmount: String(amounts[i]), discPercent: "" } : r)));
       }
     }
-    if (o.giftStockItemId) addGifts(`o:${o.id}`, [{ stockItemId: o.giftStockItemId, name: o.giftName ?? "Gift", quantity: o.giftQuantity, price: o.giftPrice }]);
+    if (o.giftStockItemId) addGifts(`o:${o.id}`, [{ stockItemId: o.giftStockItemId, name: o.giftName ?? "Gift", quantity: o.giftQuantity, price: o.giftPrice, charge: o.giftChargeInBill, showPrice: o.giftShowPrice }]);
   }
 
   const rxFilled = showRx && !pickedRx && Object.values(rx).some((v) => v.trim());
@@ -495,6 +505,8 @@ export default function BillForm({ bill, mode = "BILL" }: { bill?: Bill; mode?: 
               gstRate: gstOn && gstOfRow(r, rows) !== "" ? Number(gstOfRow(r, rows)) : null,
               itemDiscountType: r.discSource === "percent" ? "PERCENT" : "AMOUNT",
               itemDiscountValue: Number(r.discSource === "percent" ? r.discPercent : r.discAmount) || 0,
+              hidePrice: r.hidePrice,
+              listPrice: r.listPrice !== "" ? Number(r.listPrice) : null,
             })),
         },
       });

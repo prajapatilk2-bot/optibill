@@ -4,6 +4,7 @@ import { dayEndExclusive, dayStart, monthEndStr, monthStartStr } from "@/lib/dat
 import { prisma } from "@/lib/db";
 import { requirePermission } from "@/lib/session";
 import { gstBreakdown } from "@/lib/gst";
+import { returnGoodsBetween } from "@/lib/returnReports";
 
 export const dynamic = "force-dynamic";
 
@@ -30,12 +31,13 @@ export const GET = handle(async (req: NextRequest) => {
   if (from > to) throw new HttpError(400, "'From' date must be before 'To' date");
   const range = { gte: dayStart(from), lt: dayEndExclusive(to) };
 
-  const [bills, purchaseItems] = await Promise.all([
+  const [bills, purchaseItems, credit] = await Promise.all([
     prisma.bill.findMany({ where: { type: "BILL", date: range }, select: { total: true, items: { select: { total: true, gstRate: true } } } }),
     prisma.purchaseItem.findMany({
       where: { purchase: { invoiceDate: range, deletedAt: null } },
       select: { costPrice: true, qty: true, gstRate: true, gstAmount: true },
     }),
+    returnGoodsBetween(from, to),
   ]);
 
   const rows = new Map<number, Row>();
@@ -50,6 +52,13 @@ export const GET = handle(async (req: NextRequest) => {
       r.outputTaxable += g.taxable;
       r.outputGst += g.gst;
     }
+  }
+  // credit notes: goods that came back in this period take their GST off (at the rate they were billed at)
+  for (const c of credit.gstIncl) {
+    const gst = round2((c.incl * c.rate) / (100 + c.rate));
+    const r = row(c.rate);
+    r.outputTaxable -= round2(c.incl - gst);
+    r.outputGst -= gst;
   }
   for (const it of purchaseItems) {
     if (it.gstRate <= 0) continue;

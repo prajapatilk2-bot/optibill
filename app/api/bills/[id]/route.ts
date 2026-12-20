@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async (_req: Request, { params }: { params: { id: string } }) => {
   const user = await requirePermission("view_bills");
   const id = parseId(params.id);
-  const bill = await prisma.bill.findFirst({ where: { id }, include: { ...billInclude, createdBy: { select: { name: true, username: true } }, membershipSold: { select: { planName: true, endsAt: true } }, membershipUses: { select: { discountAmount: true, membership: { select: { planName: true } } } } } });
+  const bill = await prisma.bill.findFirst({ where: { id }, include: { ...billInclude, returns: { include: { items: { select: { id: true, direction: true, billItemId: true, stockItemId: true, description: true, quantity: true, value: true, disposition: true } } }, orderBy: { id: "asc" } }, createdBy: { select: { name: true, username: true } }, membershipSold: { select: { planName: true, endsAt: true } }, membershipUses: { select: { discountAmount: true, membership: { select: { planName: true } } } } } });
   if (!bill) throw new HttpError(404, "Bill not found");
   // A bill made by converting a quotation says where it came from
   const convertedFrom = bill.type === "BILL" ? await prisma.bill.findFirst({ where: { convertedToBillId: id }, select: { id: true, billNo: true } }) : null;
@@ -73,6 +73,7 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
   const body = await readBody(req, billSchema);
   if (body.membership) throw new HttpError(400, "A membership can only be sold or used when the bill is first created");
   const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true, prescriptions: { where: { deletedAt: null }, orderBy: { id: "asc" }, take: 1 } } });
+  if (existing && (await prisma.billReturn.count({ where: { billId: id } })) > 0) throw new HttpError(409, "This bill has a return, refund or exchange recorded, so it can no longer be edited");
   if (!existing) throw new HttpError(404, "Bill not found");
   const isQuotation = existing.type === "QUOTATION";
   if (isQuotation && existing.quotationStatus === "CONVERTED") throw new HttpError(400, "This quotation was converted to a bill. Edit the bill instead.");
@@ -101,11 +102,16 @@ export const PUT = handle(async (req: Request, { params }: { params: { id: strin
 
   let stockChanges: StockChange[] = [];
   const bill = await prisma.$transaction(async (tx) => {
+    // A return being saved right now holds this lock: wait for it, then look again (otherwise this edit could overwrite the money and lines it just wrote)
+    await tx.$queryRaw`SELECT "id" FROM "Bill" WHERE "id" = ${id} FOR UPDATE`;
+    if ((await tx.billReturn.count({ where: { billId: id } })) > 0) throw new HttpError(409, "A return, refund or exchange was just recorded on this bill, so it can no longer be edited");
+    const live = await tx.bill.findFirst({ where: { id }, include: { items: true } }); // read again under the lock, so the stock put back is what the bill holds right now
+    if (!live) throw new HttpError(404, "Bill not found");
     const { customer, customerName, customerMobile } = await resolveBillCustomer(tx, custInput, user);
 
     // Stock: put the old items back, then take the new ones out
     if (!isQuotation) {
-      await moveBillStock(tx, existing.items, "restore");
+      await moveBillStock(tx, live.items, "restore");
       stockChanges = await moveBillStock(tx, items, "deduct");
     }
 
@@ -154,8 +160,13 @@ export const DELETE = handle(async (_req: Request, { params }: { params: { id: s
   const id = parseId(params.id);
   const existing = await prisma.bill.findFirst({ where: { id }, include: { items: true } });
   if (!existing) throw new HttpError(404, "Bill not found");
+  if ((await prisma.billReturn.count({ where: { billId: id } })) > 0) throw new HttpError(409, "This bill has a return, refund or exchange recorded, so it can't be deleted");
   await prisma.$transaction(async (tx) => {
-    if (existing.type !== "QUOTATION") await moveBillStock(tx, existing.items, "restore"); // a quotation never took any stock
+    await tx.$queryRaw`SELECT "id" FROM "Bill" WHERE "id" = ${id} FOR UPDATE`;
+    if ((await tx.billReturn.count({ where: { billId: id } })) > 0) throw new HttpError(409, "A return, refund or exchange was just recorded on this bill, so it can't be deleted");
+    const live = await tx.bill.findFirst({ where: { id }, include: { items: true } }); // read again under the lock: a second click or tab may have deleted it already
+    if (!live) throw new HttpError(404, "Bill not found");
+    if (live.type !== "QUOTATION") await moveBillStock(tx, live.items, "restore"); // a quotation never took any stock
     await tx.bill.update({ where: { id }, data: { deletedAt: new Date() } });
   });
   return ok({ deleted: true, billNo: existing.billNo });

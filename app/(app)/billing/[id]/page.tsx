@@ -10,7 +10,7 @@ import { trackingUrl } from "@/lib/trackingUrl";
 import { STATUS_LABELS, STATUS_STYLES, isOrderStatus, orderStatusOptions, type OrderStatus } from "@/lib/orderStatus";
 import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS, tierLabel } from "@/lib/delivery";
 import { upiReference } from "@/lib/balance";
-import { isSuperAdmin } from "@/lib/roles";
+import { canEditRecords, isSuperAdmin } from "@/lib/roles";
 import { hasPermission } from "@/lib/permissions";
 import { billProfit } from "@/lib/profit-math";
 import { quotationState } from "@/lib/quotationDates";
@@ -19,6 +19,7 @@ import { PAYMENT_MODES, type Bill, type PaymentMode } from "@/lib/types";
 import { paidLabel, readPayments, round2 } from "@/lib/payments";
 import { billAmounts } from "@/lib/discount";
 import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
+import { itemPriceView } from "@/lib/itemPrice";
 import { categoryPath } from "@/lib/categoryPath";
 import { billHasGst, gstBreakdown, halfRate } from "@/lib/gst";
 import CollectPayment from "@/components/CollectPayment";
@@ -220,12 +221,17 @@ function BillView() {
             🧾 58mm Receipt
           </a>
         )}
-        {canEdit && qState?.status !== "CONVERTED" && (
+        {!quotation && canEditRecords(user.role) && (
+          <Link href={`/billing/${bill.id}/return`} className="btn border border-orange-600 bg-white text-orange-700 hover:bg-orange-50">
+            ↩️ Refund / Return / Exchange
+          </Link>
+        )}
+        {canEdit && qState?.status !== "CONVERTED" && !(bill.returns?.length) && (
           <Link href={`/billing/${bill.id}/edit`} className="btn border border-blue-600 bg-white text-blue-700 hover:bg-blue-50">
             ✏️ Edit {quotation ? "Quotation" : "Bill"}
           </Link>
         )}
-        {canDeleteBill && (
+        {canDeleteBill && !(bill.returns?.length) && (
           <button type="button" className="btn border border-red-600 bg-white text-red-600 hover:bg-red-50" onClick={() => setDeleting(true)}>
             🗑️ Delete {quotation ? "Quotation" : "Bill"}
           </button>
@@ -497,13 +503,13 @@ function BillView() {
                 <span className="font-medium">{it.description || it.categoryName || "—"}</span>
                 <span className="text-right">
                   {it.itemDiscount > 0 && <span className="mr-1.5 text-xs text-gray-400 line-through">{formatMoney(it.price * it.quantity)}</span>}
-                  <span className="font-semibold">{formatMoney(it.total)}</span>
+                  <span className="font-semibold">{itemPriceView(it, formatMoney).amount}</span>
                 </span>
               </div>
               {/* the category path of the line: only the levels that were chosen (Category › Subcategory › Variant) */}
               {categoryPath(it) && <p className="text-xs text-indigo-600 print:text-gray-600" data-testid="item-path">{categoryPath(it)}</p>}
               <p className="text-xs text-gray-500">
-                {it.quantity} × {formatMoney(it.price)}
+                {it.quantity}{itemPriceView(it, formatMoney).rate ? <> × {itemPriceView(it, formatMoney).struckRate ? <s>{itemPriceView(it, formatMoney).rate}</s> : itemPriceView(it, formatMoney).rate}</> : ""}
                 {it.itemDiscount > 0 && <span className="ml-2 font-medium text-green-700">− {formatMoney(it.itemDiscount)} off</span>}
                 {it.gstRate ? <span className="ml-2 text-gray-500">GST {it.gstRate}% incl.</span> : null}
               </p>
@@ -540,12 +546,12 @@ function BillView() {
                   {categoryPath(it) && <span className="block text-xs text-indigo-600 print:text-gray-600" data-testid="item-path">{categoryPath(it)}</span>}
                 </td>
                 <td className="td text-center">{it.quantity}</td>
-                <td className="td text-right">{formatMoney(it.price)}</td>
+                <td className="td text-right">{(() => { const v = itemPriceView(it, formatMoney); return v.rate ? (v.struckRate ? <s className="text-gray-400">{v.rate}</s> : v.rate) : <span className="text-gray-300">—</span>; })()}</td>
                 <td className="td text-right text-green-700">{it.itemDiscount > 0 ? `− ${formatMoney(it.itemDiscount)}` : <span className="text-gray-300">—</span>}</td>
                 {hasGst && <td className="td text-right">{it.gstRate ? `${it.gstRate}%` : <span className="text-gray-300">—</span>}</td>}
                 <td className="td text-right font-medium">
                   {it.itemDiscount > 0 && <span className="block text-xs font-normal text-gray-400 line-through">{formatMoney(it.price * it.quantity)}</span>}
-                  {formatMoney(it.total)}
+                  {itemPriceView(it, formatMoney).amount}
                 </td>
               </tr>
             ))}
@@ -747,6 +753,30 @@ function BillView() {
               <div><dt className="text-xs text-gray-500">Profit</dt><dd className={`font-bold tabular-nums ${profit.profit < 0 ? "text-red-600" : "text-green-700"}`}>{formatMoney(profit.profit)} ({profit.margin}%)</dd></div>
             </dl>
             {profit.unknownCost > 0 && <p className="mt-2 text-xs text-amber-700">{profit.unknownCost} item{profit.unknownCost === 1 ? " has" : "s have"} no cost price, so the profit is overstated. Set cost prices in Stock.</p>}
+          </section>
+        )}
+
+        {(bill.returns?.length ?? 0) > 0 && (
+          <section className="no-print mt-4 rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm">
+            <h3 className="font-semibold text-orange-900">↩️ Returns, refunds &amp; exchanges on this bill</h3>
+            <p className="mt-0.5 text-xs text-orange-800">The bill above is as it was originally billed. Net value now: <b>{formatMoney(bill.total - (bill.returnCredit ?? 0))}</b> · Paid back to the customer: <b>{formatMoney(bill.refundedAmount ?? 0)}</b> · Still due: <b>{formatMoney(bill.amountDue)}</b></p>
+            <ul className="mt-2 space-y-2">
+              {bill.returns!.map((r) => (
+                <li key={r.id} className="rounded-md bg-white p-2">
+                  <p className="font-medium">{r.returnNo} · {r.type === "REFUND" ? "Refund" : r.type === "RETURN" ? "Return + refund" : "Exchange"} · {formatDate(r.date)}{r.createdByName ? ` · by ${r.createdByName}` : ""}</p>
+                  {r.items.length > 0 && (
+                    <p className="text-xs text-gray-700">
+                      {r.items.map((i) => `${i.direction === "IN" ? "Returned" : "Given"}: ${i.description} ×${i.quantity}${i.direction === "IN" ? ` → ${i.disposition === "SCRAP" ? "scrap" : "inventory"}` : ""}`).join(" · ")}
+                    </p>
+                  )}
+                  <p className="text-xs text-gray-700">
+                    {r.refundAmount > 0 && <>Paid back {formatMoney(r.refundAmount)} ({[["Cash", r.refundCash], ["UPI", r.refundUpi], ["Card", r.refundCard], ["Other", r.refundOther]].filter(([, v]) => (v as number) > 0).map(([m, v]) => `${m} ${formatMoney(v as number)}`).join(", ")}). </>}
+                    {r.extraAmount > 0 && <>Collected {formatMoney(r.extraAmount)} extra. </>}
+                    {r.reason && <>Reason: {r.reason}</>}
+                  </p>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 

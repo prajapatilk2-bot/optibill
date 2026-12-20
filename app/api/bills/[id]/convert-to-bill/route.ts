@@ -59,7 +59,7 @@ export const POST = handle(async (req: Request, { params }: { params: { id: stri
       q.items.map((it, i) => ({
         categoryId: it.categoryId, categoryName: it.categoryName, subCategoryId: it.subCategoryId, subCategoryName: it.subCategoryName,
         description: it.description, price: it.price, quantity: it.quantity, itemDiscount: it.itemDiscount, itemDiscountType: it.itemDiscountType,
-        gstRate: it.gstRate, costPrice: costs[i] || it.costPrice, total: it.total, stockItemId: it.stockItemId,
+        gstRate: it.gstRate, costPrice: costs[i] || it.costPrice, total: it.total, stockItemId: it.stockItemId, hidePrice: it.hidePrice, listPrice: it.listPrice,
         parentIndex: it.parentItemId != null ? q.items.findIndex((p) => p.id === it.parentItemId) : null, // offer items stay under their main line
       }))
     );

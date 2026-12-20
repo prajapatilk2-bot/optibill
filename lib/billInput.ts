@@ -83,6 +83,9 @@ export function parseItems(raw: unknown, categories: Category[], subCategories: 
       itemDiscountType: type,
       gstRate,
       total: round2(gross - itemDiscount),
+      // display only: nothing in any total reads these
+      hidePrice: r.hidePrice === true,
+      listPrice: r.listPrice == null || r.listPrice === "" || !Number.isFinite(Number(r.listPrice)) || Number(r.listPrice) <= 0 ? null : round2(Number(r.listPrice)),
     };
   });
 }

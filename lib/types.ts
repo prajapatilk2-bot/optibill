@@ -74,6 +74,27 @@ export interface BillItem {
   total: number; // after the item discount
   stockItemId?: number | null; // the stock line (product) picked on the bill
   parentItemId?: number | null; // set on an offer / free item: the main line it is printed under
+  hidePrice?: boolean; // print no price for this line
+  listPrice?: number | null; // what a free line is worth (printed next to "Free")
+}
+
+export interface BillReturnRow {
+  id: number;
+  returnNo: string;
+  type: "REFUND" | "RETURN" | "EXCHANGE";
+  date: string;
+  reason: string | null;
+  creditAmount: number;
+  newItemsAmount: number;
+  refundAmount: number;
+  extraAmount: number;
+  refundCash: number;
+  refundUpi: number;
+  refundCard: number;
+  refundOther: number;
+  dueAfter: number;
+  createdByName: string | null;
+  items: { id: number; direction: "IN" | "OUT"; description: string; quantity: number; value: number; disposition: "INVENTORY" | "SCRAP" | null }[];
 }
 
 export interface Bill {
@@ -131,6 +152,9 @@ export interface Bill {
   /** Admin-only: which staff member created this bill */
   createdBy?: { name: string; username: string } | null;
   membershipSold?: { planName: string; endsAt: string } | null; // a membership sold on this bill
+  returnCredit?: number; // value credited back after the sale (returns / refunds), minus exchange goods given
+  refundedAmount?: number; // money paid back
+  returns?: BillReturnRow[];
   membershipUses?: { discountAmount: number; membership: { planName: string } }[]; // memberships whose benefits this bill used
 }
 

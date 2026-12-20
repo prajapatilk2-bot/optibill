@@ -5,7 +5,8 @@ import { handle, ok, isDateStr, round2, HttpError } from "@/lib/http";
 import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
 import { requirePermission } from "@/lib/session";
 import { isSuperAdmin } from "@/lib/roles";
-import { expensesBetween } from "@/lib/stats";
+import { expensesBetween, returnsBetween } from "@/lib/stats";
+import { returnGoodsBetween } from "@/lib/returnReports";
 import { maskDeletedCustomer } from "@/lib/billCustomerMask";
 import { billProfit } from "@/lib/profit";
 
@@ -25,7 +26,7 @@ export const GET = handle(async (req: NextRequest) => {
   const start = dayStart(date);
   const end = dayEndExclusive(date);
 
-  const [bills, received, expenses] = await Promise.all([
+  const [bills, received, expenses, returns, returnGoods] = await Promise.all([
     prisma.bill.findMany({
       where: { type: "BILL", date: { gte: start, lt: end } },
       orderBy: { date: "desc" },
@@ -39,14 +40,17 @@ export const GET = handle(async (req: NextRequest) => {
       WHERE b."deletedAt" IS NULL AND COALESCE((p->>'paidAt')::timestamptz, b."date") >= ${start} AND COALESCE((p->>'paidAt')::timestamptz, b."date") < ${end}
       GROUP BY 1`),
     expensesBetween(date, date),
+    returnsBetween(date, date),
+    returnGoodsBetween(date, date),
   ]);
 
-  const mode = (m: string) => round2(Number(received.find((r) => r.mode === m)?.total ?? 0));
+  // money paid back to customers today comes out of the same cash / UPI / card, so the figures below are NET of refunds
+  const mode = (m: string) => round2(Number(received.find((r) => r.mode === m)?.total ?? 0) - (returns.byMode[m] ?? 0));
   const cashTotal = mode("Cash");
   // UPI is split: money the shop recorded itself (in the shop, on pickup, ...) and money customers paid online from their tracking link
   // (confirmed by the shop). Together they are all the UPI received today.
   const onlineUpiTotal = round2(Number(received.find((r) => r.mode === "UPI")?.online ?? 0));
-  const upiTotal = round2(mode("UPI") - onlineUpiTotal);
+  const upiTotal = round2(mode("UPI") - onlineUpiTotal); // mode("UPI") is already net of UPI refunds, so a refund reduces the shop-recorded part
   const cardTotal = mode("Card");
   const otherTotal = mode("Other");
   // money received today on bills made on an earlier day = dues collected
@@ -62,13 +66,15 @@ export const GET = handle(async (req: NextRequest) => {
       totalProfit += p.profit;
       itemsWithoutCost += p.unknownCost;
     }
-    totalProfit = round2(totalProfit);
+    totalProfit = round2(totalProfit + returnGoods.profitDelta); // returns / exchanges done today, whatever day the bill was made
   }
 
   return ok({
     date,
     totalBills: bills.length,
-    totalRevenue: round2(bills.reduce((s, b) => s + b.total, 0)),
+    totalRevenue: round2(bills.reduce((s, b) => s + b.total, 0) - returns.credit + returns.newItems), // sales of the day after returns, refunds and exchanges made today
+    returnsCount: returns.count,
+    refundedTotal: returns.refunded,
     cashTotal,
     upiTotal, // UPI recorded by the shop (not via the tracking link)
     onlineUpiTotal, // UPI paid online from the tracking link

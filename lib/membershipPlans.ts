@@ -36,6 +36,8 @@ export const offerSchema = z
     giftStockItemId: z.number().int().positive().optional().nullable(),
     giftQuantity: z.number().int().min(1).max(100).default(1),
     giftPrice: z.number().min(0).max(10_000_000).default(0),
+    giftChargeInBill: z.boolean().default(true),
+    giftShowPrice: z.boolean().default(true),
   })
   .refine((o) => o.discountValue > 0 || !!o.giftStockItemId, { message: "Give a discount, a gift product, or both", path: ["discountValue"] })
   .refine((o) => o.discountType !== "PERCENT" || o.discountValue <= 100, { message: "A percentage discount can't be more than 100%", path: ["discountValue"] })

@@ -7,6 +7,7 @@ import { PAYMENT_STATUS_LABELS, paidLabel, readPayments, type PaymentStatus } fr
 import { billAmounts } from "@/lib/discount";
 import { billHasGst, gstBreakdown } from "@/lib/gst";
 import { isOfferItem, offerLabel, orderWithOffers } from "@/lib/offerItems";
+import { itemPriceView } from "@/lib/itemPrice";
 import { pathUnderDescription } from "@/lib/categoryPath";
 import type { Bill, ShopInfo } from "@/lib/types";
 
@@ -134,10 +135,15 @@ export default function ReceiptView({ bill, shop }: { bill: Bill; shop: ShopInfo
           <div key={it.id} style={{ marginBottom: 4 }}>
             <div className="item-name">{it.description || it.categoryName}</div>
             {pathUnderDescription(it) && <div className="small">{pathUnderDescription(it)}</div>}
-            <div className="row">
-              <span>{it.quantity} x {formatMoney(it.price)}</span>
-              <span>{formatMoney(it.total)}</span>
-            </div>
+            {(() => {
+              const v = itemPriceView(it, formatMoney);
+              return (
+                <div className="row">
+                  <span>{it.quantity}{v.rate ? <> x {v.struckRate ? <s>{v.rate}</s> : v.rate}</> : ""}</span>
+                  <span>{v.amount}</span>
+                </div>
+              );
+            })()}
             {it.itemDiscount > 0 && (
               <div className="row small">
                 <span>Item discount</span>

@@ -16,7 +16,8 @@ import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 
 interface Report {
-  sales: { total: number; bills: number; collected: number; due: number };
+  sales: { total: number; grossTotal: number; bills: number; collected: number; due: number };
+  returns: { count: number; credit: number; newItems: number; refunded: number };
   paymentBreakdown: ModeStat[];
   expenses: { total: number; count: number };
   byCategory: { category: string; subCategory: string | null; quantity: number; amount: number }[];
@@ -95,12 +96,15 @@ export default function ReportsPage() {
       ) : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="💰 Total Sales" value={formatMoney(report.sales.total)} tone="text-indigo-700" />
+            <Stat label="💰 Total Sales" value={formatMoney(report.sales.total)} tone="text-indigo-700" hint={report.returns.count > 0 ? `after returns & refunds (bills ${formatMoney(report.sales.grossTotal)})` : undefined} />
             <Stat label="🧾 Number of Bills" value={String(report.sales.bills)} />
             <Stat label="💸 Total Expenses" value={formatMoney(report.expenses.total)} tone="text-red-600" hint={`${report.expenses.count} entries`} />
             <Stat label="📊 Sales − Expenses" value={formatMoney(report.net)} tone={report.net < 0 ? "text-red-600" : "text-green-700"} />
-            <Stat label="✅ Amount Collected" value={formatMoney(report.sales.collected)} tone="text-green-700" hint="paid on these bills" />
+            <Stat label="✅ Amount Collected" value={formatMoney(report.sales.collected)} tone="text-green-700" hint={report.returns.refunded > 0 ? "paid on these bills, after refunds" : "paid on these bills"} />
             <Stat label="⏳ Still Due" value={formatMoney(report.sales.due)} tone={report.sales.due > 0 ? "text-red-600" : "text-gray-900"} hint="on these bills" />
+            {report.returns.count > 0 && (
+              <Stat label="↩️ Returns & Refunds" value={formatMoney(report.returns.refunded)} tone="text-orange-600" hint={`${report.returns.count} in this period · paid back to customers`} />
+            )}
           </div>
 
           <section className="card mb-4 p-4">
@@ -138,7 +142,7 @@ export default function ReportsPage() {
       {report && report.byCategory.length > 0 && (
         <section className="card mb-4 p-4">
           <h2 className="mb-1 font-semibold text-gray-800">Sales by Category</h2>
-          <p className="mb-3 text-xs text-gray-500">Item amounts after item discounts, before any bill-level discount.</p>
+          <p className="mb-3 text-xs text-gray-500">Item amounts after item discounts, before any bill-level discount. Shown as billed: returns and refunds are not taken off this table (see Returns &amp; Refunds above).</p>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="border-b border-gray-200">
