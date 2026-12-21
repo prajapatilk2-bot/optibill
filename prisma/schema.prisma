@@ -83,6 +83,7 @@ model ShopSettings {
   id             Int     @id @default(1)
   shopName       String  @default("Optical Shop")
   tagline        String?
+  backupEmail    String? // where the nightly backup is e-mailed (set by the owner in Settings → Backups); empty = the owner's login e-mail
   email          String? // the shop's public contact email (shown on the Contact page and in the legal pages)
   phone          String?
   address        String?

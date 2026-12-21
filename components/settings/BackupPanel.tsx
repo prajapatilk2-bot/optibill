@@ -20,6 +20,8 @@ interface Run {
 interface Status {
   emailReady: boolean;
   recipient: string | null;
+  recipientFull: string | null;
+  recipientChosen: boolean;
   passphraseSource: "BACKUP_PASSPHRASE" | "JWT_SECRET" | null;
   cronReady: boolean;
   lastOkAt: string | null;
@@ -42,7 +44,22 @@ function Check({ ok, children }: { ok: boolean; children: React.ReactNode }) {
 export default function BackupPanel() {
   const toast = useToast();
   const { data, mutate } = useSWR<Status>("/api/backup/status");
-  const [busy, setBusy] = useState<"run" | "download" | "">("");
+  const [busy, setBusy] = useState<"run" | "download" | "mail" | "">("");
+  const [mail, setMail] = useState<string | null>(null); // null = not edited yet: show the saved address
+
+  async function saveMail() {
+    setBusy("mail");
+    try {
+      await api("/api/backup/recipient", { method: "PUT", json: { email: (mail ?? "").trim() || null } });
+      toast.success((mail ?? "").trim() ? "Backup e-mail saved" : "Back to the owner's login e-mail");
+      setMail(null);
+      await mutate();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function runNow() {
     setBusy("run");
@@ -106,6 +123,22 @@ export default function BackupPanel() {
             </Check>
           </ul>
 
+          <div className="rounded-lg border border-gray-200 p-3">
+            <label className="label" htmlFor="backup-mail">E-mail address that receives the nightly backup</label>
+            <div className="flex flex-wrap gap-2">
+              <input
+                id="backup-mail"
+                type="email"
+                className="input min-w-0 flex-1"
+                placeholder="owner@example.com"
+                value={mail ?? (data.recipientChosen ? (data.recipientFull ?? "") : "")}
+                onChange={(e) => setMail(e.target.value)}
+              />
+              <button type="button" className="btn-secondary" disabled={busy !== "" || mail === null} onClick={saveMail}>{busy === "mail" ? "Saving…" : "Save"}</button>
+            </div>
+            <p className="mt-1 text-xs text-gray-500">Leave it empty to use the owner&apos;s login e-mail. After saving, press “Back up now” to test it.</p>
+          </div>
+
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" disabled={busy !== ""} onClick={runNow}>{busy === "run" ? "Backing up…" : "Back up now (e-mail me)"}</button>
             <button type="button" className="btn-secondary" disabled={busy !== ""} onClick={download}>{busy === "download" ? "Preparing…" : "Manual backup: save to a folder…"}</button>
@@ -123,7 +156,7 @@ export default function BackupPanel() {
                       <td className="py-1 pr-3 whitespace-nowrap">{formatDateTime(r.startedAt)}</td>
                       <td className="pr-3">{WHEN[r.trigger]}</td>
                       <td className={`pr-3 ${r.status === "OK" ? "text-green-700" : r.status === "FAILED" ? "text-red-700" : "text-gray-500"}`}>
-                        {r.status === "OK" ? "✓ Done" : r.status === "FAILED" ? `✗ ${r.error ?? "Failed"}` : "Running…"}
+                        {r.status === "OK" ? "✓ Done" : r.status === "FAILED" ? `✗ ${/only send testing emails/i.test(r.error ?? "") ? "The e-mail service is still in test mode and only delivers to its own account. Your software provider must verify a sending domain (resend.com/domains) before it can e-mail other addresses. Use the manual backup button meanwhile." : (r.error ?? "Failed")}` : "Running…"}
                       </td>
                       <td className="pr-3 whitespace-nowrap">{size(r.bytes)}</td>
                       <td>{r.rows ?? ""}</td>

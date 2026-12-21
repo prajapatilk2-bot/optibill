@@ -26,8 +26,10 @@ export function backupPassphrase(): { value: string; source: "BACKUP_PASSPHRASE"
   return jwt ? { value: jwt, source: "JWT_SECRET" } : null;
 }
 
-/** Where the backup is e-mailed: BACKUP_EMAIL, else the owner's login e-mail, else ADMIN_EMAIL. */
+/** Where the backup is e-mailed: the address the owner typed in Settings → Backups, else BACKUP_EMAIL, else the owner's login e-mail, else ADMIN_EMAIL. */
 export async function backupRecipient(): Promise<string | null> {
+  const chosen = (await prisma.shopSettings.findUnique({ where: { id: 1 }, select: { backupEmail: true } }))?.backupEmail?.trim();
+  if (chosen) return chosen;
   const fromEnv = process.env.BACKUP_EMAIL?.trim();
   if (fromEnv) return fromEnv;
   const owner = await prisma.user.findFirst({ where: { role: "SUPER_ADMIN", isActive: true, email: { not: null } }, orderBy: { id: "asc" }, select: { email: true } });
