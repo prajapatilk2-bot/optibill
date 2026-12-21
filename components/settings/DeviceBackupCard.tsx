@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/Toast";
-import { chooseFolder, downloadBackupFile, folderPermission, forgetFolder, getFolder, getLast, remindOn, runFolderBackup, setRemind, supportsFolder, type FolderHandle } from "@/lib/deviceBackup";
+import { chooseFolder, downloadBackupFile, folderPermission, forgetFolder, getFolder, getLast, remindOn, runFolderBackup, saveBackupAs, setRemind, supportsFolder, supportsSaveAs, type FolderHandle } from "@/lib/deviceBackup";
 
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
@@ -60,6 +60,18 @@ export default function DeviceBackupCard() {
     }
   }
 
+  async function manual() {
+    setBusy("manual");
+    try {
+      const r = await saveBackupAs();
+      if (r) toast.success(r.viaPicker ? `Saved ${r.path}` : `Downloaded ${r.path} (see your browser's Downloads)`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setBusy("");
+    }
+  }
+
   if (!ready) return null;
   return (
     <div className="card space-y-3 p-4 sm:p-5">
@@ -96,6 +108,11 @@ export default function DeviceBackupCard() {
                 <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => void now()}>
                   {busy === "now" ? "Saving…" : "Save today's backup now"}
                 </button>
+                {supportsSaveAs() && (
+                  <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => void manual()}>
+                    {busy === "manual" ? "Saving…" : "Manual backup: save to a folder I choose…"}
+                  </button>
+                )}
                 <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => void forgetFolder()}>
                   Stop on this device
                 </button>

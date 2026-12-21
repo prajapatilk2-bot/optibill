@@ -142,6 +142,42 @@ export async function downloadBackupFile(): Promise<{ path: string; bytes: numbe
   return { path: name, bytes: bytes.length };
 }
 
+/** Where the browser lets us ask "save as…" (Chrome / Edge on a computer): the owner picks ANY folder each time, e.g. a separate "OptiBill manual backups" folder or a USB drive. */
+export const supportsSaveAs = (): boolean => typeof window !== "undefined" && window.isSecureContext && "showSaveFilePicker" in window;
+
+/**
+ * Manual backup: today's file, saved wherever the owner chooses (a separate folder). Must be called from a click.
+ * Browsers without a folder picker (phones, Firefox, Safari) get an ordinary download instead, into the browser's own downloads folder.
+ * Returns null when the owner closed the picker without saving.
+ */
+export async function saveBackupAs(): Promise<{ path: string; bytes: number; viaPicker: boolean } | null> {
+  if (!supportsSaveAs()) {
+    const r = await downloadBackupFile();
+    return { ...r, viaPicker: false };
+  }
+  // the picker must open straight from the click, so the (slow) backup is requested only after the owner has chosen where to put it
+  const stamp = `optibill-manual-backup-${toDateStr()}.optibackup`;
+  let handle: { name: string; createWritable(): Promise<{ write(d: BufferSource): Promise<void>; close(): Promise<void> }>; getFile(): Promise<File> };
+  try {
+    handle = await (window as unknown as { showSaveFilePicker(o: unknown): Promise<typeof handle> }).showSaveFilePicker({
+      suggestedName: stamp,
+      startIn: "documents",
+      types: [{ description: "OptiBill backup", accept: { "application/octet-stream": [".optibackup"] } }],
+    });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") return null; // closed the window: nothing to do
+    throw e;
+  }
+  const { bytes } = await fetchBackup();
+  const w = await handle.createWritable();
+  await w.write(bytes as unknown as BufferSource);
+  await w.close();
+  if ((await handle.getFile()).size !== bytes.length) throw new Error("The file was not saved completely. Check that the disk has free space.");
+  await kvSet("last", { date: toDateStr(), at: new Date().toISOString(), path: handle.name, bytes: bytes.length });
+  changed();
+  return { path: handle.name, bytes: bytes.length, viaPicker: true };
+}
+
 // "remind me every day to download a backup" (devices that cannot save into a folder)
 export const remindOn = () => typeof localStorage !== "undefined" && localStorage.getItem("optibill-backup-remind") === "1";
 export function setRemind(on: boolean) {

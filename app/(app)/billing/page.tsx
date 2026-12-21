@@ -17,6 +17,7 @@ import useSWR from "swr";
 import { fresh } from "@/lib/swr";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useToast } from "@/components/Toast";
+import { ORDER_STATUSES, STATUS_LABELS, type OrderStatus } from "@/lib/orderStatus";
 
 const LIMIT = 20;
 
@@ -24,10 +25,11 @@ interface Filters {
   from: string;
   to: string;
   status: "" | "PAID" | "PARTIAL" | "DUE";
+  orderStatus: "" | OrderStatus;
   type: "ALL" | "BILL" | "QUOTATION";
   mode: string;
 }
-const NO_FILTERS: Filters = { from: "", to: "", status: "", type: "ALL", mode: "" };
+const NO_FILTERS: Filters = { from: "", to: "", status: "", orderStatus: "", type: "ALL", mode: "" };
 
 interface Result {
   bills: Bill[];
@@ -54,10 +56,10 @@ export default function BillingListPage() {
   useEffect(() => bulk.clear(), [debouncedSearch, applied, page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cached lists (SWR): opening the page again shows the last result at once and refreshes it quietly.
-  const listKey = `/api/bills${qs({ search: debouncedSearch, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, type: applied.type, paymentMode: applied.mode, page: String(page), limit: String(LIMIT) })}`;
+  const listKey = `/api/bills${qs({ search: debouncedSearch, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, orderStatus: applied.orderStatus, type: applied.type, paymentMode: applied.mode, page: String(page), limit: String(LIMIT) })}`;
   const { data, error, mutate: refreshList } = useSWR<Result>(listKey);
   // Stat cards follow the same search and filters (they only ever count real bills)
-  const statsKey = `/api/bills/stats${qs({ search: debouncedSearch, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, paymentMode: applied.mode })}`;
+  const statsKey = `/api/bills/stats${qs({ search: debouncedSearch, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, orderStatus: applied.orderStatus, paymentMode: applied.mode })}`;
   const { data: stats, mutate: refreshStats } = useSWR<{ pendingOrders: number; outstandingBalance: number; billsWithDue: number }>(statsKey);
   const result: Result | undefined = data ?? (error ? { bills: [], total: 0, page: 1, totalPages: 1, counts: { all: 0, bills: 0, quotations: 0 } } : undefined);
   useEffect(() => {
@@ -71,7 +73,7 @@ export default function BillingListPage() {
     refreshStats();
   };
 
-  const activeFilters = [applied.from, applied.to, applied.status, applied.mode].filter(Boolean).length + (applied.type !== "ALL" ? 1 : 0);
+  const activeFilters = [applied.from, applied.to, applied.status, applied.orderStatus, applied.mode].filter(Boolean).length + (applied.type !== "ALL" ? 1 : 0);
   const filtered = !!search || activeFilters > 0;
   const bills = result?.bills;
   const counts = result?.counts;
@@ -98,7 +100,7 @@ export default function BillingListPage() {
   async function exportBills() {
     const all: Bill[] = [];
     for (let pg = 1; pg <= 40; pg++) {
-      const r = await api<Result>(`/api/bills${qs({ search, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, type: applied.type, paymentMode: applied.mode, include: "items", page: String(pg), limit: "500" })}`);
+      const r = await api<Result>(`/api/bills${qs({ search, startDate: applied.from, endDate: applied.to, paymentStatus: applied.status, orderStatus: applied.orderStatus, type: applied.type, paymentMode: applied.mode, include: "items", page: String(pg), limit: "500" })}`);
       all.push(...r.bills);
       if (pg >= r.totalPages) break;
     }
@@ -139,7 +141,7 @@ export default function BillingListPage() {
 
         {showFilters && (
           <form
-            className="mt-3 grid gap-3 border-t border-gray-100 pt-3 sm:grid-cols-2 lg:grid-cols-5"
+            className="mt-3 grid gap-3 border-t border-gray-100 pt-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
             onSubmit={(e) => {
               e.preventDefault();
               setApplied(draft);
@@ -148,12 +150,19 @@ export default function BillingListPage() {
             <div><label className="label" htmlFor="f-from">From</label><input id="f-from" type="date" className="input" value={draft.from} max={draft.to || undefined} onChange={(e) => setDraft({ ...draft, from: e.target.value })} /></div>
             <div><label className="label" htmlFor="f-to">To</label><input id="f-to" type="date" className="input" value={draft.to} min={draft.from || undefined} onChange={(e) => setDraft({ ...draft, to: e.target.value })} /></div>
             <div>
-              <label className="label" htmlFor="f-status">Status</label>
+              <label className="label" htmlFor="f-status">Payment status</label>
               <select id="f-status" className="input" value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value as Filters["status"] })}>
                 <option value="">All</option>
                 <option value="PAID">Fully Paid</option>
                 <option value="PARTIAL">Partial</option>
                 <option value="DUE">Unpaid</option>
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="f-order">Order status</label>
+              <select id="f-order" className="input" value={draft.orderStatus} onChange={(e) => setDraft({ ...draft, orderStatus: e.target.value as Filters["orderStatus"] })}>
+                <option value="">All</option>
+                {ORDER_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
               </select>
             </div>
             <div>
@@ -171,7 +180,7 @@ export default function BillingListPage() {
                 {PAYMENT_MODES.map((m) => <option key={m}>{m}</option>)}
               </select>
             </div>
-            <div className="flex gap-2 sm:col-span-2 lg:col-span-5">
+            <div className="flex gap-2 sm:col-span-2 lg:col-span-3 xl:col-span-6">
               <button type="submit" className="btn-primary">Apply Filters</button>
               <button type="button" className="btn-secondary" onClick={clearAll}>Clear</button>
             </div>

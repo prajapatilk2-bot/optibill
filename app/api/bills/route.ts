@@ -43,7 +43,7 @@ export const GET = handle(async (req: NextRequest) => {
   const whereAnyType = buildBillWhere(req, user, { ignoreType: true });
   const [total, quotes, real] = await Promise.all([
     prisma.bill.count({ where }),
-    prisma.bill.count({ where: { ...whereAnyType, type: "QUOTATION" } }),
+    sp.get("orderStatus")?.trim() ? Promise.resolve(0) : prisma.bill.count({ where: { ...whereAnyType, type: "QUOTATION" } }), // quotations have no order status
     prisma.bill.count({ where: { ...whereAnyType, type: "BILL" } }),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / limit));

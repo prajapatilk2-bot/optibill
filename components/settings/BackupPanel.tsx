@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useToast } from "@/components/Toast";
+import { saveBackupAs } from "@/lib/deviceBackup";
 
 interface Run {
   id: number;
@@ -60,18 +61,9 @@ export default function BackupPanel() {
   async function download() {
     setBusy("download");
     try {
-      const res = await fetch("/api/backup/download", { cache: "no-store" });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({ error: "" }))).error || "Backup failed");
-      const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "optibill-backup.optibackup";
-      const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      toast.success(`Downloaded ${name}`);
+      // Chrome / Edge on a computer: "save as…" so the file can go into a separate folder of your choice; other browsers: a normal download
+      const r = await saveBackupAs();
+      if (r) toast.success(r.viaPicker ? `Saved ${r.path}` : `Downloaded ${r.path}`);
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -116,7 +108,7 @@ export default function BackupPanel() {
 
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" disabled={busy !== ""} onClick={runNow}>{busy === "run" ? "Backing up…" : "Back up now (e-mail me)"}</button>
-            <button type="button" className="btn-secondary" disabled={busy !== ""} onClick={download}>{busy === "download" ? "Preparing…" : "Download backup file"}</button>
+            <button type="button" className="btn-secondary" disabled={busy !== ""} onClick={download}>{busy === "download" ? "Preparing…" : "Manual backup: save to a folder…"}</button>
           </div>
 
           {data.runs.length > 0 && (

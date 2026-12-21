@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { dayEndExclusive, dayStart, toDateStr } from "@/lib/dates";
 import { HttpError, isDateStr } from "@/lib/http";
 import { isPaymentStatus } from "@/lib/payments";
+import { isOrderStatus } from "@/lib/orderStatus";
 import { customerDeletedSelect } from "@/lib/billCustomerMask";
 import { includeDeleted } from "@/lib/softDelete";
 import type { SessionUser } from "@/lib/session";
@@ -75,6 +76,7 @@ export function buildBillWhere(req: NextRequest, user: SessionUser, opts: { igno
   const rawStatus = sp.get("paymentStatus")?.trim().toUpperCase();
   const paymentStatus = rawStatus === "DUE" ? "UNPAID" : rawStatus; // "DUE" = nothing paid yet
   const type = sp.get("type")?.trim().toUpperCase();
+  const orderStatus = sp.get("orderStatus")?.trim().toUpperCase();
 
   const where: Prisma.BillWhereInput = {};
   if (!opts.ignoreType && type !== "ALL") where.type = type === "QUOTATION" ? "QUOTATION" : "BILL";
@@ -84,6 +86,11 @@ export function buildBillWhere(req: NextRequest, user: SessionUser, opts: { igno
   if (paymentMode && PAYMENT_MODE_LIST.includes(paymentMode)) where.payments = { array_contains: [{ mode: paymentMode }] };
   if (paymentStatus && !isPaymentStatus(paymentStatus)) throw new HttpError(400, "paymentStatus must be PAID, PARTIAL or DUE");
   if (isPaymentStatus(paymentStatus)) where.paymentStatus = paymentStatus;
+  if (orderStatus) {
+    if (!isOrderStatus(orderStatus)) throw new HttpError(400, "orderStatus is not a valid order status");
+    where.orderStatus = orderStatus;
+    where.type = "BILL"; // a quotation is not an order: it never has a real order status
+  }
   if (search) {
     where.OR = [
       { billNo: { contains: search, mode: "insensitive" } },
