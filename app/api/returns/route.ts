@@ -3,14 +3,15 @@ import { prisma } from "@/lib/db";
 import { handle, ok, isDateStr, round2, HttpError } from "@/lib/http";
 import { dayEndExclusive, dayStart, monthEndStr, monthStartStr } from "@/lib/dates";
 import { requireUser } from "@/lib/session";
-import { canEditRecords, isSuperAdmin } from "@/lib/roles";
+import { isSuperAdmin } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/returns?from=&to= — every return / refund / exchange in a date range, with totals (owner and managers)
+// GET /api/returns?from=&to= — every return / refund / exchange in a date range, with totals (owner, and anyone with the Returns permission)
 export const GET = handle(async (req: NextRequest) => {
   const user = await requireUser();
-  if (!canEditRecords(user.role)) throw new HttpError(403, "Only the owner and managers can see returns and refunds");
+  if (!hasPermission(user, "manage_returns")) throw new HttpError(403, "You do not have permission to see returns and refunds");
   const from = req.nextUrl.searchParams.get("from") || monthStartStr();
   const to = req.nextUrl.searchParams.get("to") || monthEndStr();
   if (!isDateStr(from) || !isDateStr(to)) throw new HttpError(400, "Invalid date range");

@@ -10,7 +10,7 @@ import { trackingUrl } from "@/lib/trackingUrl";
 import { STATUS_LABELS, STATUS_STYLES, isOrderStatus, orderStatusOptions, type OrderStatus } from "@/lib/orderStatus";
 import { DELIVERY_STATUS_LABELS, PAYMENT_METHOD_LABELS, tierLabel } from "@/lib/delivery";
 import { upiReference } from "@/lib/balance";
-import { canEditRecords, isSuperAdmin } from "@/lib/roles";
+import { isSuperAdmin } from "@/lib/roles";
 import { hasPermission } from "@/lib/permissions";
 import { billProfit } from "@/lib/profit-math";
 import { quotationState } from "@/lib/quotationDates";
@@ -221,7 +221,7 @@ function BillView() {
             🧾 58mm Receipt
           </a>
         )}
-        {!quotation && canEditRecords(user.role) && (
+        {!quotation && hasPermission(user, "manage_returns") && (
           <Link href={`/billing/${bill.id}/return`} className="btn border border-orange-600 bg-white text-orange-700 hover:bg-orange-50">
             ↩️ Refund / Return / Exchange
           </Link>

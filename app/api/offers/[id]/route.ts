@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const PATCH = handle(async (req: Request, { params }: { params: { id: string } }) => {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Not authenticated");
-  if (!canManage(user.role)) throw new HttpError(403, "Only managers and owners can edit offers");
+  if (!canManage(user)) throw new HttpError(403, "You do not have permission to edit offers");
   const id = parseId(params.id);
   const existing = await prisma.storeOffer.findUnique({ where: { id } });
   if (!existing) throw new HttpError(404, "Offer not found");

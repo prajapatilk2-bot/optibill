@@ -22,6 +22,7 @@ model User {
   lockedUntil        DateTime? // set after too many failed logins: the account can't log in (and every login is refused) until then
   tokenVersion       Int                  @default(0) // raised on every password change / reset: logins carrying an older number stop working
   permissions        Json? // null = the role's default permissions; set = per-user overrides (see lib/permissions.ts)
+  dashboardHide      Json? // dashboard sections hidden from THIS user (list of keys, see lib/dashboardSections.ts); null = follow the shop-wide default for staff
   mustChangePassword Boolean              @default(false) // set for new accounts (temporary password): the first thing to do is choose a new one
   createdAt          DateTime             @default(now())
   createdBills       Bill[]               @relation("BillCreatedBy")

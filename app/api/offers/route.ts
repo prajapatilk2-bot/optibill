@@ -31,7 +31,7 @@ export const GET = handle(async (req: NextRequest) => {
 export const POST = handle(async (req: Request) => {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Not authenticated");
-  if (!canManage(user.role)) throw new HttpError(403, "Only managers and owners can create offers");
+  if (!canManage(user)) throw new HttpError(403, "You do not have permission to create offers");
   const body = offerSchema.parse(await req.json());
   const links = await resolveOfferLinks(body);
   const { scopeType: _s, scopeId: _i, giftStockItemId: _g, ...rest } = body;

@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { OFFER_SCOPES } from "@/lib/offerScopes";
-import { isSuperAdmin, isManager, type Role } from "@/lib/roles";
+import { hasPermission, type PermissionSubject } from "@/lib/permissions";
 
-/** Who may create / edit membership plans and offers: the owner (Super Admin) and Managers. */
-export const canManage = (role: Role) => isSuperAdmin(role) || isManager(role);
+/** Who may create / edit membership plans and offers: the owner, and anyone with the "Create / Edit Offers, Coupons & Membership Plans" permission (managers by default). */
+export const canManage = (user: PermissionSubject) => hasPermission(user, "manage_offers");
 
 const planFields = {
   name: z.string().trim().min(1).max(100),

@@ -7,7 +7,7 @@ import useSWR from "swr";
 import { api } from "@/lib/api";
 import { formatMoney, formatDate } from "@/lib/format";
 import { useUser } from "@/components/SessionContext";
-import { canEditRecords } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { PageHeader, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import type { StockItem } from "@/lib/types";
@@ -54,7 +54,7 @@ export default function ReturnPage() {
   const toast = useToast();
   const user = useUser();
   const { data, error, mutate } = useSWR<Data>(`/api/bills/${id}/returns`);
-  const { data: stock } = useSWR<StockItem[]>(canEditRecords(user.role) ? "/api/stock" : null);
+  const { data: stock } = useSWR<StockItem[]>(hasPermission(user, "manage_returns") && hasPermission(user, "view_stock") ? "/api/stock" : null);
 
   const [type, setType] = useState<ReturnType>("RETURN");
   const [picks, setPicks] = useState<Record<number, Pick>>({});
@@ -99,7 +99,7 @@ export default function ReturnPage() {
     return { chosen, newItems, returnedValue, newValue, maxRefund, zero, plan, refunds, extras, refundAmt, exchangeBack, exchangeExtra, defaultExtra };
   }, [data, type, picks, newRows, choice, partial, mode, extraAmt, extraMode]);
 
-  if (!canEditRecords(user.role)) return <p className="p-6 text-sm text-gray-600">Only the owner and managers can handle returns and refunds.</p>;
+  if (!hasPermission(user, "manage_returns")) return <p className="p-6 text-sm text-gray-600">You do not have permission to handle returns and refunds.</p>;
   if (error) return <p className="p-6 text-sm text-red-600">{(error as Error).message}</p>;
   if (!data || !calc) return <Spinner />;
   const { bill, lines } = data;

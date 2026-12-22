@@ -6,7 +6,7 @@ import useSWR from "swr";
 import { formatDate, formatMoney } from "@/lib/format";
 import { monthEndStr, monthStartStr } from "@/lib/dates";
 import { useUser } from "@/components/SessionContext";
-import { canEditRecords } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { EmptyState, PageHeader, SearchInput, Spinner } from "@/components/ui";
 import { useDebounce } from "@/hooks/useDebounce";
 import type { Bill, BillReturnRow } from "@/lib/types";
@@ -28,11 +28,11 @@ export default function ReturnsPage() {
   const dq = useDebounce(q.trim(), 300);
   const [from, setFrom] = useState(monthStartStr());
   const [to, setTo] = useState(monthEndStr());
-  const allowed = canEditRecords(user.role);
+  const allowed = hasPermission(user, "manage_returns");
   const { data: found } = useSWR<{ bills: Bill[] }>(allowed && dq ? `/api/bills?type=BILL&limit=8&search=${encodeURIComponent(dq)}` : null);
   const { data, error } = useSWR<Res>(allowed ? `/api/returns?from=${from}&to=${to}` : null);
 
-  if (!allowed) return <p className="p-6 text-sm text-gray-600">Only the owner and managers can handle returns and refunds.</p>;
+  if (!allowed) return <p className="p-6 text-sm text-gray-600">You do not have permission to handle returns and refunds.</p>;
 
   return (
     <>

@@ -9,7 +9,7 @@ import { round2 } from "@/lib/http";
 import { hasPermission } from "@/lib/permissions";
 import { isSuperAdmin } from "@/lib/roles";
 import { getShop } from "@/lib/shop";
-import { redactDashboard } from "@/lib/dashboardSections";
+import { cleanHiddenSections, redactDashboard } from "@/lib/dashboardSections";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,12 @@ export const GET = handle(async () => {
     returnsBetween(today, today),
     returnsBetween(monthStartStr(), monthEndStr()),
   ]);
-  const hide = isSuperAdmin(user.role) ? [] : (await getShop()).staffDashboardHide ?? [];
+  // the owner sees everything; staff follow their OWN setting if the owner made one for them, else the shop-wide default
+  let hide: string[] = [];
+  if (!isSuperAdmin(user.role)) {
+    const [mine, shop] = await Promise.all([prisma.user.findUnique({ where: { id: user.id }, select: { dashboardHide: true } }), getShop()]);
+    hide = mine?.dashboardHide != null ? cleanHiddenSections(mine.dashboardHide) : shop.staffDashboardHide ?? [];
+  }
   const data = {
     // Sales are NET of returns: goods that came back (or a money-only refund) are taken off on the day it happened, goods given in an exchange added
     today: { sales: round2(todaySales.total - todayReturns.credit + todayReturns.newItems), bills: todaySales.count, collected: todaySales.collected, returns: todayReturns.count, refunded: todayReturns.refunded },
@@ -48,5 +53,5 @@ export const GET = handle(async () => {
     recentBills: recentBills.map(maskDeletedCustomer),
   };
   // sections the owner hid from staff are not sent to them at all (see lib/dashboardSections.ts)
-  return ok(hide.length ? redactDashboard(data, hide) : data);
+  return ok({ ...(hide.length ? redactDashboard(data, hide) : data), hidden: hide }); // "hidden" tells the page which sections to leave out for THIS person
 });

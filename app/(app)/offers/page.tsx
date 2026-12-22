@@ -7,7 +7,8 @@ import { toDateStr } from "@/lib/dates";
 import { formatMoney, formatDate } from "@/lib/format";
 import { useToast } from "@/components/Toast";
 import { useUser } from "@/components/SessionContext";
-import { isSuperAdmin, isManager } from "@/lib/roles";
+import { isSuperAdmin } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { EmptyState, Modal, PageHeader, Spinner, ConfirmDialog } from "@/components/ui";
 import type { Category, StockItem } from "@/lib/types";
 import {
@@ -153,7 +154,7 @@ type Tab = (typeof TABS)[number]["key"];
 // ---------------------------------------------------------------- page
 export default function OffersPage() {
   const user = useUser();
-  const canManage = isSuperAdmin(user.role) || isManager(user.role);
+  const canManage = hasPermission(user, "manage_offers");
   const canDelete = isSuperAdmin(user.role);
   const [tab, setTab] = useState<Tab>("offers");
 

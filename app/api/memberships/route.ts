@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const GET = handle(async () => {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Not authenticated");
-  if (!canManage(user.role)) throw new HttpError(403, "Only managers and owners can see sold memberships");
+  if (!canManage(user)) throw new HttpError(403, "You do not have permission to see sold memberships");
   const rows = await prisma.customerMembership.findMany({
     where: { soldBill: { is: { deletedAt: null } } },
     orderBy: { id: "desc" },

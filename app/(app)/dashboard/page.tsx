@@ -25,6 +25,7 @@ interface Dashboard {
   lowStock: { id: number; name: string; group: string; quantity: number; minimumStock: number; unit: string; status: "OUT" | "LOW" }[];
   paymentBreakdown: ModeStat[];
   recentBills: Bill[];
+  hidden?: string[]; // the sections this person is not shown (set per person by the owner, else the shop-wide default)
 }
 
 export default function DashboardPage() {
@@ -43,9 +44,9 @@ function ShopDashboard() {
 
   // Dashboard section visibility: owners always see everything; staff see only what the owner configured.
   const isOwner = isSuperAdmin(user.role); // by ROLE: a staff member who was given the "Change Settings" permission is still staff here
-  const hiddenSections = new Set<string>(isOwner ? [] : (shop.staffDashboardHide ?? []));
-  const showSection = (key: string) => !hiddenSections.has(key);
   const { data: d, error } = useSWR<Dashboard>("/api/dashboard");
+  const hiddenSections = new Set<string>(isOwner ? [] : (d?.hidden ?? shop.staffDashboardHide ?? []));
+  const showSection = (key: string) => !hiddenSections.has(key);
   const { data: app } = useAppState(); // shared with the sidebar: customers due for the annual checkup
   const due = sees ? app?.reminders.count ?? 0 : 0;
   useEffect(() => {

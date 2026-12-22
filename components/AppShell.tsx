@@ -10,7 +10,7 @@ import DeviceBackupRunner from "@/components/DeviceBackupRunner";
 import { useWhatsappStatus } from "@/lib/useWhatsappStatus";
 import { useAppState } from "@/lib/useAppState";
 import { SessionProvider } from "@/components/SessionContext";
-import { ROLE_LABELS, canEditRecords, isMasterAdmin, isSuperAdmin } from "@/lib/roles";
+import { ROLE_LABELS, isMasterAdmin, isSuperAdmin } from "@/lib/roles";
 import { hasAnyPermission, hasPermission, settingsAccess } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/session-types";
 import type { ShopInfo } from "@/lib/types";
@@ -37,7 +37,7 @@ const NAV: NavItem[] = [
   { href: "/suppliers", label: "Suppliers", icon: "🚚", allow: (u) => hasPermission(u, "view_purchases") },
   { href: "/purchases", label: "Purchases", icon: "🛒", allow: (u) => hasPermission(u, "view_purchases") },
   { href: "/reminders", label: "Reminders", icon: "📋", allow: (u) => hasPermission(u, "edit_customers"), badge: "reminders" },
-  { href: "/returns", label: "Returns", icon: "↩️", allow: (u) => canEditRecords(u.role) },
+  { href: "/returns", label: "Returns", icon: "↩️", allow: (u) => hasPermission(u, "manage_returns") },
   { href: "/offers", label: "Offers", icon: "🏷️", allow: (u) => hasAnyPermission(u, "create_bills", "edit_bills", "view_bills") },
   { href: "/expenses", label: "Expenses", icon: "💸", allow: (u) => hasPermission(u, "manage_expenses") },
   {

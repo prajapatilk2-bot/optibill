@@ -12,6 +12,8 @@ export const PERMISSION_GROUPS = [
       { key: "create_bills", label: "Create Bills" },
       { key: "edit_bills", label: "Edit Bills" },
       { key: "delete_bills", label: "Delete Bills (move to recycle bin)" },
+      { key: "manage_returns", label: "Returns, Refunds & Exchanges (pays money back to customers)" },
+      { key: "manage_offers", label: "Create / Edit Offers, Coupons & Membership Plans" },
     ],
   },
   {
@@ -68,7 +70,7 @@ const only = (...keys: PermissionKey[]): PermissionMap => ({ ...none(), ...Objec
 
 const STAFF_DEFAULTS = only("view_bills", "create_bills", "view_customers");
 const MANAGER_DEFAULTS = only(
-  "view_bills", "create_bills", "edit_bills", "delete_bills",
+  "view_bills", "create_bills", "edit_bills", "delete_bills", "manage_returns", "manage_offers",
   "view_customers", "edit_customers", "delete_customers",
   "view_stock", "edit_stock", "delete_stock", "view_purchases", "edit_purchases",
   "view_daily_sales", "view_outstanding", "view_gst_report", "view_sales_report", "manage_expenses",

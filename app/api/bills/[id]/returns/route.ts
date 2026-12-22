@@ -1,7 +1,7 @@
 import { waitUntil } from "@vercel/functions";
 import { handle, ok, parseId, HttpError } from "@/lib/http";
 import { requireUser } from "@/lib/session";
-import { canEditRecords } from "@/lib/roles";
+import { hasPermission } from "@/lib/permissions";
 import { createReturn, loadReturnable, returnSchema } from "@/lib/returns";
 import { prisma } from "@/lib/db";
 import { checkMultipleLowStockAlerts } from "@/lib/stockAlerts";
@@ -9,10 +9,10 @@ import { rateLimit } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
-// Returns, refunds and exchanges move money, so only the owner and managers can see or make them.
+// Returns, refunds and exchanges move money: the owner, and anyone the owner gave the "Returns, Refunds & Exchanges" permission (managers have it by default).
 async function who() {
   const user = await requireUser();
-  if (!canEditRecords(user.role)) throw new HttpError(403, "Only the owner and managers can handle returns and refunds");
+  if (!hasPermission(user, "manage_returns")) throw new HttpError(403, "You do not have permission to handle returns and refunds");
   return user;
 }
 

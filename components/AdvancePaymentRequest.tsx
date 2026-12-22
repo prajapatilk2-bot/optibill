@@ -93,6 +93,16 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
     }
   }
 
+  /** Forget the confirmation (the bill changed, or it was clicked by mistake): the screen goes back to "Request Payment". Money already received stays as the customer paid it; only the UPI box of this bill decides what is saved. */
+  function reset() {
+    setPhase("idle");
+    setAsked(null);
+    setHow("");
+    setExpired(false);
+    setAppReturned(false);
+    setQrGone(false);
+  }
+
   async function verify() {
     if (!asked) return;
     setVerifying(true);
@@ -155,15 +165,31 @@ export default function AdvancePaymentRequest({ phone, name, amount, sessionKey,
           </button>
         </div>
       )}
-      {phase === "auto" && asked && (
-        <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800" role="status">
-          ✅ {rupees(asked.amount)} {how || "detected automatically"}. Proceed to save bill.
-        </p>
-      )}
-      {phase === "verified" && asked && (
-        <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800" role="status">
-          ✅ Confirmed manually. Proceed to save bill.
-        </p>
+      {(phase === "auto" || phase === "verified") && asked && (
+        <div className="mt-2 space-y-2">
+          {amount === asked.amount ? (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-green-50 px-3 py-2 text-sm font-medium text-green-800" role="status">
+              <span>✅ {rupees(asked.amount)} {phase === "auto" ? how || "detected automatically" : "confirmed manually"}. Proceed to save bill.</span>
+              <button type="button" className="text-xs font-normal text-green-900 underline" onClick={reset}>Change / ask again</button>
+            </p>
+          ) : (
+            // the bill or the UPI amount was changed after the confirmation: do not leave a green tick for money that no longer matches
+            <div className="rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">
+              <p className="font-semibold">
+                ⚠ {rupees(asked.amount)} was confirmed, but the UPI amount on this bill is now {amount > 0 ? rupees(amount) : "₹0"}.
+              </p>
+              <p className="mt-0.5 text-xs">Set the UPI amount back to {rupees(asked.amount)}, or ask the customer again for the new amount.</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {amount > 0 && (
+                  <button type="button" className="btn min-h-0 h-9 bg-indigo-600 px-3 text-sm text-white hover:bg-indigo-700" onClick={reset}>
+                    Ask for {rupees(amount)}
+                  </button>
+                )}
+                <button type="button" className="btn-secondary min-h-0 h-9 px-3 text-sm" onClick={reset}>Clear confirmation</button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

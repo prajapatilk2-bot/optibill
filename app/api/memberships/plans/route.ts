@@ -13,7 +13,7 @@ export const GET = handle(async (req: NextRequest) => {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Not authenticated");
   const onlyActive = req.nextUrl.searchParams.get("active") === "1";
-  if (!onlyActive && !canManage(user.role)) throw new HttpError(403, "Only managers and owners can see all plans");
+  if (!onlyActive && !canManage(user)) throw new HttpError(403, "You do not have permission to see all plans");
   const rows = await prisma.membershipPlan.findMany({
     where: onlyActive ? { isActive: true } : undefined,
     orderBy: [{ isActive: "desc" }, { name: "asc" }],
@@ -26,7 +26,7 @@ export const GET = handle(async (req: NextRequest) => {
 export const POST = handle(async (req: Request) => {
   const user = await getSessionUser();
   if (!user) throw new HttpError(401, "Not authenticated");
-  if (!canManage(user.role)) throw new HttpError(403, "Only managers and owners can create membership plans");
+  if (!canManage(user)) throw new HttpError(403, "You do not have permission to create membership plans");
   const body = planSchema.parse(await req.json());
   const benefits = await resolveBenefits(body.benefits);
   const plan = await prisma.membershipPlan.create({
